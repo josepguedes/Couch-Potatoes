@@ -1,5 +1,5 @@
 import { cdnCache, errorResponse } from '../_lib/http.js';
-import { resolveTmdbRequest } from '../_lib/tmdb-routes.js';
+import { resolveTmdbRequest, tmdbPathOf } from '../_lib/tmdb-routes.js';
 
 const TMDB = 'https://api.themoviedb.org/3/';
 
@@ -13,9 +13,14 @@ export async function GET(request: Request): Promise<Response> {
   if (!token) return errorResponse(500, 'TMDB is not configured');
 
   const url = new URL(request.url);
-  const path = url.pathname.replace(/^\/api\/tmdb\/?/, '');
+  const path = tmdbPathOf(url);
   const resolved = resolveTmdbRequest(path, url.searchParams);
-  if (!resolved) return errorResponse(404, 'Not found');
+  if (!resolved) {
+    // Says what was received, to tell a refused route from a mangled one when debugging.
+    const res = errorResponse(404, 'Not found');
+    res.headers.set('X-Tmdb-Path', encodeURIComponent(path).slice(0, 200));
+    return res;
+  }
 
   let upstream: Response;
   try {

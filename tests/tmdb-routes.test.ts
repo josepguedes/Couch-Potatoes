@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveTmdbRequest } from '../api/_lib/tmdb-routes';
+import { resolveTmdbRequest, tmdbPathOf } from '../api/_lib/tmdb-routes';
 
 const q = (s = '') => new URLSearchParams(s);
 
@@ -70,5 +70,21 @@ describe('resolveTmdbRequest', () => {
     const a = resolveTmdbRequest('discover/tv', q('page=2&language=pt-PT'))!;
     const b = resolveTmdbRequest('discover/tv', q('language=pt-PT&page=2'))!;
     expect(a.search.toString()).toBe(b.search.toString());
+  });
+});
+
+describe('tmdbPathOf', () => {
+  const of = (u: string) => tmdbPathOf(new URL(u, 'https://x.test'));
+
+  it('reads the path from the URL', () => {
+    expect(of('/api/tmdb/trending/all/week?language=en-US')).toBe('trending/all/week');
+    expect(of('/api/tmdb/movie/603')).toBe('movie/603');
+  });
+
+  it("falls back to the `path` parameter when the URL is the function's file name", () => {
+    expect(of('/api/tmdb/[...path]?path=trending%2Fall%2Fweek&language=en-US')).toBe(
+      'trending/all/week',
+    );
+    expect(of('/api/tmdb/[...path]?path=movie&path=603')).toBe('movie/603');
   });
 });

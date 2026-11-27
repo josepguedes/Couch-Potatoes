@@ -101,3 +101,15 @@ export function resolveTmdbRequest(path: string, query: URLSearchParams): Resolv
   search.sort(); // stable cache keys
   return { path: clean, search, ttl: route.ttl };
 }
+
+/**
+ * The TMDB path of a proxy request (`/api/tmdb/<path>`). Normally the URL's own path; if the
+ * platform hands the function its file name (`/api/tmdb/[...path]`) instead, the real path
+ * comes from the `path` parameter it adds for catch-all routes.
+ */
+export function tmdbPathOf(url: URL): string {
+  const own = url.pathname.replace(/^\/api\/tmdb\/?/, '');
+  if (own && !own.includes('[')) return own;
+  const parts = url.searchParams.getAll('path').flatMap((p) => p.split('/'));
+  return parts.filter(Boolean).join('/');
+}
