@@ -1,5 +1,5 @@
-import { Suspense } from 'react';
-import { NavLink, Outlet, ScrollRestoration } from 'react-router-dom';
+import { Suspense, useEffect, useState } from 'react';
+import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { Avatar } from '@/components/Avatar';
 import { Footer } from '@/components/Footer';
@@ -21,8 +21,10 @@ const NAV: { to: string; key: MessageKey; icon: string }[] = [
 ];
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
-    isActive ? 'bg-surface-2 text-accent' : 'text-muted hover:bg-surface hover:text-text'
+  `relative rounded-lg px-3 py-2 text-sm font-medium transition-colors after:absolute after:inset-x-3 after:bottom-0.5 after:h-0.5 after:origin-left after:rounded-full after:bg-accent after:transition-transform after:duration-300 ${
+    isActive
+      ? 'bg-surface-2 text-accent after:scale-x-100'
+      : 'text-muted hover:bg-surface hover:text-text after:scale-x-0 hover:after:scale-x-50'
   }`;
 
 export function Layout() {
@@ -30,12 +32,25 @@ export function Layout() {
   const { data: profile } = useMyProfile();
   const changeLanguage = useChangeLanguage();
   useProfileLanguageSync();
+  const { pathname } = useLocation();
+  // The bar gets a shadow once the page has moved, so it reads as floating over the content.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
 
   return (
     <PlayerProvider>
       <div className="flex min-h-dvh flex-col">
         <ScrollRestoration />
-        <header className="border-border/60 bg-bg/85 sticky top-0 z-40 border-b backdrop-blur">
+        <header
+          className={`border-border/60 sticky top-0 z-40 border-b backdrop-blur transition-[background-color,box-shadow] duration-300 ${
+            scrolled ? 'bg-bg/95 shadow-lg shadow-black/40' : 'bg-bg/70'
+          }`}
+        >
           <div className="mx-auto flex h-16 max-w-screen-2xl items-center gap-4 px-4 lg:px-8">
             <NavLink to="/" className="text-text flex items-center gap-2 font-semibold">
               <img src="/favicon.svg" alt="" className="size-8" />
@@ -74,7 +89,10 @@ export function Layout() {
 
         <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-6 pb-24 md:pb-6 lg:px-8">
           <Suspense fallback={<PageLoader />}>
-            <Outlet />
+            {/* Each page eases in when you move between them. */}
+            <div key={pathname} className="animate-[cp-appear_.35s_ease-out]">
+              <Outlet />
+            </div>
           </Suspense>
         </main>
 

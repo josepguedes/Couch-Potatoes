@@ -2,6 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { StrengthMeter } from '@/components/ui/StrengthMeter';
+import { SuccessMark } from '@/components/ui/SuccessMark';
 import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
@@ -16,6 +18,8 @@ export function SignupPage() {
   const next = safeNext(params.get('next'));
   const { status, loading, start, fail, done } = useFormStatus();
   const [mismatch, setMismatch] = useState(false);
+  const [password, setPassword] = useState('');
+  const [confirm, setConfirm] = useState('');
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -46,14 +50,14 @@ export function SignupPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="cp-stagger flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold">{t('auth.signup.title')}</h1>
         <p className="text-muted mt-1 text-sm">{t('auth.signup.subtitle')}</p>
       </div>
 
       {status.kind === 'done' ? (
-        <Alert tone="success">{t('auth.signup.checkEmail')}</Alert>
+        <SuccessMark title={t('auth.done')}>{t('auth.signup.checkEmail')}</SuccessMark>
       ) : (
         <form onSubmit={onSubmit} className="flex flex-col gap-4">
           <TextField
@@ -80,7 +84,10 @@ export function SignupPage() {
             required
             minLength={MIN_PASSWORD_LENGTH}
             hint={t('auth.passwordHint', { min: MIN_PASSWORD_LENGTH })}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
           />
+          <StrengthMeter password={password} />
           <TextField
             label={t('auth.confirmPassword')}
             name="confirm"
@@ -88,6 +95,11 @@ export function SignupPage() {
             autoComplete="new-password"
             required
             minLength={MIN_PASSWORD_LENGTH}
+            value={confirm}
+            onChange={(e) => {
+              setConfirm(e.target.value);
+              if (mismatch) setMismatch(false);
+            }}
             error={mismatch ? t('auth.error.passwordMismatch') : undefined}
           />
 

@@ -66,6 +66,20 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
         <div className="absolute top-2 left-2">
           <Rating value={item.vote_average} />
         </div>
+        {/* On hover or focus: a short synopsis and a play mark. */}
+        <div
+          aria-hidden
+          className="absolute inset-0 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+        >
+          <span className="bg-accent/95 text-bg grid size-11 translate-y-2 place-items-center rounded-full text-lg shadow-lg transition-transform duration-200 group-hover:translate-y-0">
+            ▶
+          </span>
+          {item.overview && (
+            <p className="line-clamp-4 text-center text-[11px] leading-snug text-white/90">
+              {item.overview}
+            </p>
+          )}
+        </div>
         {upcoming && (
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pt-6 pb-2">
             <span className="bg-accent text-bg inline-block rounded px-1.5 py-0.5 text-[11px] font-bold uppercase">
