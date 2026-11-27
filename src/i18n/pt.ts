@@ -31,7 +31,8 @@ export const pt: Record<MessageKey, string> = {
   'auth.passwordHint': 'Pelo menos {min} caracteres.',
   'auth.backToLogin': 'Voltar ao início de sessão',
   'auth.signOut': 'Terminar sessão',
-  'auth.tagline': 'O teu sofá. Os teus filmes. Sem complicações.',
+  'auth.tagline':
+    'Filmes e séries para toda a família, num só sítio. Escolhe, carrega em play e continua de onde ficaste em qualquer dispositivo.',
   'auth.done': 'Tudo certo!',
   'auth.showPassword': 'Mostrar palavra-passe',
   'auth.hidePassword': 'Ocultar palavra-passe',

@@ -4,7 +4,7 @@ import { Spinner } from './Spinner';
 type Variant = 'primary' | 'secondary' | 'ghost' | 'danger';
 
 const VARIANTS: Record<Variant, string> = {
-  primary: 'cp-shine bg-accent text-bg hover:bg-accent-strong',
+  primary: 'bg-accent text-bg hover:bg-accent-strong',
   secondary: 'border border-border bg-surface text-text hover:border-accent',
   ghost: 'text-muted hover:bg-surface hover:text-text',
   danger: 'border border-danger/60 text-danger hover:bg-danger/10',
