@@ -1,0 +1,66 @@
+import { useTitleProgress } from '@/features/library/hooks';
+import { canResume, firstEpisode, type EpisodeRef } from '@/features/library/progress';
+import { tmdbImage } from '@/lib/tmdb/images';
+import { titleOf, type MediaKind, type MovieDetails, type TvDetails } from '@/lib/tmdb/types';
+import { usePlayer } from './context';
+import { getServerUrl } from '@/features/addons/streamingServer';
+import { useHasStreamAddons, useServerAvailable, useStreams } from './streams';
+import { titleKeyOf, warmUp } from './warmup';
+
+/** Everything the details page needs to start playback of a movie or series. */
+export function usePlayTitle(
+  details: MovieDetails | TvDetails,
+  kind: MediaKind,
+  { prefetch = true }: { prefetch?: boolean } = {},
+) {
+  const { play } = usePlayer();
+  const tv = kind === 'tv' ? (details as TvDetails) : null;
+  const movie = kind === 'movie' ? (details as MovieDetails) : null;
+  const imdbId = (movie ? movie.imdb_id : tv?.external_ids?.imdb_id) ?? null;
+  const progress = useTitleProgress(details.id, kind);
+  const canPlay = useHasStreamAddons(kind, imdbId);
+
+  // Where "Play" goes: the saved episode, else the first one.
+  const target: EpisodeRef | null = tv
+    ? progress?.season != null && progress.episode != null
+      ? { season: progress.season, episode: progress.episode }
+      : firstEpisode(tv.seasons)
+    : null;
+  const resumeAt =
+    progress && canResume(progress.position_seconds, progress.duration_seconds)
+      ? progress.position_seconds
+      : 0;
+
+  // Warm the caches so pressing Play starts straight away.
+  const streamsQ = useStreams(kind, canPlay && prefetch ? imdbId : null, target);
+  const serverQ = useServerAvailable();
+  const runtimeMin = movie?.runtime ?? tv?.episode_run_time?.[0] ?? null;
+
+  /** Hover / focus on Play: open the best server now so playback starts at once. */
+  const warm = () =>
+    warmUp({
+      titleKey: titleKeyOf(kind, details.id),
+      runtimeMin,
+      streams: streamsQ.data,
+      serverUrl: getServerUrl(),
+      serverAvailable: serverQ.data === true,
+    });
+
+  const start = (ep: EpisodeRef | null, startAt = 0) => {
+    if (!imdbId) return;
+    play({
+      tmdbId: details.id,
+      kind,
+      imdbId,
+      title: titleOf(details),
+      backdrop: tmdbImage(details.backdrop_path, 'w1280') ?? null,
+      runtimeMin,
+      seasons: tv?.seasons,
+      season: ep?.season,
+      episode: ep?.episode,
+      startAt,
+    });
+  };
+
+  return { canPlay, imdbId, progress, target, resumeAt, start, warm };
+}

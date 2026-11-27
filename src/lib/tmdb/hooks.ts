@@ -1,0 +1,133 @@
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import { TMDB_REGION } from '@/i18n/i18n';
+import { useI18n } from '@/i18n/i18n';
+import { tmdbGet, type Params } from './client';
+import type {
+  Genre,
+  MediaKind,
+  MediaSummary,
+  MovieDetails,
+  Paged,
+  SeasonDetails,
+  TvDetails,
+} from './types';
+
+const HOUR = 60 * 60 * 1000;
+
+/** Single TMDB resource, cached per language. */
+export function useTmdb<T>(path: string | null, params: Params = {}, staleTime = HOUR) {
+  const { lang } = useI18n();
+  return useQuery({
+    queryKey: ['tmdb', lang, path, params],
+    queryFn: ({ signal }) => tmdbGet<T>(path!, lang, params, signal),
+    enabled: path !== null,
+    staleTime,
+  });
+}
+
+/** Paged list with "load more". Drops people from multi-search results. */
+export function useTmdbPaged(path: string | null, params: Params = {}) {
+  const { lang } = useI18n();
+  return useInfiniteQuery({
+    queryKey: ['tmdb-paged', lang, path, params],
+    queryFn: ({ pageParam, signal }) =>
+      tmdbGet<Paged<MediaSummary>>(path!, lang, { ...params, page: pageParam }, signal),
+    initialPageParam: 1,
+    getNextPageParam: (last) =>
+      last.page < Math.min(last.total_pages, 500) ? last.page + 1 : undefined,
+    enabled: path !== null,
+    staleTime: HOUR,
+    placeholderData: keepPreviousData,
+    select: (data) => ({
+      ...data,
+      items: dedupe(data.pages.flatMap((p) => p.results)).filter((m) => m.media_type !== 'person'),
+      total: data.pages[0]?.total_results ?? 0,
+    }),
+  });
+}
+
+function dedupe(items: MediaSummary[]): MediaSummary[] {
+  const seen = new Set<string>();
+  return items.filter((m) => {
+    const key = `${m.media_type ?? ''}:${m.id}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export function useGenres(kind: MediaKind) {
+  const query = useTmdb<{ genres: Genre[] }>(`genre/${kind}/list`, {}, 24 * HOUR);
+  return { ...query, genres: query.data?.genres ?? [] };
+}
+
+export function useMovie(id: number) {
+  return useTmdb<MovieDetails>(`movie/${id}`, {
+    append_to_response: 'credits,videos,watch/providers,recommendations,release_dates,external_ids',
+    include_video_language: 'pt,en,null',
+  });
+}
+
+export function useTv(id: number) {
+  return useTmdb<TvDetails>(`tv/${id}`, {
+    append_to_response:
+      'aggregate_credits,videos,watch/providers,recommendations,content_ratings,external_ids',
+    include_video_language: 'pt,en,null',
+  });
+}
+
+export function useSeason(tvId: number, season: number | null) {
+  return useTmdb<SeasonDetails>(season === null ? null : `tv/${tvId}/season/${season}`);
+}
+
+// ── Anime ─────────────────────────────────────────────────────────────────────
+// TMDB has no anime category: Japanese-language animation is the usual definition.
+export const ANIMATION_GENRE = 16;
+export const animeParams = (extraGenre?: number | null): Params => ({
+  with_genres: extraGenre ? `${ANIMATION_GENRE},${extraGenre}` : ANIMATION_GENRE,
+  with_original_language: 'ja',
+});
+
+// ── Home rows ─────────────────────────────────────────────────────────────────
+export type RowDef = {
+  id: string;
+  path: string;
+  params?: Params;
+  kind: MediaKind;
+  titleKey:
+    | 'home.trending'
+    | 'home.nowPlaying'
+    | 'home.upcoming'
+    | 'home.popularSeries'
+    | 'home.onTheAir'
+    | 'home.anime'
+    | 'home.topRated';
+};
+
+export const HOME_ROWS: RowDef[] = [
+  { id: 'trending', path: 'trending/all/week', kind: 'movie', titleKey: 'home.trending' },
+  {
+    id: 'now',
+    path: 'movie/now_playing',
+    params: { region: TMDB_REGION },
+    kind: 'movie',
+    titleKey: 'home.nowPlaying',
+  },
+  {
+    id: 'upcoming',
+    path: 'movie/upcoming',
+    params: { region: TMDB_REGION },
+    kind: 'movie',
+    titleKey: 'home.upcoming',
+  },
+  { id: 'series', path: 'trending/tv/week', kind: 'tv', titleKey: 'home.popularSeries' },
+  { id: 'onair', path: 'tv/on_the_air', kind: 'tv', titleKey: 'home.onTheAir' },
+  {
+    id: 'anime',
+    path: 'discover/tv',
+    params: { ...animeParams(), sort_by: 'popularity.desc' },
+    kind: 'tv',
+    titleKey: 'home.anime',
+  },
+  { id: 'top', path: 'movie/top_rated', kind: 'movie', titleKey: 'home.topRated' },
+];

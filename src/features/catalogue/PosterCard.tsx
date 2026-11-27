@@ -1,0 +1,68 @@
+import { Link } from 'react-router-dom';
+import { posterSrcSet, tmdbImage } from '@/lib/tmdb/images';
+import {
+  detailsPath,
+  kindOf,
+  titleOf,
+  yearOf,
+  type MediaKind,
+  type MediaSummary,
+} from '@/lib/tmdb/types';
+
+export function Rating({ value }: { value: number }) {
+  if (!value) return null;
+  return (
+    <span className="text-accent inline-flex items-center gap-0.5 rounded bg-black/70 px-1.5 py-0.5 text-xs font-semibold tabular-nums">
+      ★ {value.toFixed(1)}
+    </span>
+  );
+}
+
+type Props = { item: MediaSummary; kind: MediaKind; className?: string; eager?: boolean };
+
+export function PosterCard({ item, kind, className = '', eager = false }: Props) {
+  const title = titleOf(item);
+  const k = kindOf(item, kind);
+  const src = tmdbImage(item.poster_path, 'w342');
+
+  return (
+    <Link
+      to={detailsPath(k, item.id)}
+      className={`group block rounded-xl focus-visible:outline-offset-4 ${className}`}
+      title={title}
+    >
+      <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl shadow-lg shadow-black/30 transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05]">
+        {src ? (
+          <img
+            src={src}
+            srcSet={posterSrcSet(item.poster_path)}
+            sizes="(min-width: 1800px) 240px, (min-width: 1024px) 180px, 140px"
+            alt=""
+            loading={eager ? 'eager' : 'lazy'}
+            decoding="async"
+            className="size-full object-cover"
+          />
+        ) : (
+          <div className="text-muted grid size-full place-items-center p-3 text-center text-sm">
+            {title}
+          </div>
+        )}
+        <div className="absolute top-2 left-2">
+          <Rating value={item.vote_average} />
+        </div>
+      </div>
+      <p className="text-text mt-2 line-clamp-1 text-sm font-medium">{title}</p>
+      <p className="text-muted text-xs">{yearOf(item) || ' '}</p>
+    </Link>
+  );
+}
+
+export function PosterSkeleton({ className = '' }: { className?: string }) {
+  return (
+    <div className={className} aria-hidden>
+      <div className="bg-surface-2 aspect-[2/3] animate-pulse rounded-xl" />
+      <div className="bg-surface-2 mt-2 h-4 w-3/4 animate-pulse rounded" />
+      <div className="bg-surface-2 mt-1 h-3 w-1/3 animate-pulse rounded" />
+    </div>
+  );
+}

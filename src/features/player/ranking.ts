@@ -1,0 +1,213 @@
+/**
+ * Picks the best stream to play automatically. Addons describe each stream in free
+ * text ("1080p WEB-DL x264 AAC 💾 2.1 GB 👤 120"), so we read what we can from it and
+ * score each one for *this* browser and *this* connection.
+ */
+import type { AddonStream } from '@/features/addons/stremio';
+
+export type StreamInfo = {
+  /** Vertical resolution; 0 when unknown. */
+  res: number;
+  hevc: boolean;
+  h264: boolean;
+  av1: boolean;
+  hdr: boolean;
+  /** AC3 / E-AC3 / DTS / TrueHD: many browsers can't decode these. */
+  surroundAudio: boolean;
+  aac: boolean;
+  mp4: boolean;
+  remux: boolean;
+  /** Cam / telesync / screener rips. */
+  lowQualitySource: boolean;
+  seeders: number | null;
+  sizeGB: number | null;
+  /** Debrid-cached (⚡, [RD+], …): starts instantly. */
+  cached: boolean;
+};
+
+export type Candidate = AddonStream & { source: string };
+export type RankedStream = Candidate & { info: StreamInfo; score: number };
+
+export type RankContext = {
+  /** Estimated download speed in Mbit/s. */
+  bandwidthMbps: number;
+  canPlayHevc: boolean;
+  canPlaySurround: boolean;
+  /** A streaming server is reachable (needed for torrents). */
+  serverAvailable: boolean;
+  /** Runtime in minutes, to estimate bitrate from file size. */
+  runtimeMin?: number | null;
+  /** Hrefs that failed recently. */
+  failed?: ReadonlySet<string>;
+  /** Href that played fine last time for this title. */
+  preferredHref?: string | null;
+  /** bingeGroup of the stream used for the previous episode. */
+  bingeGroup?: string | null;
+};
+
+const has = (re: RegExp, text: string) => re.test(text);
+
+export function parseStreamInfo(
+  s: Pick<AddonStream, 'name' | 'title' | 'filename' | 'href' | 'kind'>,
+): StreamInfo {
+  const text = [s.name, s.title, s.filename, s.kind === 'direct' ? s.href : '']
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
+
+  const res = has(/\b(2160p?|4k|uhd)\b/, text)
+    ? 2160
+    : has(/\b(1080p?|fhd)\b/, text)
+      ? 1080
+      : has(/\b(720p?|hd)\b/, text)
+        ? 720
+        : has(/\b(576p?|480p?|360p?|sd)\b/, text)
+          ? 480
+          : 0;
+
+  const seedMatch = /👤\s*(\d+)|\bseed(?:ers?|s)?\W{0,3}(\d+)/i.exec(text);
+  const sizeMatch = /(\d+(?:[.,]\d+)?)\s*(gb|gib|mb|mib)\b/i.exec(text);
+  let sizeGB: number | null = null;
+  if (sizeMatch) {
+    const n = Number(sizeMatch[1]!.replace(',', '.'));
+    sizeGB = /^m/i.test(sizeMatch[2]!) ? n / 1024 : n;
+  }
+
+  return {
+    res,
+    hevc: has(/\b(x\.?265|h\.?265|hevc)\b/, text),
+    h264: has(/\b(x\.?264|h\.?264|avc)\b/, text),
+    av1: has(/\bav1\b/, text),
+    hdr: has(/\b(hdr(10)?\+?|dolby\W?vision|dovi|dv)\b/, text),
+    surroundAudio: has(/\b(e?-?ac-?3|ddp?\+?(\d\.\d)?|dd\+|dts(-?hd|-?x)?|truehd|atmos)\b/, text),
+    aac: has(/\baac\b/, text),
+    mp4: has(/\.mp4\b|\bmp4\b/, text),
+    remux: has(/\bremux\b/, text),
+    lowQualitySource: has(
+      /\b(hd-?cam|cam-?rip|cam|hd-?ts|telesync|telecine|screener|scr|hdtc)\b/,
+      text,
+    ),
+    seeders: seedMatch ? Number(seedMatch[1] ?? seedMatch[2]) : null,
+    sizeGB,
+    cached: has(
+      /⚡|\[(rd|ad|pm|tb|dl|ed|oc|pk|ad)\+\]|\b(rd|ad|tb|pm)\+|\binstant\b|\bcached\b/,
+      text,
+    ),
+  };
+}
+
+/** Highest resolution worth trying on this connection. */
+export function maxResolutionFor(mbps: number): number {
+  if (mbps >= 25) return 2160;
+  if (mbps >= 6) return 1080;
+  if (mbps >= 2.5) return 720;
+  return 480;
+}
+
+const RES_POINTS: Record<number, number> = { 2160: 110, 1080: 100, 720: 60, 480: 25, 0: 45 };
+
+/** Higher is better; below EXCLUDED means "don't auto-play this". */
+export const EXCLUDED = -1000;
+
+export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): number {
+  if (s.kind === 'external') return EXCLUDED * 2;
+  if (s.kind === 'torrent' && !ctx.serverAvailable) return EXCLUDED * 2;
+  if (ctx.failed?.has(s.href)) return EXCLUDED * 1.5;
+
+  let score = s.kind === 'direct' ? 600 : 200;
+  if (info.cached) score += 250;
+  if (ctx.preferredHref === s.href) score += 500;
+  if (ctx.bingeGroup && s.bingeGroup === ctx.bingeGroup) score += 300;
+
+  // Picture: as good as the connection allows, no more.
+  const maxRes = maxResolutionFor(ctx.bandwidthMbps);
+  score += info.res > maxRes ? -200 : (RES_POINTS[info.res] ?? 45);
+
+  // Browser compatibility (only matters when there is no server to convert).
+  const canConvert = ctx.serverAvailable;
+  if (info.h264) score += 60;
+  if (info.hevc && !ctx.canPlayHevc) score -= canConvert ? 60 : 250;
+  if (info.av1) score -= 40;
+  if (info.hdr) score -= 90; // looks washed out on most screens/browsers
+  if (info.surroundAudio && !ctx.canPlaySurround) score -= canConvert ? 50 : 200;
+  if (info.aac) score += 30;
+  if (info.mp4) score += 30;
+  if (s.notWebReady) score -= canConvert ? 40 : 150;
+
+  // Source quality.
+  if (info.lowQualitySource) score -= 500;
+  if (info.remux) score -= 120; // huge bitrate
+
+  // Bitrate vs connection.
+  if (info.sizeGB && ctx.runtimeMin) {
+    const mbps = (info.sizeGB * 8 * 1024) / (ctx.runtimeMin * 60);
+    if (mbps > ctx.bandwidthMbps * 0.8) score -= 180;
+    else if (mbps > ctx.bandwidthMbps * 0.5) score -= 40;
+  } else if (info.sizeGB && info.sizeGB > 25) {
+    score -= 100;
+  }
+
+  // Torrent health.
+  if (s.kind === 'torrent') {
+    if (info.seeders === 0) score -= 400;
+    else if (info.seeders !== null) score += Math.min(120, Math.log2(info.seeders + 1) * 15);
+  }
+
+  return Math.round(score);
+}
+
+export function rankStreams(streams: Candidate[], ctx: RankContext): RankedStream[] {
+  return streams
+    .map((s) => {
+      const info = parseStreamInfo(s);
+      return { ...s, info, score: scoreStream(s, info, ctx) };
+    })
+    .sort((a, b) => b.score - a.score);
+}
+
+export const isPlayable = (s: RankedStream) => s.score > EXCLUDED;
+
+/** Short human label: "1080p · H.264 · 2.1 GB". */
+export function streamLabel(info: StreamInfo): string {
+  return [
+    info.res ? (info.res === 2160 ? '4K' : `${info.res}p`) : null,
+    info.hevc ? 'HEVC' : info.h264 ? 'H.264' : info.av1 ? 'AV1' : null,
+    info.hdr ? 'HDR' : null,
+    info.sizeGB ? `${info.sizeGB.toFixed(1)} GB` : null,
+    info.seeders !== null ? `👤 ${info.seeders}` : null,
+    info.cached ? '⚡' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
+/** How far below the best a stream may score and still be raced against it. */
+const RACE_MARGIN = 150;
+const DEBRID_RESOLVER =
+  /\/(realdebrid|alldebrid|premiumize|debridlink|torbox|offcloud|putio|easydebrid)\//i;
+
+/**
+ * Streams worth starting at the same time as `best` so the fastest one wins: same
+ * kind, same picture quality, close in score. Torrents are raced on the streaming
+ * server; direct links are probed so a dead server is skipped at once. Uncached
+ * debrid links are never probed (that would queue downloads on the account).
+ */
+export function raceGroup(
+  ranked: RankedStream[],
+  best: RankedStream,
+  skip: ReadonlySet<string> = new Set(),
+  max = 3,
+): RankedStream[] {
+  const group = [best];
+  for (const s of ranked) {
+    if (group.length >= max) break;
+    if (s.href === best.href || skip.has(s.href) || !isPlayable(s)) continue;
+    if (s.kind !== best.kind || s.score < best.score - RACE_MARGIN) continue;
+    if (best.info.res && s.info.res && s.info.res !== best.info.res) continue;
+    if (s.kind === 'torrent' && (!s.torrent || s.torrent.infoHash === best.torrent?.infoHash))
+      continue;
+    if (s.kind === 'direct' && DEBRID_RESOLVER.test(s.href) && !s.info.cached) continue;
+    group.push(s);
+  }
+  return group;
+}

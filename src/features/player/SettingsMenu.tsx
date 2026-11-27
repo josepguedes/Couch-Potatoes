@@ -1,0 +1,294 @@
+import type { ReactNode } from 'react';
+import type { MessageKey } from '@/i18n/en';
+import { useI18n } from '@/i18n/i18n';
+import { Icon } from './icons';
+import type { SubtitleSize } from './prefs';
+import { isPlayable, streamLabel, type RankedStream } from './ranking';
+
+export type Option = { id: string; label: string; hint?: string };
+export type MenuPage = 'main' | 'subtitles' | 'style' | 'audio' | 'quality' | 'speed' | 'source';
+
+export type SettingsProps = {
+  page: MenuPage;
+  onPage: (p: MenuPage) => void;
+  subtitles: Option[];
+  subtitleId: string | null;
+  onSubtitle: (id: string | null) => void;
+  subtitleSize: SubtitleSize;
+  onSubtitleSize: (s: SubtitleSize) => void;
+  subtitleBackground: boolean;
+  onSubtitleBackground: (v: boolean) => void;
+  subtitleDelay: number;
+  onSubtitleDelay: (d: number) => void;
+  audio: Option[];
+  audioId: string | null;
+  onAudio: (id: string) => void;
+  qualities: Option[];
+  qualityId: string;
+  onQuality: (id: string) => void;
+  rate: number;
+  onRate: (r: number) => void;
+  sources: RankedStream[];
+  currentHref: string | null;
+  onSource: (href: string) => void;
+};
+
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const SIZES: SubtitleSize[] = ['s', 'm', 'l', 'xl'];
+
+export function SettingsMenu(p: SettingsProps) {
+  const { t } = useI18n();
+  const subLabel = p.subtitles.find((s) => s.id === p.subtitleId)?.label ?? t('player.off');
+
+  return (
+    <div
+      role="menu"
+      onClick={(e) => e.stopPropagation()}
+      className="absolute right-3 bottom-24 z-20 max-h-[min(70vh,32rem)] w-[min(92vw,22rem)] overflow-y-auto rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur"
+    >
+      {p.page === 'main' && (
+        <>
+          <Row
+            label={t('player.subtitles')}
+            value={subLabel}
+            onClick={() => p.onPage('subtitles')}
+          />
+          <Row
+            label={t('player.subtitleStyle')}
+            value={t(`player.size.${p.subtitleSize}` as MessageKey)}
+            onClick={() => p.onPage('style')}
+          />
+          {p.audio.length > 1 && (
+            <Row
+              label={t('player.audio')}
+              value={p.audio.find((a) => a.id === p.audioId)?.label ?? ''}
+              onClick={() => p.onPage('audio')}
+            />
+          )}
+          {p.qualities.length > 1 && (
+            <Row
+              label={t('player.quality')}
+              value={p.qualities.find((q) => q.id === p.qualityId)?.label ?? ''}
+              onClick={() => p.onPage('quality')}
+            />
+          )}
+          <Row
+            label={t('player.speed')}
+            value={p.rate === 1 ? t('player.normal') : `${p.rate}×`}
+            onClick={() => p.onPage('speed')}
+          />
+          <Row
+            label={t('player.source')}
+            value={(() => {
+              const cur = p.sources.find((s) => s.href === p.currentHref);
+              return cur ? streamLabel(cur.info) || cur.source : '';
+            })()}
+            onClick={() => p.onPage('source')}
+          />
+        </>
+      )}
+
+      {p.page === 'subtitles' && (
+        <Page title={t('player.subtitles')} onBack={() => p.onPage('main')}>
+          <Choice selected={p.subtitleId === null} onClick={() => p.onSubtitle(null)}>
+            {t('player.off')}
+          </Choice>
+          {p.subtitles.length === 0 && (
+            <p className="px-4 py-2 text-white/50">{t('player.noSubtitles')}</p>
+          )}
+          {p.subtitles.map((s) => (
+            <Choice
+              key={s.id}
+              selected={p.subtitleId === s.id}
+              onClick={() => p.onSubtitle(s.id)}
+              hint={s.hint}
+            >
+              {s.label}
+            </Choice>
+          ))}
+        </Page>
+      )}
+
+      {p.page === 'style' && (
+        <Page title={t('player.subtitleStyle')} onBack={() => p.onPage('main')}>
+          <p className="px-4 pt-1 pb-2 text-xs text-white/50 uppercase">{t('player.size')}</p>
+          <div className="grid grid-cols-4 gap-1 px-3 pb-3">
+            {SIZES.map((s) => (
+              <button
+                key={s}
+                type="button"
+                onClick={() => p.onSubtitleSize(s)}
+                className={`rounded-lg py-2 ${p.subtitleSize === s ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}`}
+              >
+                {t(`player.size.${s}` as MessageKey)}
+              </button>
+            ))}
+          </div>
+          <Choice
+            selected={p.subtitleBackground}
+            onClick={() => p.onSubtitleBackground(!p.subtitleBackground)}
+          >
+            {t('player.subtitleBackground')}
+          </Choice>
+          <p className="px-4 pt-3 pb-2 text-xs text-white/50 uppercase">
+            {t('player.subtitleDelay')}
+          </p>
+          <div className="flex items-center gap-2 px-3 pb-2">
+            <button
+              type="button"
+              onClick={() => p.onSubtitleDelay(Math.round((p.subtitleDelay - 0.25) * 100) / 100)}
+              className="rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20"
+            >
+              −0.25s
+            </button>
+            <span className="flex-1 text-center tabular-nums">
+              {p.subtitleDelay > 0 ? '+' : ''}
+              {p.subtitleDelay.toFixed(2)}s
+            </span>
+            <button
+              type="button"
+              onClick={() => p.onSubtitleDelay(Math.round((p.subtitleDelay + 0.25) * 100) / 100)}
+              className="rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20"
+            >
+              +0.25s
+            </button>
+          </div>
+          {p.subtitleDelay !== 0 && (
+            <button
+              type="button"
+              onClick={() => p.onSubtitleDelay(0)}
+              className="px-4 py-1 text-xs text-white/60 hover:text-white"
+            >
+              {t('player.reset')}
+            </button>
+          )}
+        </Page>
+      )}
+
+      {p.page === 'audio' && (
+        <Page title={t('player.audio')} onBack={() => p.onPage('main')}>
+          {p.audio.map((a) => (
+            <Choice key={a.id} selected={p.audioId === a.id} onClick={() => p.onAudio(a.id)}>
+              {a.label}
+            </Choice>
+          ))}
+        </Page>
+      )}
+
+      {p.page === 'quality' && (
+        <Page title={t('player.quality')} onBack={() => p.onPage('main')}>
+          {p.qualities.map((q) => (
+            <Choice key={q.id} selected={p.qualityId === q.id} onClick={() => p.onQuality(q.id)}>
+              {q.label}
+            </Choice>
+          ))}
+        </Page>
+      )}
+
+      {p.page === 'speed' && (
+        <Page title={t('player.speed')} onBack={() => p.onPage('main')}>
+          {RATES.map((r) => (
+            <Choice key={r} selected={p.rate === r} onClick={() => p.onRate(r)}>
+              {r === 1 ? t('player.normal') : `${r}×`}
+            </Choice>
+          ))}
+        </Page>
+      )}
+
+      {p.page === 'source' && (
+        <Page title={t('player.source')} onBack={() => p.onPage('main')}>
+          {p.sources.map((s, i) => {
+            const playable = isPlayable(s);
+            return (
+              <Choice
+                key={`${s.href}-${i}`}
+                selected={p.currentHref === s.href}
+                disabled={!playable}
+                onClick={() => p.onSource(s.href)}
+                hint={[
+                  s.source,
+                  !playable
+                    ? t(s.kind === 'torrent' ? 'player.needsServer' : 'player.failedBefore')
+                    : null,
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
+              >
+                {streamLabel(s.info) || (s.name ?? s.source).split('\n')[0]}
+              </Choice>
+            );
+          })}
+        </Page>
+      )}
+    </div>
+  );
+}
+
+function Row({ label, value, onClick }: { label: string; value: string; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="menuitem"
+      onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"
+    >
+      <span className="flex-1">{label}</span>
+      <span className="max-w-[55%] truncate text-white/60">{value}</span>
+      <Icon name="chevron" className="size-4 text-white/60" />
+    </button>
+  );
+}
+
+function Page({
+  title,
+  onBack,
+  children,
+}: {
+  title: string;
+  onBack: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={onBack}
+        className="mb-1 flex w-full items-center gap-2 border-b border-white/10 px-3 pb-2 font-semibold hover:text-white/80"
+      >
+        <Icon name="back" className="size-5" /> {title}
+      </button>
+      {children}
+    </div>
+  );
+}
+
+function Choice({
+  selected,
+  onClick,
+  children,
+  hint,
+  disabled,
+}: {
+  selected: boolean;
+  onClick: () => void;
+  children: ReactNode;
+  hint?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      role="menuitemradio"
+      aria-checked={selected}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent"
+    >
+      <span className="w-5 shrink-0">{selected && <Icon name="check" className="size-5" />}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate">{children}</span>
+        {hint && <span className="block truncate text-xs text-white/50">{hint}</span>}
+      </span>
+    </button>
+  );
+}

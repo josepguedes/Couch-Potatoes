@@ -1,0 +1,30 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { RouterProvider } from 'react-router-dom';
+import { AuthProvider } from '@/features/auth/AuthProvider';
+import { I18nProvider } from '@/i18n/I18nProvider';
+import { TmdbError } from '@/lib/tmdb/client';
+import { router } from './router';
+
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      staleTime: 5 * 60 * 1000,
+      gcTime: 30 * 60 * 1000,
+      refetchOnWindowFocus: false,
+      // Retry once on transient failures, never on "not found".
+      retry: (count, error) => !(error instanceof TmdbError && error.status === 404) && count < 1,
+    },
+  },
+});
+
+export function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <I18nProvider>
+        <AuthProvider>
+          <RouterProvider router={router} />
+        </AuthProvider>
+      </I18nProvider>
+    </QueryClientProvider>
+  );
+}

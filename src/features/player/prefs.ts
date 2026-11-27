@@ -1,0 +1,46 @@
+/** Player preferences, remembered per browser. */
+export type SubtitleSize = 's' | 'm' | 'l' | 'xl';
+
+export type PlayerPrefs = {
+  /** Preferred subtitle language (normalised, e.g. "pt"), or "" for off. */
+  subtitleLang: string;
+  subtitleSize: SubtitleSize;
+  subtitleBackground: boolean;
+  volume: number;
+  muted: boolean;
+};
+
+const KEY = 'cp.player.prefs';
+
+export function loadPrefs(uiLang: string): PlayerPrefs {
+  const defaults: PlayerPrefs = {
+    subtitleLang: uiLang === 'pt' ? 'pt' : '',
+    subtitleSize: 'm',
+    subtitleBackground: false,
+    volume: 1,
+    muted: false,
+  };
+  try {
+    return {
+      ...defaults,
+      ...(JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PlayerPrefs>),
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function savePrefs(p: PlayerPrefs): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(p));
+  } catch {
+    // ignore
+  }
+}
+
+export const SUBTITLE_SIZES: Record<SubtitleSize, string> = {
+  s: 'text-base sm:text-lg lg:text-xl',
+  m: 'text-lg sm:text-2xl lg:text-3xl',
+  l: 'text-xl sm:text-3xl lg:text-4xl',
+  xl: 'text-2xl sm:text-4xl lg:text-5xl',
+};

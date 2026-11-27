@@ -1,0 +1,170 @@
+// Mirrors supabase/migrations. Regenerate with `npm run db:types` once the local
+// stack is running, or keep in sync by hand when the schema changes.
+
+export type MediaType = 'movie' | 'tv';
+export type Language = 'en' | 'pt';
+export type AppRole = 'owner' | 'admin' | 'member' | 'pending';
+
+type Table<Row, Insert, Update = Partial<Insert>> = {
+  Row: Row;
+  Insert: Insert;
+  Update: Update;
+  Relationships: [];
+};
+
+export type Profile = {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+  preferred_language: Language;
+  role: AppRole;
+  created_at: string;
+  updated_at: string;
+};
+
+/** Row returned by the admin_list_users() RPC. */
+export type AdminUser = {
+  id: string;
+  display_name: string;
+  avatar_url: string | null;
+  role: AppRole;
+  email: string;
+  created_at: string;
+  last_sign_in_at: string | null;
+  email_confirmed: boolean;
+};
+
+export type AdminStats = {
+  members: number;
+  pending: number;
+  watchlist: number;
+  watched: number;
+  recommendations: number;
+};
+
+export type WatchlistItem = {
+  id: number;
+  user_id: string;
+  tmdb_id: number;
+  media_type: MediaType;
+  added_at: string;
+};
+
+export type WatchHistoryItem = {
+  id: number;
+  user_id: string;
+  tmdb_id: number;
+  media_type: MediaType;
+  season: number | null;
+  episode: number | null;
+  rating: number | null;
+  watched_at: string;
+};
+
+export type Recommendation = {
+  id: number;
+  from_user: string;
+  to_user: string | null;
+  tmdb_id: number;
+  media_type: MediaType;
+  note: string | null;
+  created_at: string;
+};
+
+export type WatchProgress = {
+  user_id: string;
+  tmdb_id: number;
+  media_type: MediaType;
+  season: number | null;
+  episode: number | null;
+  position_seconds: number;
+  duration_seconds: number;
+  updated_at: string;
+};
+
+export type AddonCatalog = {
+  type: string;
+  id: string;
+  name: string | null;
+  extraRequired?: boolean;
+};
+
+export type Addon = {
+  id: string;
+  manifest_url: string;
+  addon_id: string;
+  name: string;
+  version: string;
+  description: string | null;
+  logo: string | null;
+  types: string[];
+  resources: string[];
+  catalogs: AddonCatalog[];
+  manifest: Record<string, unknown>;
+  enabled: boolean;
+  position: number;
+  added_by: string | null;
+  created_at: string;
+  updated_at: string;
+};
+
+type AddonFields = Omit<
+  Addon,
+  'id' | 'enabled' | 'position' | 'added_by' | 'created_at' | 'updated_at'
+>;
+
+export type Database = {
+  public: {
+    Tables: {
+      profiles: Table<
+        Profile,
+        never,
+        Partial<Pick<Profile, 'display_name' | 'avatar_url' | 'preferred_language'>>
+      >;
+      watchlist: Table<
+        WatchlistItem,
+        Pick<WatchlistItem, 'tmdb_id' | 'media_type'> & { user_id?: string; added_at?: string }
+      >;
+      watch_history: Table<
+        WatchHistoryItem,
+        Pick<WatchHistoryItem, 'tmdb_id' | 'media_type'> &
+          Partial<
+            Pick<WatchHistoryItem, 'user_id' | 'season' | 'episode' | 'rating' | 'watched_at'>
+          >
+      >;
+      recommendations: Table<
+        Recommendation,
+        Pick<Recommendation, 'tmdb_id' | 'media_type'> &
+          Partial<Pick<Recommendation, 'from_user' | 'to_user' | 'note'>>
+      >;
+      watch_progress: Table<
+        WatchProgress,
+        Pick<WatchProgress, 'tmdb_id' | 'media_type'> &
+          Partial<
+            Pick<
+              WatchProgress,
+              'user_id' | 'season' | 'episode' | 'position_seconds' | 'duration_seconds'
+            >
+          >
+      >;
+      addons: Table<
+        Addon,
+        AddonFields & Partial<Pick<Addon, 'enabled' | 'position'>>,
+        Partial<AddonFields & Pick<Addon, 'enabled' | 'position'>>
+      >;
+    };
+    Views: Record<never, never>;
+    Functions: {
+      my_role: { Args: Record<string, never>; Returns: AppRole };
+      is_member: { Args: Record<string, never>; Returns: boolean };
+      is_admin: { Args: Record<string, never>; Returns: boolean };
+      admin_list_users: { Args: Record<string, never>; Returns: AdminUser[] };
+      admin_set_role: { Args: { target: string; new_role: AppRole }; Returns: undefined };
+      admin_remove_user: { Args: { target: string }; Returns: undefined };
+      admin_stats: { Args: Record<string, never>; Returns: AdminStats };
+      admin_reorder_addons: { Args: { ids: string[] }; Returns: undefined };
+    };
+    Enums: { media_type: MediaType; app_role: AppRole };
+    CompositeTypes: Record<never, never>;
+  };
+};

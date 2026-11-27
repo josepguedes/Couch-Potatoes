@@ -1,0 +1,128 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { TextField } from '@/components/ui/TextField';
+import { useI18n } from '@/i18n/i18n';
+import { supabase } from '@/lib/supabase';
+import { authErrorKey } from './errors';
+import { safeNext } from './redirect';
+import { field, useFormStatus } from './useFormStatus';
+
+type Mode = 'password' | 'magic';
+
+export function LoginPage() {
+  const { t } = useI18n();
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = safeNext(params.get('next'));
+  const [mode, setMode] = useState<Mode>('password');
+  const { status, loading, start, fail, done, reset } = useFormStatus();
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const email = field(form, 'email').trim();
+    start();
+    try {
+      if (mode === 'password') {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password: field(form, 'password'),
+        });
+        if (error) throw error;
+        navigate(next, { replace: true });
+      } else {
+        const { error } = await supabase.auth.signInWithOtp({
+          email,
+          options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${next}` },
+        });
+        if (error) throw error;
+        done();
+      }
+    } catch (err) {
+      fail(authErrorKey(err));
+    }
+  }
+
+  const switchMode = (m: Mode) => {
+    setMode(m);
+    reset();
+  };
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <h1 className="text-2xl font-bold">{t('auth.login.title')}</h1>
+        <p className="text-muted mt-1 text-sm">{t('auth.login.subtitle')}</p>
+      </div>
+
+      <div role="tablist" className="bg-bg grid grid-cols-2 gap-1 rounded-lg p-1">
+        {(['password', 'magic'] as const).map((m) => (
+          <button
+            key={m}
+            type="button"
+            role="tab"
+            aria-selected={mode === m}
+            onClick={() => switchMode(m)}
+            className={`min-h-10 rounded-md text-sm font-medium ${
+              mode === m ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
+            }`}
+          >
+            {t(m === 'password' ? 'auth.login.withPassword' : 'auth.login.withMagicLink')}
+          </button>
+        ))}
+      </div>
+
+      {status.kind === 'done' ? (
+        <Alert tone="success">{t('auth.login.magicLinkSent')}</Alert>
+      ) : (
+        <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate={false}>
+          <TextField
+            label={t('auth.email')}
+            name="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            required
+            autoFocus
+          />
+          {mode === 'password' && (
+            <TextField
+              label={t('auth.password')}
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              required
+            />
+          )}
+
+          {status.kind === 'error' && <Alert tone="error">{t(status.key)}</Alert>}
+
+          <Button type="submit" loading={loading}>
+            {t(mode === 'password' ? 'auth.login.submit' : 'auth.login.sendLink')}
+          </Button>
+
+          {mode === 'password' && (
+            <Link
+              to="/forgot-password"
+              className="text-muted hover:text-text text-center text-sm underline-offset-2 hover:underline"
+            >
+              {t('auth.login.forgot')}
+            </Link>
+          )}
+        </form>
+      )}
+
+      <p className="text-muted text-center text-sm">
+        {t('auth.login.noAccount')}{' '}
+        <Link
+          to={params.toString() ? `/signup?${params}` : '/signup'}
+          className="text-accent font-semibold hover:underline"
+        >
+          {t('auth.signup.link')}
+        </Link>
+      </p>
+    </div>
+  );
+}

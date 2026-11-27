@@ -1,0 +1,35 @@
+import { Navigate, Outlet } from 'react-router-dom';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { FullScreenSpinner } from '@/components/ui/Spinner';
+import { useMyProfile } from '@/features/profiles/hooks';
+import { useI18n } from '@/i18n/i18n';
+import { isAdminRole } from './permissions';
+import { PendingApprovalPage } from './PendingApprovalPage';
+
+/** Approved family members only; pending users see the waiting screen. */
+export function RequireMember() {
+  const { t } = useI18n();
+  const { data: profile, isPending, isError, refetch } = useMyProfile();
+
+  if (isPending) return <FullScreenSpinner label={t('common.loading')} />;
+  if (isError) {
+    return (
+      <div className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-3 p-4">
+        <Alert tone="error">{t('error.generic')}</Alert>
+        <Button variant="secondary" onClick={() => refetch()}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    );
+  }
+  if (profile.role === 'pending') return <PendingApprovalPage name={profile.display_name} />;
+  return <Outlet />;
+}
+
+/** Owner and admins only (the database enforces this too). */
+export function RequireAdmin() {
+  const { data: profile } = useMyProfile();
+  if (!isAdminRole(profile?.role)) return <Navigate to="/" replace />;
+  return <Outlet />;
+}
