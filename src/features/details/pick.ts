@@ -1,4 +1,4 @@
-import type { MovieDetails, RegionProviders, TvDetails, Video } from '@/lib/tmdb/types';
+import type { MovieDetails, TvDetails, Video } from '@/lib/tmdb/types';
 
 /** Best YouTube trailer: official trailer in the UI language, then any trailer, then a teaser. */
 export function pickTrailer(videos: Video[] | undefined, lang: string): Video | undefined {
@@ -21,13 +21,6 @@ export function certification(details: MovieDetails | TvDetails, region: string)
     return details.content_ratings.results.find((r) => r.iso_3166_1 === region)?.rating || null;
   }
   return null;
-}
-
-export function providersFor(
-  details: MovieDetails | TvDetails,
-  region: string,
-): RegionProviders | undefined {
-  return details['watch/providers']?.results?.[region];
 }
 
 export function formatRuntime(minutes: number | null | undefined): string | null {

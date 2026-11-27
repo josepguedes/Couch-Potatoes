@@ -1,4 +1,5 @@
 import { episodeLabel, formatTime } from '@/features/library/progress';
+import { formatRelease } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
 import type { MediaKind, MovieDetails, TvDetails } from '@/lib/tmdb/types';
 import { Icon } from './icons';
@@ -12,8 +13,31 @@ export function PlayButton({
   details: MovieDetails | TvDetails;
   kind: MediaKind;
 }) {
-  const { t } = useI18n();
-  const { canPlay, target, resumeAt, start, warm } = usePlayTitle(details, kind);
+  const { t, lang } = useI18n();
+  const { canPlay, target, resumeAt, start, warm, releaseDate, unreleased, noSource, hasSource } =
+    usePlayTitle(details, kind);
+
+  // Coming soon: not out yet (unless an addon already has it), or nothing to watch it from.
+  if ((unreleased && !hasSource) || noSource) {
+    return (
+      <div className="border-accent/40 bg-accent/10 inline-flex min-h-12 items-center gap-3 rounded-lg border px-5">
+        <span aria-hidden className="text-xl">
+          ⏳
+        </span>
+        <span className="flex flex-col leading-tight">
+          <span className="text-accent font-bold">
+            {unreleased
+              ? t('comingSoon.releases', { date: formatRelease(releaseDate, lang) })
+              : t('nav.comingSoon')}
+          </span>
+          <span className="text-muted text-xs">
+            {t('comingSoon.noSource')}
+            {unreleased ? ` · ${t('comingSoon.checkBack')}` : ''}
+          </span>
+        </span>
+      </div>
+    );
+  }
   if (!canPlay) return null;
 
   const ep = target ? ` ${episodeLabel(target)}` : '';

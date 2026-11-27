@@ -100,35 +100,81 @@ export function useServerAvailable() {
  */
 export const OPENSUBTITLES_MANIFEST = 'https://opensubtitles-v3.strem.io/manifest.json';
 
-/** Subtitles from addons that provide the `subtitles` resource, plus OpenSubtitles. */
-export function useAddonSubtitles(kind: MediaKind, imdbId: string, ep: EpisodeRef | null) {
+/** What subtitle addons can match a file by (sent as `videoHash`, `videoSize`, `filename`). */
+export type FileMatch = { hash?: string | null; size?: number | null; filename?: string | null };
+
+/** Manifest URLs of the subtitle addons for this video, plus OpenSubtitles. */
+export function subtitleAddonUrls(addons: Addon[], type: string, id: string): string[] {
+  const urls = addons
+    .filter((a) => supports(a.manifest, 'subtitles', type, id))
+    .map((a) => a.manifest_url);
+  if (!urls.some((u) => u.includes('opensubtitles-v3.strem.io'))) urls.push(OPENSUBTITLES_MANIFEST);
+  return urls;
+}
+
+/** Every addon's subtitle list for one video (failing addons are skipped). */
+export async function fetchSubtitleList(
+  urls: string[],
+  type: string,
+  id: string,
+  match: FileMatch | null,
+  signal?: AbortSignal,
+): Promise<StreamSubtitle[]> {
+  const extra = match
+    ? { videoHash: match.hash, videoSize: match.size, filename: match.filename }
+    : undefined;
+  const results = await Promise.allSettled(
+    urls.map(async (u) =>
+      parseSubtitleList(
+        (
+          (await addonGet(resourceUrl(u, 'subtitles', type, id, extra), signal)) as {
+            subtitles?: unknown;
+          }
+        )?.subtitles,
+      ),
+    ),
+  );
+  const seen = new Set<string>();
+  return results
+    .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
+    .filter((s) => !seen.has(s.url) && seen.add(s.url));
+}
+
+/**
+ * Matched list first (its entries carry the match flags), then anything only the plain
+ * list has: one addon failing the matched request mustn't hide its subtitles.
+ */
+export function mergeSubtitleLists(
+  matched: StreamSubtitle[] | undefined,
+  plain: StreamSubtitle[] | undefined,
+): StreamSubtitle[] | undefined {
+  if (!matched) return plain;
+  if (!plain) return matched;
+  const seen = new Set(matched.map((s) => s.url));
+  return [...matched, ...plain.filter((s) => !seen.has(s.url))];
+}
+
+/**
+ * Subtitles from addons that provide the `subtitles` resource, plus OpenSubtitles.
+ * With `match` (the file's hash / size / name) the addons mark the ones made for that
+ * exact file; without it the list comes faster but says nothing about sync.
+ */
+export function useAddonSubtitles(
+  kind: MediaKind,
+  imdbId: string,
+  ep: EpisodeRef | null,
+  match: FileMatch | null = null,
+  enabled = true,
+) {
   const { data: addons = [], isPending } = useEnabledAddons();
   const type = stremioType(kind);
   const id = videoId(imdbId, ep ?? undefined);
-  const sources = addons.filter((a) => supports(a.manifest, 'subtitles', type, id));
-  const urls = sources.map((a) => a.manifest_url);
-  if (!urls.some((u) => u.includes('opensubtitles-v3.strem.io'))) urls.push(OPENSUBTITLES_MANIFEST);
+  const urls = subtitleAddonUrls(addons, type, id);
 
   return useQuery({
-    queryKey: ['subtitles', type, id, addonsVersion(sources)],
-    queryFn: async ({ signal }) => {
-      const results = await Promise.allSettled(
-        urls.map(async (u) =>
-          parseSubtitleList(
-            (
-              (await addonGet(resourceUrl(u, 'subtitles', type, id), signal)) as {
-                subtitles?: unknown;
-              }
-            )?.subtitles,
-          ),
-        ),
-      );
-      const seen = new Set<string>();
-      return results
-        .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
-        .filter((s: StreamSubtitle) => !seen.has(s.url) && seen.add(s.url));
-    },
-    enabled: !isPending,
+    queryKey: ['subtitles', type, id, addonsVersion(addons), match],
+    queryFn: ({ signal }) => fetchSubtitleList(urls, type, id, match, signal),
+    enabled: !isPending && enabled,
     staleTime: 60 * 60 * 1000,
     retry: 1,
   });

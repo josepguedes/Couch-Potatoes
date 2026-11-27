@@ -1,3 +1,4 @@
+import { LoadingImage } from '@/components/ui/LoadingImage';
 import { useI18n } from '@/i18n/i18n';
 import { tmdbImage } from '@/lib/tmdb/images';
 import type { CastMember } from '@/lib/tmdb/types';
@@ -17,9 +18,14 @@ export function CastRow({ cast }: { cast: CastMember[] | undefined }) {
           const img = tmdbImage(p.profile_path, 'w185');
           return (
             <li key={p.id} className="w-28 shrink-0 sm:w-32">
-              <div className="bg-surface-2 aspect-[2/3] overflow-hidden rounded-xl">
+              <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl">
                 {img ? (
-                  <img src={img} alt="" loading="lazy" className="size-full object-cover" />
+                  <LoadingImage
+                    src={img}
+                    alt=""
+                    loading="lazy"
+                    className="size-full object-cover"
+                  />
                 ) : (
                   <div className="text-muted grid size-full place-items-center text-2xl font-semibold">
                     {initials(p.name)}

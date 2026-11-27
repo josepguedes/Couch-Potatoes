@@ -62,7 +62,14 @@ export async function checkServer(server: string): Promise<boolean> {
 export type MediaInfo = {
   container: string;
   durationSec: number | null;
-  video: { codec: string; pixFmt: string | null; width: number; height: number } | null;
+  video: {
+    codec: string;
+    pixFmt: string | null;
+    width: number;
+    height: number;
+    /** Frames per second (newer servers only). */
+    fps?: number | null;
+  } | null;
   audio: { codec: string; channels: number }[];
   /** Text subtitle tracks inside the file (older servers don't send them). */
   subtitles?: EmbeddedSubtitle[];
@@ -174,6 +181,64 @@ export async function probeMedia(
   const res = await fetch(`${base(server)}/probe?src=${encodeURIComponent(mediaUrl)}`, { signal });
   if (!res.ok) return null;
   return ((await res.json()) as { media?: MediaInfo | null }).media ?? null;
+}
+
+export type AudioSync = {
+  /** Video time = subtitle time × scale + offset. */
+  scale: number;
+  offset: number;
+  /** Share of the sampled clips that agree (0–1). */
+  confidence: number;
+  windows: number;
+};
+
+/**
+ * Asks the server to fit subtitle lines to the speech in the film's audio (it samples
+ * a few clips). Null when it couldn't tell; throws when the server can't do it at all.
+ */
+export async function syncToAudio(
+  server: string,
+  mediaUrl: string,
+  cues: { start: number; end: number }[],
+  signal?: AbortSignal,
+): Promise<AudioSync | null> {
+  const timeout = AbortSignal.timeout(180_000);
+  const res = await fetch(`${base(server)}/subtitles/sync`, {
+    method: 'POST',
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      src: mediaUrl,
+      cues: cues.map((c) => [Math.round(c.start * 100) / 100, Math.round(c.end * 100) / 100]),
+    }),
+  });
+  if (!res.ok)
+    throw new StreamingServerError('sync_failed', `Streaming server error (${res.status})`);
+  const body = (await res.json().catch(() => ({}))) as { result?: AudioSync | null };
+  const r = body.result;
+  return r && Number.isFinite(r.scale) && Number.isFinite(r.offset) ? r : null;
+}
+
+export type FileHash = { hash: string; size: number };
+
+/**
+ * OpenSubtitles movie hash + size of a stream, read by the server (128 KiB of the
+ * file). Subtitle addons use it to return subtitles made for this exact file.
+ */
+export async function fileHash(
+  server: string,
+  mediaUrl: string,
+  signal?: AbortSignal,
+): Promise<FileHash | null> {
+  const timeout = AbortSignal.timeout(35_000);
+  const res = await fetch(`${base(server)}/hash?src=${encodeURIComponent(mediaUrl)}`, {
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  const body = (await res.json().catch(() => null)) as Partial<FileHash> | null;
+  return body && typeof body.hash === 'string' && /^[0-9a-f]{16}$/.test(body.hash) && body.size
+    ? { hash: body.hash, size: body.size }
+    : null;
 }
 
 /** WebVTT of a subtitle track inside the video, extracted by the server. */

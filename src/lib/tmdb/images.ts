@@ -17,3 +17,24 @@ export function posterSrcSet(path: string | null | undefined): string | undefine
   if (!path) return undefined;
   return `${BASE}w185${path} 185w, ${BASE}w342${path} 342w, ${BASE}w500${path} 500w`;
 }
+
+// ─── Exactly as shown (same srcset + sizes), for preloading ──────────────────
+
+export const POSTER_SIZES = '(min-width: 1800px) 240px, (min-width: 1024px) 180px, 140px';
+
+/** A poster as a card shows it. */
+export function posterImage(item: { poster_path: string | null }) {
+  const src = tmdbImage(item.poster_path, 'w342');
+  return src ? { src, srcSet: posterSrcSet(item.poster_path), sizes: POSTER_SIZES } : null;
+}
+
+/** The home hero's backdrop. */
+export function heroImage(item: { backdrop_path: string | null } | undefined) {
+  const p = item?.backdrop_path;
+  if (!p) return null;
+  return {
+    src: `${BASE}w1280${p}`,
+    srcSet: `${BASE}w780${p} 780w, ${BASE}w1280${p} 1280w, ${BASE}original${p} 1920w`,
+    sizes: '100vw',
+  };
+}

@@ -1,8 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import type HlsType from 'hls.js';
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { LogoLoader } from '@/components/ui/LogoLoader';
 import {
   embeddedSubtitleUrl,
+  fileHash,
+  syncToAudio,
+  isEmbeddedSubtitleUrl,
   getServerUrl,
   isValidServerUrl,
   needsConversion,
@@ -29,15 +33,25 @@ import { Icon, type IconName } from './icons';
 import { loadPrefs, savePrefs, SUBTITLE_SIZES, type PlayerPrefs } from './prefs';
 import { isPlayable, raceGroup, rankStreams, streamLabel, type RankedStream } from './ranking';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
-import { useAddonSubtitles, useServerAvailable, useStreams } from './streams';
+import { mergeSubtitleLists, useAddonSubtitles, useServerAvailable, useStreams } from './streams';
 import {
+  alignTiming,
   cueAt,
+  cueTime,
+  embeddedTrackLang,
   fetchSubtitles,
+  guessTimingFromDuration,
+  NO_TIMING,
+  SPEEDS,
+  type Timing,
   languageName,
   languageRank,
   normalizeLang,
+  pickWorkingSubtitle,
   type Cue,
 } from './subtitles';
+import { directFileName, embeddedLangs, useSubtitleExplorer } from './subtitleExplorer';
+import { fpsScale, scoreSubtitle, sourceHasSynced, type SubtitleSource } from './subtitleMatch';
 import { pickReachable, rankContextFor, titleKeyOf, toTorrentCandidate } from './warmup';
 
 type FailReason = 'media' | 'network' | 'timeout';
@@ -108,6 +122,8 @@ export function Player({
   }, [probing, best, ranked, tried]);
 
   const [torrentUrls, setTorrentUrls] = useState<Record<string, string>>({});
+  /** Name of the video file inside each opened torrent (tells which release it is). */
+  const [torrentFiles, setTorrentFiles] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [transcodes, setTranscodes] = useState<Record<string, string>>({});
   const baseSrc = current
@@ -126,8 +142,10 @@ export function Player({
   });
   // Torrents the browser can't decode go to the converted (HLS) version, even when the
   // codecs only became known after playback had started.
+  // Torrents and direct links alike: audio the browser can't decode (AC3 / DTS / TrueHD)
+  // would otherwise play silently, with no error to react to.
   const autoTranscode =
-    current?.kind === 'torrent' && baseSrc && needsConversion(mediaQ.data ?? null, rankCtx)
+    current && baseSrc && needsConversion(mediaQ.data ?? null, rankCtx)
       ? transcodeUrl(serverUrl, baseSrc)
       : undefined;
   const src = current ? (transcodes[current.href] ?? autoTranscode ?? baseSrc) : undefined;
@@ -194,11 +212,12 @@ export function Player({
         ? [first]
         : raceGroup(all, first, skip).filter((s) => s.kind === 'torrent' && s.torrent);
     raceTorrents(serverUrl, group.map(toTorrentCandidate), ctrl.signal).then(
-      ({ infoHash, url, media }) => {
+      ({ infoHash, url, media, fileName }) => {
         if (ctrl.signal.aborted) return;
         const winner = group.find((s) => s.torrent!.infoHash === infoHash) ?? first;
         if (media) queryClient.setQueryData(['media', serverUrl, url], media);
         setTorrentUrls((m) => ({ ...m, [winner.href]: url }));
+        if (fileName) setTorrentFiles((m) => ({ ...m, [winner.href]: fileName }));
         if (winner.href !== first.href) setChosen(winner.href);
       },
       (err: unknown) => {
@@ -432,95 +451,343 @@ export function Player({
   // ── Subtitles ──────────────────────────────────────────────────────────────
   // Three sources: the stream's own list, subtitle addons (+ OpenSubtitles), and tracks
   // inside the video file (extracted by the server; perfectly in sync with that file).
+  // The menu shows one entry per language; choosing one checks that language's files
+  // in the background and shows the first that works and fits the video. Cues are drawn
+  // over the video, so none of this touches playback or the position.
   const embedded = baseSrc && serverAvailable ? (mediaQ.data?.subtitles ?? []) : [];
-  const subtitleOptions: (Option & { forced?: boolean })[] = useMemo(() => {
-    type Sub = { url: string; lang: string; label?: string; forced?: boolean; inFile?: boolean };
+  // The file playing: its name and frame rate tell which release it is, and its hash
+  // lets OpenSubtitles say which subtitles were made for exactly this file.
+  const videoFile = useMemo(
+    () => ({
+      fileName: current
+        ? current.kind === 'direct'
+          ? directFileName(current)
+          : (torrentFiles[current.href] ?? current.filename ?? null)
+        : null,
+      fps: mediaQ.data?.video?.fps ?? null,
+    }),
+    [current, torrentFiles, mediaQ.data],
+  );
+  const hashQ = useQuery({
+    queryKey: ['file-hash', serverUrl, baseSrc],
+    queryFn: ({ signal }) => fileHash(serverUrl, baseSrc!, signal),
+    enabled: serverAvailable && Boolean(baseSrc) && !isHlsUrl(baseSrc ?? ''),
+    staleTime: Infinity,
+    retry: false,
+  });
+  const hashDone = !serverAvailable || !baseSrc || isHlsUrl(baseSrc) || !hashQ.isPending;
+  const fileMatch = hashDone
+    ? hashQ.data || videoFile.fileName
+      ? {
+          hash: hashQ.data?.hash ?? null,
+          size: hashQ.data?.size ?? null,
+          filename: videoFile.fileName,
+        }
+      : null
+    : null;
+  const matchedQ = useAddonSubtitles(
+    request.kind,
+    request.imdbId,
+    ep,
+    fileMatch,
+    Boolean(fileMatch),
+  );
+  /**
+   * Addon subtitles: the matched list (files marked as made for this one) merged with
+   * the plain list, so an addon that ignores or rejects the file details keeps its
+   * subtitles.
+   */
+  const addonSubs = useMemo(
+    () => mergeSubtitleLists(matchedQ.data, subsQ.data),
+    [matchedQ.data, subsQ.data],
+  );
+
+  const subtitleLangs = useMemo(() => {
+    type Sub = SubtitleSource;
     const fromFile: Sub[] = baseSrc
       ? embedded.map((e) => ({
           url: embeddedSubtitleUrl(serverUrl, baseSrc, e.index),
-          lang: e.lang,
+          lang: embeddedTrackLang(e, embedded),
           inFile: true,
           forced: e.forced,
-          label: [
-            languageName(e.lang, lang),
-            e.title && !/^(sub(title)?s?|\w{2,3})$/i.test(e.title) ? e.title : null,
-            e.forced ? t('player.forced') : null,
-          ]
-            .filter(Boolean)
-            .join(' · '),
         }))
       : [];
-    const all: Sub[] = [...(current?.subtitles ?? []), ...(subsQ.data ?? []), ...fromFile];
+    const fromStream: Sub[] = (current?.subtitles ?? []).map((s) => ({ ...s, fromStream: true }));
+    const all: Sub[] = [...fromStream, ...(addonSubs ?? []), ...fromFile];
     const seen = new Set<string>();
     const unique = all.filter((s) => !seen.has(s.url) && seen.add(s.url));
-    // Within a language: tracks from the file first for direct links (they match the
-    // video exactly and download fast); for torrents they need the whole file, so last.
-    const fileFirst = current?.kind === 'direct';
-    const sourceRank = (s: Sub) => (s.inFile === fileFirst ? 0 : 1) + (s.forced ? 2 : 0);
+    // Within a language, the files most likely in sync with this file first: tracks in
+    // the file, hash matches, the stream's own, then the same release. For torrents the
+    // file's tracks need the whole file read, so a matching download goes before them.
+    // Forced tracks (signs and foreign lines only) are the last resort.
+    const meta = new Map<string, { score: number; synced: boolean; fps?: number }>();
+    for (const s of unique) {
+      const m = scoreSubtitle(s, videoFile);
+      const score = s.inFile && current?.kind === 'torrent' ? 89 : m.score;
+      meta.set(s.url, { score: score - (s.forced ? 200 : 0), synced: m.synced, fps: s.fps });
+    }
     unique.sort(
       (a, b) =>
         languageRank(a.lang, lang) - languageRank(b.lang, lang) ||
         normalizeLang(a.lang).localeCompare(normalizeLang(b.lang)) ||
-        sourceRank(a) - sourceRank(b),
+        meta.get(b.url)!.score - meta.get(a.url)!.score,
     );
-    const counts: Record<string, number> = {};
-    return unique.map((s) => {
-      if (s.inFile) {
-        return {
-          id: s.url,
-          label: `${s.label} (${t('player.embedded')})`,
-          hint: normalizeLang(s.lang),
-          forced: s.forced,
-        };
-      }
-      const name = languageName(s.lang, lang);
-      counts[name] = (counts[name] ?? 0) + 1;
-      return {
-        id: s.url,
-        label: counts[name] > 1 ? `${name} ${counts[name]}` : name,
-        hint: normalizeLang(s.lang),
-      };
-    });
+    const urls = new Map<string, string[]>();
+    for (const s of unique) {
+      const code = normalizeLang(s.lang);
+      if (code === 'und') continue;
+      urls.set(code, [...(urls.get(code) ?? []), s.url]);
+    }
+    const options: Option[] = [...urls.keys()].map((code) => ({
+      id: code,
+      label: languageName(code, lang),
+    }));
+    return { options, urls, meta };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `embedded` is derived from mediaQ.data
-  }, [current?.subtitles, current?.kind, subsQ.data, mediaQ.data, baseSrc, serverUrl, lang, t]);
+  }, [
+    current?.subtitles,
+    current?.kind,
+    addonSubs,
+    mediaQ.data,
+    baseSrc,
+    serverUrl,
+    lang,
+    videoFile,
+  ]);
+  const subtitleOptions = subtitleLangs.options;
 
+  /** Chosen language: undefined = automatic (the saved preference), null = off. */
   const [subtitleChoice, setSubtitleChoice] = useState<string | null | undefined>(undefined);
-  /** Subtitle files that failed to load: the automatic choice moves on to the next one. */
-  const [badSubs, setBadSubs] = useState<ReadonlySet<string>>(new Set());
   const autoSubtitle = prefs.subtitleLang
     ? (subtitleOptions.find(
-        (o) =>
-          !o.forced &&
-          !badSubs.has(o.id) &&
-          (o.hint === prefs.subtitleLang || o.hint?.startsWith(`${prefs.subtitleLang}-`)),
+        (o) => o.id === prefs.subtitleLang || o.id.startsWith(`${prefs.subtitleLang}-`),
       )?.id ?? null)
     : null;
   const subtitleId = subtitleChoice === undefined ? autoSubtitle : subtitleChoice;
   const [subtitleDelay, setSubtitleDelay] = useState(0);
-  const autoChoice = useRef(true);
-  useEffect(() => {
-    autoChoice.current = subtitleChoice === undefined;
-  });
 
-  const cuesQ = useQuery({
-    queryKey: ['subtitle-file', subtitleId],
-    queryFn: async ({ signal }) => {
-      try {
-        return await fetchSubtitles(subtitleId!, serverAvailable ? serverUrl : null, signal);
-      } catch (err) {
-        if (!signal.aborted && autoChoice.current) setBadSubs((b) => new Set(b).add(subtitleId!));
-        throw err;
-      }
+  /** Files the viewer skipped with "try another" (out of sync, wrong version…). */
+  const [skippedSubs, setSkippedSubs] = useState<ReadonlySet<string>>(new Set());
+  const subtitleUrls = useMemo(
+    () => (subtitleId ? (subtitleLangs.urls.get(subtitleId) ?? []) : []),
+    [subtitleId, subtitleLangs],
+  );
+  const subtitleCandidates = useMemo(
+    () => subtitleUrls.filter((u) => !skippedSubs.has(u)),
+    [subtitleUrls, skippedSubs],
+  );
+  const subtitleServer = serverAvailable ? serverUrl : null;
+  const subtitleFile = useCallback(
+    (url: string) => ({
+      queryKey: ['subtitle-file', url],
+      queryFn: ({ signal }: { signal: AbortSignal }) => fetchSubtitles(url, subtitleServer, signal),
+      staleTime: Infinity,
+      retry: false as const,
+    }),
+    [subtitleServer],
+  );
+  /** The file on screen: kept when the list changes (new addon results, another source). */
+  const pickedSub = useRef<string | null>(null);
+  const pickQ = useQuery({
+    // Checked again once the length is known, so a file for another cut is swapped out.
+    queryKey: [
+      'subtitle-pick',
+      subtitleId,
+      subtitleCandidates,
+      duration > 0 ? Math.round(duration / 60) : 0,
+    ],
+    queryFn: ({ signal }) => {
+      const keep = pickedSub.current;
+      const order =
+        keep && subtitleCandidates.includes(keep)
+          ? [keep, ...subtitleCandidates.filter((u) => u !== keep)]
+          : subtitleCandidates;
+      return pickWorkingSubtitle(
+        order,
+        (url) => queryClient.fetchQuery(subtitleFile(url)),
+        video.current?.duration || duration,
+        signal,
+      );
     },
-    enabled: Boolean(subtitleId),
+    enabled: Boolean(subtitleId) && subtitleCandidates.length > 0,
     staleTime: Infinity,
     retry: false,
+    // Keep showing the current file while a new list is checked.
+    placeholderData: (prev, prevQuery) =>
+      prevQuery?.queryKey[1] === subtitleId ? prev : undefined,
+  });
+  const activeSub = subtitleId ? (pickQ.data?.url ?? null) : null;
+  useEffect(() => {
+    if (activeSub) pickedSub.current = activeSub;
+  }, [activeSub]);
+  const subtitleStatus: 'checking' | 'failed' | null = !subtitleId
+    ? null
+    : pickQ.isError || (subtitleCandidates.length === 0 && subtitleUrls.length === 0)
+      ? 'failed'
+      : !activeSub
+        ? 'checking'
+        : null;
+
+  const cuesQ = useQuery({
+    ...subtitleFile(activeSub ?? ''),
+    enabled: Boolean(activeSub),
     // Embedded tracks grow while the server reads the file: fetch again until complete.
     refetchInterval: (q) => (q.state.data && !q.state.data.complete ? 8000 : false),
   });
+  // ── Subtitle speed: match the video's frame rate, not just a fixed delay ───
+  // Reference: a track inside the video file (any language) is in sync with it by
+  // definition; a partial one (still being extracted) is enough to measure the drift.
+  const activeInFile = Boolean(activeSub && isEmbeddedSubtitleUrl(activeSub));
+  const refUrl = useMemo(() => {
+    if (!activeSub || activeInFile || !baseSrc) return null;
+    const tracks = embedded.filter((e) => !e.forced);
+    const same = tracks.find((e) => normalizeLang(e.lang) === subtitleId);
+    const track = same ?? tracks[0];
+    return track ? embeddedSubtitleUrl(serverUrl, baseSrc, track.index) : null;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `embedded` is derived from mediaQ.data
+  }, [activeSub, activeInFile, baseSrc, mediaQ.data, subtitleId, serverUrl]);
+  const refQ = useQuery({
+    ...subtitleFile(refUrl ?? ''),
+    enabled: Boolean(refUrl),
+    refetchInterval: (q) =>
+      q.state.data && !q.state.data.complete && q.state.data.cues.length < 300 ? 15_000 : false,
+  });
+  // ── Sync to the dialogue: fit the lines to when people actually speak ────────
+  // The server samples a few clips of the film's audio, finds the speech and measures
+  // the delay and speed that line the subtitles up with it. Subtitles stay hidden
+  // until that answer is in, so they appear already in sync.
+  const syncCues = cuesQ.data?.complete ? cuesQ.data.cues : null;
+  const canSync =
+    serverAvailable &&
+    Boolean(baseSrc) &&
+    !isHlsUrl(baseSrc ?? '') &&
+    Boolean(activeSub) &&
+    !activeInFile &&
+    (syncCues?.length ?? 0) >= 10;
+  const syncQ = useQuery({
+    queryKey: ['subtitle-sync', serverUrl, baseSrc, activeSub],
+    queryFn: ({ signal }) => syncToAudio(serverUrl, baseSrc!, syncCues!, signal),
+    enabled: canSync,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+  });
+  /** Measured on the audio and agreed on by most clips: trusted over every guess. */
+  const syncData = canSync ? syncQ.data : null;
+  const audioTiming: Timing | null = useMemo(
+    () =>
+      syncData && syncData.confidence >= 0.5
+        ? { scale: syncData.scale, offset: Math.abs(syncData.offset) < 0.05 ? 0 : syncData.offset }
+        : null,
+    [syncData],
+  );
+  const syncing = canSync && syncQ.isPending;
+  const syncFailed = canSync && !syncQ.isPending && !audioTiming;
+
+  const autoTiming: Timing = useMemo(() => {
+    const cues = cuesQ.data?.cues;
+    if (!cues?.length || activeInFile) return NO_TIMING;
+    if (audioTiming) return audioTiming;
+    const ref = refQ.data?.cues;
+    const info = activeSub ? subtitleLangs.meta.get(activeSub) : undefined;
+    const scale = fpsScale(info?.fps, videoFile.fps);
+    return (
+      // 1. measured against a track inside the file;
+      (ref && alignTiming(ref, cues)) ??
+      // 2. from the frame rates (the subtitle's is known from OpenSubtitles);
+      (scale ? { scale, offset: 0 } : null) ??
+      // 3. made for this file / release: leave it alone;
+      (info?.synced ? NO_TIMING : null) ??
+      // 4. runs past the end at film speed: slow it to PAL.
+      guessTimingFromDuration(cues, duration > 0 ? duration : 0) ??
+      NO_TIMING
+    );
+  }, [
+    cuesQ.data,
+    refQ.data,
+    activeInFile,
+    activeSub,
+    subtitleLangs,
+    videoFile.fps,
+    duration,
+    audioTiming,
+  ]);
+  /** 'auto', 'normal' or a SPEEDS id; picked by hand for the file on screen only. */
+  const [speedPick, setSpeedPick] = useState<{ url: string | null; speed: string }>({
+    url: null,
+    speed: 'auto',
+  });
+  const subtitleSpeed = speedPick.url === activeSub ? speedPick.speed : 'auto';
+  const timing: Timing = useMemo(() => {
+    if (subtitleSpeed === 'auto') return autoTiming;
+    const scale = SPEEDS.find((s) => s.id === subtitleSpeed)?.scale ?? 1;
+    return { scale, offset: 0 };
+  }, [subtitleSpeed, autoTiming]);
+  const speedLabel =
+    autoTiming.scale !== 1
+      ? (SPEEDS.find((sp) => Math.abs(sp.scale - autoTiming.scale) < 1e-9)?.label ?? null)
+      : null;
+  /** What "auto" did, shown under it in the menu. */
+  const autoSpeedLabel = audioTiming
+    ? t('player.subtitleSyncedAudio')
+    : syncing
+      ? t('player.subtitleSyncing')
+      : syncFailed
+        ? t('player.subtitleSyncFailed')
+        : speedLabel
+          ? t('player.subtitleSpeedAdjusted', { what: speedLabel })
+          : null;
+
+  // ── Subtitle explorer: no synced subtitles here? Find a source that has them ──
+  /** The language wanted even when this source has no file in it at all. */
+  const wantedLang =
+    subtitleChoice === undefined
+      ? prefs.subtitleLang
+        ? normalizeLang(prefs.subtitleLang)
+        : null
+      : subtitleChoice;
+  const mediaDone =
+    !serverAvailable || !baseSrc || isHlsUrl(baseSrc) || !mediaQ.isPending || mediaQ.isError;
+  const currentSynced: boolean | null =
+    !wantedLang || !current || !baseSrc
+      ? null
+      : !mediaDone || !hashDone || subsQ.isPending || (fileMatch !== null && matchedQ.isPending)
+        ? null
+        : sourceHasSynced(wantedLang, {
+            streamSubs: current.subtitles,
+            embedded: embeddedLangs(mediaQ.data),
+            subs: addonSubs,
+            video: videoFile,
+          });
+  /** The viewer chose the source in the menu: don't switch it for them. */
+  const [sourceLocked, setSourceLocked] = useState(false);
+  const explorer = useSubtitleExplorer({
+    lang: wantedLang,
+    kind: request.kind,
+    imdbId: request.imdbId,
+    ep,
+    current,
+    currentSynced,
+    ranked,
+    tried,
+    serverUrl,
+    serverAvailable,
+    titleSubs: subsQ.data,
+    locked: sourceLocked,
+    onSwitch: (href, url, fileName) => {
+      // Carry on from the same moment on the new source.
+      const el = video.current;
+      if (el && el.currentTime > 1) pendingSeek.current = el.currentTime;
+      if (url) setTorrentUrls((m) => ({ ...m, [href]: url }));
+      if (url && fileName) setTorrentFiles((m) => ({ ...m, [href]: fileName }));
+      setChosen(href);
+      setNotice(t('player.subtitleSourceSwitched', { lang: languageName(wantedLang ?? '', lang) }));
+    },
+  });
   const [cueText, setCueText] = useState<string | null>(null);
   useEffect(() => {
-    const cues: Cue[] | undefined = subtitleId ? cuesQ.data?.cues : undefined;
+    // Hidden while being synced to the dialogue: they appear already in sync.
+    const cues: Cue[] | undefined = activeSub && !syncing ? cuesQ.data?.cues : undefined;
     if (!cues?.length) {
       const id = requestAnimationFrame(() => setCueText(null));
       return () => cancelAnimationFrame(id);
@@ -529,7 +796,9 @@ export function Player({
     let last: string | null = null;
     const tick = () => {
       const el = video.current;
-      const text = el ? (cueAt(cues, el.currentTime - subtitleDelay)?.text ?? null) : null;
+      const text = el
+        ? (cueAt(cues, cueTime(el.currentTime, timing, subtitleDelay))?.text ?? null)
+        : null;
       if (text !== last) {
         last = text;
         setCueText(text);
@@ -538,12 +807,19 @@ export function Player({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [cuesQ.data, subtitleId, subtitleDelay]);
+  }, [cuesQ.data, activeSub, subtitleDelay, timing, syncing]);
 
   const chooseSubtitle = (id: string | null) => {
     setSubtitleChoice(id);
-    const opt = subtitleOptions.find((o) => o.id === id);
-    setPrefs({ subtitleLang: opt?.hint?.split('-')[0] ?? '' });
+    setPrefs({ subtitleLang: id?.split('-')[0] ?? '' });
+  };
+  /** "Out of sync? Try another": skip the file on screen and check the next one. */
+  const nextSubtitle = () => {
+    if (!activeSub) return;
+    pickedSub.current = null;
+    const rest = subtitleUrls.filter((u) => u !== activeSub && !skippedSubs.has(u));
+    // Went through them all: start over, leaving out only the one on screen.
+    setSkippedSubs(rest.length ? new Set(skippedSubs).add(activeSub) : new Set([activeSub]));
   };
   const lastSubtitle = useRef<string | null>(null);
   const toggleSubtitles = useCallback(() => {
@@ -600,6 +876,32 @@ export function Player({
     const id = setTimeout(() => setNotice(null), 5000);
     return () => clearTimeout(id);
   }, [notice]);
+
+  // ── No sound? ──────────────────────────────────────────────────────────────
+  // A file whose audio the browser can't decode plays the picture in silence and
+  // raises no error. A few seconds in, ask the browser whether it decoded any audio;
+  // if not, convert it on the server (AAC) or move to the next source, from the same
+  // moment either way.
+  const audioChecked = useRef<string | null>(null);
+  useEffect(() => {
+    if (!hasStarted || !src || !currentHref || audioChecked.current === src) return;
+    const el = video.current;
+    if (!el) return;
+    const href = currentHref;
+    const from = el.currentTime;
+    const id = setInterval(() => {
+      if (el.paused || el.currentTime - from < 4) return;
+      clearInterval(id);
+      audioChecked.current = src;
+      const fileHasAudio = mediaQ.data ? mediaQ.data.audio.length > 0 : null;
+      const decoded = audioDecoded(el);
+      if (fileHasAudio === false || decoded === false) {
+        setNotice(t('player.noAudio'));
+        failRef.current(href, 'media');
+      }
+    }, 1000);
+    return () => clearInterval(id);
+  }, [hasStarted, src, currentHref, mediaQ.data, t]);
 
   // ── Media element events ───────────────────────────────────────────────────
   const onPlaying = () => {
@@ -811,9 +1113,8 @@ export function Player({
         !exhausted &&
         !onlyTorrentsNoServer && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
-            <div className="flex flex-col items-center gap-4">
-              <div className="border-accent size-14 animate-spin rounded-full border-4 border-t-transparent" />
-              {status && <p className="text-sm text-white/80">{status}</p>}
+            <div className="flex flex-col items-center gap-2">
+              <LogoLoader size={hasStarted ? 'md' : 'lg'} label={status} />
               {statsLine && <p className="text-xs text-white/60 tabular-nums">{statsLine}</p>}
             </div>
           </div>
@@ -1014,12 +1315,17 @@ export function Player({
           subtitles={subtitleOptions}
           subtitleId={subtitleId}
           onSubtitle={chooseSubtitle}
+          subtitleStatus={subtitleStatus}
+          onSubtitleNext={activeSub && subtitleUrls.length > 1 ? nextSubtitle : undefined}
           subtitleSize={prefs.subtitleSize}
           onSubtitleSize={(s) => setPrefs({ subtitleSize: s })}
           subtitleBackground={prefs.subtitleBackground}
           onSubtitleBackground={(v) => setPrefs({ subtitleBackground: v })}
           subtitleDelay={subtitleDelay}
           onSubtitleDelay={setSubtitleDelay}
+          subtitleSpeed={activeSub ? subtitleSpeed : null}
+          subtitleAutoSpeed={autoSpeedLabel}
+          onSubtitleSpeed={(speed) => setSpeedPick({ url: activeSub, speed })}
           audio={hlsInfo.audio}
           audioId={hlsInfo.audioId}
           onAudio={(id) => hlsRef.current && (hlsRef.current.audioTrack = Number(id))}
@@ -1035,6 +1341,7 @@ export function Player({
           sources={ranked}
           currentHref={current?.href ?? null}
           onSource={(href) => {
+            setSourceLocked(true);
             pendingSeek.current = video.current?.currentTime ?? pendingSeek.current;
             setTried((s) => {
               const n = new Set(s);
@@ -1046,13 +1353,46 @@ export function Player({
           }}
         />
       )}
-      {cuesQ.isError && subtitleId && subtitleChoice !== undefined && menu === null && (
-        <p className="absolute top-20 right-4 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs">
-          {t('player.subtitleFailed')}
+      {syncing && subtitleSpeed === 'auto' && menu === null && (
+        <p className="absolute top-44 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
+          <span className="border-accent size-3 animate-spin rounded-full border-2 border-t-transparent" />
+          {t('player.subtitleSyncing')}
         </p>
       )}
+      {explorer === 'exploring' && menu === null && (
+        <p className="absolute top-32 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
+          <span className="border-accent size-3 animate-spin rounded-full border-2 border-t-transparent" />
+          {t('player.subtitleExploring', { lang: languageName(wantedLang ?? '', lang) })}
+        </p>
+      )}
+      {subtitleStatus &&
+        menu === null &&
+        (subtitleStatus === 'checking' || subtitleChoice !== undefined) && (
+          <p className="absolute top-20 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
+            {subtitleStatus === 'checking' && (
+              <span className="border-accent size-3 animate-spin rounded-full border-2 border-t-transparent" />
+            )}
+            {t(subtitleStatus === 'checking' ? 'player.subtitleChecking' : 'player.subtitleNone')}
+          </p>
+        )}
     </div>
   );
+}
+
+/**
+ * Did the browser decode any audio from the playing file? null when it can't tell.
+ * (Decoding happens even when muted, so a muted viewer doesn't trigger a switch.)
+ */
+function audioDecoded(el: HTMLVideoElement): boolean | null {
+  const v = el as HTMLVideoElement & {
+    mozHasAudio?: boolean;
+    webkitAudioDecodedByteCount?: number;
+    audioTracks?: { length: number };
+  };
+  if (typeof v.mozHasAudio === 'boolean') return v.mozHasAudio;
+  if (typeof v.webkitAudioDecodedByteCount === 'number') return v.webkitAudioDecodedByteCount > 0;
+  if (v.audioTracks) return v.audioTracks.length > 0;
+  return null;
 }
 
 function CtrlButton({

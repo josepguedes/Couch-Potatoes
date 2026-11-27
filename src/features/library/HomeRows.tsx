@@ -1,3 +1,5 @@
+import { LoadingImage } from '@/components/ui/LoadingImage';
+import { MiniPotato } from '@/components/ui/LogoLoader';
 import { Link } from 'react-router-dom';
 import { PosterCard, PosterSkeleton } from '@/features/catalogue/PosterCard';
 import { ROW_ITEM, ScrollRow } from '@/features/catalogue/MediaRow';
@@ -97,7 +99,7 @@ function ProgressCard({
         aria-label={`${t('play.continue')}: ${title}`}
       >
         {img && (
-          <img
+          <LoadingImage
             src={img}
             alt=""
             loading="lazy"
@@ -144,7 +146,11 @@ function ProgressCard({
 }
 
 function WideSkeleton() {
-  return <div className="bg-surface-2 aspect-video w-full animate-pulse rounded-xl" />;
+  return (
+    <div className="bg-surface-2 grid aspect-video w-full place-items-center rounded-xl">
+      <MiniPotato className="size-10" />
+    </div>
+  );
 }
 
 // ─── My list ──────────────────────────────────────────────────────────────────
