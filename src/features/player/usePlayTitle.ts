@@ -1,10 +1,13 @@
 import { useTitleProgress } from '@/features/library/hooks';
 import { canResume, firstEpisode, type EpisodeRef } from '@/features/library/progress';
+import { findImdbId } from '@/features/addons/cinemeta';
+import { useQuery } from '@tanstack/react-query';
 import { tmdbImage } from '@/lib/tmdb/images';
 import { isUnreleased } from '@/features/upcoming/release';
 import {
   dateOf,
   titleOf,
+  yearOf,
   type MediaKind,
   type MovieDetails,
   type TvDetails,
@@ -23,7 +26,19 @@ export function usePlayTitle(
   const { play } = usePlayer();
   const tv = kind === 'tv' ? (details as TvDetails) : null;
   const movie = kind === 'movie' ? (details as MovieDetails) : null;
-  const imdbId = (movie ? movie.imdb_id : tv?.external_ids?.imdb_id) ?? null;
+  const tmdbImdb = (movie ? movie.imdb_id : tv?.external_ids?.imdb_id) ?? null;
+  // TMDB doesn't know the IMDb id of every title, and addons (like Stremio) go by IMDb ids:
+  // without one the title would look unavailable, so look it up by name and year.
+  const names = [titleOf(details), (details.original_title ?? details.original_name) || ''];
+  const year = Number(yearOf(details)) || null;
+  const lookup = useQuery({
+    queryKey: ['imdb-lookup', kind, details.id],
+    queryFn: ({ signal }) => findImdbId(names, kind, year, signal),
+    enabled: !tmdbImdb,
+    staleTime: Infinity,
+    retry: 1,
+  });
+  const imdbId = tmdbImdb ?? lookup.data ?? null;
   const progress = useTitleProgress(details.id, kind);
   const canPlay = useHasStreamAddons(kind, imdbId);
 

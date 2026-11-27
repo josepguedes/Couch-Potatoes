@@ -94,6 +94,49 @@ export const pt: Record<MessageKey, string> = {
   'admin.tabs.addons': 'Addons',
   'addons.subtitle':
     'Os addons são partilhados com toda a família. Cola o URL de um manifesto para o pré-visualizar antes de o instalar.',
+  'admin.tabs.diagnose': 'Verificar título',
+  'diag.title': 'Verificar um título',
+  'diag.hint':
+    'Porque é que o site diz que um filme ou episódio não tem fonte ou legendas? Escolhe-o e corre a verificação: ela pergunta aos teus addons como o leitor faz e diz o que correu mal.',
+  'diag.search': 'Título',
+  'diag.searchPlaceholder': 'ex.: Oppenheimer',
+  'diag.find': 'Pesquisar',
+  'diag.noResults': 'Nenhum filme ou série encontrado.',
+  'diag.season': 'Temporada',
+  'diag.episode': 'Episódio',
+  'diag.run': 'Correr a verificação',
+  'diag.running': 'A verificar…',
+  'diag.imdbDiffers': 'os dois diferem: o Stremio usa o do Cinemeta',
+  'diag.videoId': 'ID enviado aos addons',
+  'diag.release': 'Data de estreia',
+  'diag.notReleased': 'ainda não estreou',
+  'diag.server': 'Servidor de streaming acessível',
+  'diag.yes': 'sim',
+  'diag.no': 'não',
+  'diag.sources': 'Fontes',
+  'diag.subtitles': 'Legendas',
+  'diag.found': '{n} encontradas',
+  'diag.playable': '{n} de {total} fontes podem tocar aqui. As melhores primeiro:',
+  'diag.langTest': '{listed} listadas, {tested} testadas, {usable} utilizáveis',
+  'diag.v.no_imdb':
+    'Este título não tem ID do IMDb, nem no TMDB nem no Cinemeta, por isso não dá para perguntar aos addons. Pode ser muito recente ou obscuro.',
+  'diag.v.no_addons':
+    'Nenhum addon instalado serve fontes para este título. Vê a página de addons.',
+  'diag.v.all_failed':
+    'Todos os addons falharam a responder (tempo esgotado ou erro). Tenta outra vez; se continuar, o addon está em baixo ou recusa o pedido.',
+  'diag.v.none_found':
+    'Os addons responderam mas não têm fonte para este título. Com um serviço debrid isto costuma querer dizer que ainda não está em cache: desmarca “Don’t show download to debrid links” no Torrentio para o veres.',
+  'diag.v.none_playable':
+    'Há fontes, mas nenhuma toca aqui (por exemplo torrents sem servidor de streaming). Usa um serviço debrid ou liga o servidor de streaming.',
+  'diag.v.ok':
+    'Fontes encontradas e que tocam. Se o site mesmo assim diz indisponível, diz-me o título.',
+  'diag.v.subs_none':
+    'Nenhuma fonte de legendas devolveu algo para este título. Instala um addon de legendas (o que usas no Stremio) na página de addons.',
+  'diag.v.subs_lang_missing':
+    'Há legendas, mas nenhuma na tua língua nem em inglês. A lista do OpenSubtitles incluída é limitada, por isso instala outro addon de legendas (o que usas no Stremio).',
+  'diag.v.subs_unusable':
+    'Há legendas listadas, mas nenhuma descarregou, leu ou encaixa na duração do filme. Vê os erros abaixo.',
+  'diag.v.subs_ok': 'Legendas utilizáveis encontradas.',
   'addons.install.title': 'Instalar um addon',
   'addons.install.label': 'URL do manifesto',
   'addons.install.hint': 'Links stremio:// e URLs sem /manifest.json também funcionam.',

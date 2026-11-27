@@ -11,6 +11,7 @@ import { SignupPage } from '@/features/auth/SignupPage';
 import { Layout } from './Layout';
 import {
   AddonsAdminPage,
+  DiagnosePage,
   AdminLayout,
   AdminPage,
   BrowsePage,
@@ -69,6 +70,7 @@ export const router = createBrowserRouter([
                     children: [
                       { index: true, element: <AdminPage /> },
                       { path: 'addons', element: <AddonsAdminPage /> },
+                      { path: 'diagnose', element: <DiagnosePage /> },
                     ],
                   },
                 ],
