@@ -137,6 +137,10 @@ export function parseStreamInfo(
 export const DEBRID_RESOLVER =
   /\/(realdebrid|alldebrid|premiumize|debridlink|torbox|offcloud|putio|easydebrid)\//i;
 
+/** Any link a debrid addon resolves for us, cached or not. */
+export const isDebridLink = (s: Pick<Candidate, 'kind' | 'href'>) =>
+  s.kind === 'direct' && DEBRID_RESOLVER.test(s.href);
+
 /** A debrid link whose file isn't cached yet: opening it makes the service start a download. */
 export const isUncachedDebrid = (s: Pick<Candidate, 'kind' | 'href'>, info: { cached: boolean }) =>
   s.kind === 'direct' && DEBRID_RESOLVER.test(s.href) && !info.cached;
@@ -278,7 +282,9 @@ export function raceGroup(
     if (best.info.res && s.info.res && s.info.res !== best.info.res) continue;
     if (s.kind === 'torrent' && (!s.torrent || s.torrent.infoHash === best.torrent?.infoHash))
       continue;
-    if (isUncachedDebrid(s, s.info)) continue;
+    // Each debrid link asked for makes the service add a torrent to the account (and take a
+    // slot), so one is tried at a time, never several.
+    if (isDebridLink(s)) continue;
     group.push(s);
   }
   return group;
