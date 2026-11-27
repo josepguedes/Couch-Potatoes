@@ -1,5 +1,5 @@
-import { cdnCache, errorResponse } from '../_lib/http';
-import { resolveTmdbRequest } from '../_lib/tmdb-routes';
+import { cdnCache, errorResponse } from '../_lib/http.js';
+import { resolveTmdbRequest } from '../_lib/tmdb-routes.js';
 
 const TMDB = 'https://api.themoviedb.org/3/';
 
