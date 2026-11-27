@@ -1,6 +1,11 @@
 import { Link } from 'react-router-dom';
-import { posterSrcSet, tmdbImage } from '@/lib/tmdb/images';
+import { LoadingImage } from '@/components/ui/LoadingImage';
+import { MiniPotato } from '@/components/ui/LogoLoader';
+import { formatRelease, isUnreleased } from '@/features/upcoming/release';
+import { useI18n } from '@/i18n/i18n';
+import { POSTER_SIZES, posterSrcSet, tmdbImage } from '@/lib/tmdb/images';
 import {
+  dateOf,
   detailsPath,
   kindOf,
   titleOf,
@@ -18,9 +23,19 @@ export function Rating({ value }: { value: number }) {
   );
 }
 
-type Props = { item: MediaSummary; kind: MediaKind; className?: string; eager?: boolean };
+type Props = {
+  item: MediaSummary;
+  kind: MediaKind;
+  className?: string;
+  eager?: boolean;
+  /** Show the release date on the poster when it's still to come. */
+  dateBadge?: boolean;
+};
 
-export function PosterCard({ item, kind, className = '', eager = false }: Props) {
+export function PosterCard({ item, kind, className = '', eager = false, dateBadge }: Props) {
+  const { t, lang } = useI18n();
+  const date = dateOf(item);
+  const upcoming = dateBadge && isUnreleased(date);
   const title = titleOf(item);
   const k = kindOf(item, kind);
   const src = tmdbImage(item.poster_path, 'w342');
@@ -33,10 +48,10 @@ export function PosterCard({ item, kind, className = '', eager = false }: Props)
     >
       <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl shadow-lg shadow-black/30 transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05]">
         {src ? (
-          <img
+          <LoadingImage
             src={src}
             srcSet={posterSrcSet(item.poster_path)}
-            sizes="(min-width: 1800px) 240px, (min-width: 1024px) 180px, 140px"
+            sizes={POSTER_SIZES}
             alt=""
             loading={eager ? 'eager' : 'lazy'}
             decoding="async"
@@ -50,6 +65,13 @@ export function PosterCard({ item, kind, className = '', eager = false }: Props)
         <div className="absolute top-2 left-2">
           <Rating value={item.vote_average} />
         </div>
+        {upcoming && (
+          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pt-6 pb-2">
+            <span className="bg-accent text-bg inline-block rounded px-1.5 py-0.5 text-[11px] font-bold uppercase">
+              {t('comingSoon.releases', { date: formatRelease(date, lang) })}
+            </span>
+          </div>
+        )}
       </div>
       <p className="text-text mt-2 line-clamp-1 text-sm font-medium">{title}</p>
       <p className="text-muted text-xs">{yearOf(item) || ' '}</p>
@@ -60,9 +82,11 @@ export function PosterCard({ item, kind, className = '', eager = false }: Props)
 export function PosterSkeleton({ className = '' }: { className?: string }) {
   return (
     <div className={className} aria-hidden>
-      <div className="bg-surface-2 aspect-[2/3] animate-pulse rounded-xl" />
-      <div className="bg-surface-2 mt-2 h-4 w-3/4 animate-pulse rounded" />
-      <div className="bg-surface-2 mt-1 h-3 w-1/3 animate-pulse rounded" />
+      <div className="bg-surface-2 grid aspect-[2/3] place-items-center rounded-xl">
+        <MiniPotato className="size-10" />
+      </div>
+      <div className="bg-surface-2 mt-2 h-4 w-3/4 rounded" />
+      <div className="bg-surface-2 mt-1 h-3 w-1/3 rounded" />
     </div>
   );
 }

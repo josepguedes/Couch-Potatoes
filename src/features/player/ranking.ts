@@ -14,6 +14,10 @@ export type StreamInfo = {
   hdr: boolean;
   /** AC3 / E-AC3 / DTS / TrueHD: many browsers can't decode these. */
   surroundAudio: boolean;
+  /** DTS / TrueHD: no browser decodes these, whatever it says about AC3. */
+  undecodableAudio: boolean;
+  /** Plain stereo (2.0): plays everywhere. */
+  stereo: boolean;
   aac: boolean;
   mp4: boolean;
   remux: boolean;
@@ -80,6 +84,8 @@ export function parseStreamInfo(
     av1: has(/\bav1\b/, text),
     hdr: has(/\b(hdr(10)?\+?|dolby\W?vision|dovi|dv)\b/, text),
     surroundAudio: has(/\b(e?-?ac-?3|ddp?\+?(\d\.\d)?|dd\+|dts(-?hd|-?x)?|truehd|atmos)\b/, text),
+    undecodableAudio: has(/\b(dts(-?hd|-?x|-?ma)?|truehd|true-hd|pcm|lpcm|flac)\b/, text),
+    stereo: has(/\b(2\.0|stereo)\b/, text),
     aac: has(/\baac\b/, text),
     mp4: has(/\.mp4\b|\bmp4\b/, text),
     remux: has(/\bremux\b/, text),
@@ -129,8 +135,11 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
   if (info.hevc && !ctx.canPlayHevc) score -= canConvert ? 60 : 250;
   if (info.av1) score -= 40;
   if (info.hdr) score -= 90; // looks washed out on most screens/browsers
-  if (info.surroundAudio && !ctx.canPlaySurround) score -= canConvert ? 50 : 200;
-  if (info.aac) score += 30;
+  // Sound: a file whose audio the browser can't decode plays silently, with no error.
+  if (info.undecodableAudio) score -= canConvert ? 120 : 300;
+  else if (info.surroundAudio && !ctx.canPlaySurround) score -= canConvert ? 50 : 200;
+  if (info.aac) score += 40;
+  if (info.stereo && !info.undecodableAudio) score += 15;
   if (info.mp4) score += 30;
   if (s.notWebReady) score -= canConvert ? 40 : 150;
 

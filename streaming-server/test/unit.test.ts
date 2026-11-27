@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { normalizeInfoHash, pickFile } from '../src/engine.ts';
 import { StreamError } from '../src/errors.ts';
+import { movieHash } from '../src/hash.ts';
 import { parseRange } from '../src/http.ts';
 import { mimeOf, parseFfmpegInfo, parseSubtitleTracks } from '../src/media.ts';
 
@@ -67,7 +68,7 @@ At least one output file must be specified`);
     assert.deepEqual(info, {
       container: 'matroska,webm',
       durationSec: 6127.52,
-      video: { codec: 'h264', pixFmt: 'yuv420p', width: 1920, height: 800 },
+      video: { codec: 'h264', pixFmt: 'yuv420p', width: 1920, height: 800, fps: 23.98 },
       audio: [{ codec: 'ac3', channels: 6 }],
       subtitles: [{ index: 2, lang: 'por', codec: 'subrip', title: null, forced: false }],
     });
@@ -115,5 +116,20 @@ describe('parseSubtitleTracks', () => {
       { index: 5, lang: 'und', codec: 'mov_text', title: null, forced: false },
     ]);
     assert.equal(parseFfmpegInfo(stderr)?.subtitles.length, 3);
+  });
+});
+
+describe('movieHash', () => {
+  it('sums size and little-endian words of head and tail', () => {
+    const head = Buffer.alloc(65536);
+    const tail = Buffer.alloc(65536);
+    head.writeBigUInt64LE(1n, 0);
+    tail.writeBigUInt64LE(2n, 8);
+    assert.equal(movieHash(131072, head, tail), (131072n + 3n).toString(16).padStart(16, '0'));
+  });
+  it('wraps at 64 bits', () => {
+    const head = Buffer.alloc(65536);
+    head.writeBigUInt64LE((1n << 64n) - 1n, 0);
+    assert.equal(movieHash(1, head, Buffer.alloc(65536)), '0000000000000000');
   });
 });

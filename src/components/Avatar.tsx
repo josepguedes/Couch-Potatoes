@@ -1,3 +1,4 @@
+import { LoadingImage } from '@/components/ui/LoadingImage';
 import { avatarColor, initials, isTrustedAvatarUrl } from '@/lib/avatar';
 import { env } from '@/lib/env';
 
@@ -20,7 +21,16 @@ export function Avatar({ name, url, size = 'md', className = '' }: Props) {
 
   if (isTrustedAvatarUrl(url, env.supabaseUrl)) {
     return (
-      <img src={url!} alt="" className={`${base} object-cover`} loading="lazy" decoding="async" />
+      <span className={`relative ${base} bg-surface-2`}>
+        <LoadingImage
+          src={url!}
+          alt=""
+          potato="size-3/5"
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 size-full object-cover"
+        />
+      </span>
     );
   }
 

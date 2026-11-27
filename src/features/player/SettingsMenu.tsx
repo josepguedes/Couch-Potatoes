@@ -3,6 +3,7 @@ import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import { Icon } from './icons';
 import type { SubtitleSize } from './prefs';
+import { SPEEDS } from './subtitles';
 import { isPlayable, streamLabel, type RankedStream } from './ranking';
 
 export type Option = { id: string; label: string; hint?: string };
@@ -14,12 +15,21 @@ export type SettingsProps = {
   subtitles: Option[];
   subtitleId: string | null;
   onSubtitle: (id: string | null) => void;
+  /** The chosen language's files are being checked, or none of them works. */
+  subtitleStatus?: 'checking' | 'failed' | null;
+  /** Skip the file on screen for the next working one (absent when there's no other). */
+  onSubtitleNext?: () => void;
   subtitleSize: SubtitleSize;
   onSubtitleSize: (s: SubtitleSize) => void;
   subtitleBackground: boolean;
   onSubtitleBackground: (v: boolean) => void;
   subtitleDelay: number;
   onSubtitleDelay: (d: number) => void;
+  /** 'auto', 'normal' or a SPEEDS id; null when no subtitle is on screen. */
+  subtitleSpeed: string | null;
+  /** What "auto" did (synced to the dialogue, speed changed…), if anything. */
+  subtitleAutoSpeed: string | null;
+  onSubtitleSpeed: (speed: string) => void;
   audio: Option[];
   audioId: string | null;
   onAudio: (id: string) => void;
@@ -101,11 +111,28 @@ export function SettingsMenu(p: SettingsProps) {
               key={s.id}
               selected={p.subtitleId === s.id}
               onClick={() => p.onSubtitle(s.id)}
-              hint={s.hint}
+              hint={
+                p.subtitleId === s.id && p.subtitleStatus
+                  ? t(
+                      p.subtitleStatus === 'checking'
+                        ? 'player.subtitleChecking'
+                        : 'player.subtitleNone',
+                    )
+                  : undefined
+              }
             >
               {s.label}
             </Choice>
           ))}
+          {p.onSubtitleNext && (
+            <button
+              type="button"
+              onClick={p.onSubtitleNext}
+              className="mx-3 mt-2 mb-1 w-[calc(100%-1.5rem)] rounded-lg bg-white/10 px-3 py-2 text-left text-xs hover:bg-white/20"
+            >
+              {t('player.subtitleNext')}
+            </button>
+          )}
         </Page>
       )}
 
@@ -161,6 +188,36 @@ export function SettingsMenu(p: SettingsProps) {
             >
               {t('player.reset')}
             </button>
+          )}
+          {p.subtitleSpeed !== null && (
+            <>
+              <p className="px-4 pt-3 text-xs text-white/50 uppercase">
+                {t('player.subtitleSpeed')}
+              </p>
+              <p className="px-4 pb-2 text-xs text-white/40">{t('player.subtitleSpeedHint')}</p>
+              <Choice
+                selected={p.subtitleSpeed === 'auto'}
+                onClick={() => p.onSubtitleSpeed('auto')}
+                hint={p.subtitleAutoSpeed ?? undefined}
+              >
+                {t('player.auto')}
+              </Choice>
+              <Choice
+                selected={p.subtitleSpeed === 'normal'}
+                onClick={() => p.onSubtitleSpeed('normal')}
+              >
+                {t('player.normal')}
+              </Choice>
+              {SPEEDS.map((s) => (
+                <Choice
+                  key={s.id}
+                  selected={p.subtitleSpeed === s.id}
+                  onClick={() => p.onSubtitleSpeed(s.id)}
+                >
+                  {s.label}
+                </Choice>
+              ))}
+            </>
           )}
         </Page>
       )}

@@ -1,3 +1,4 @@
+import { LoadingImage } from '@/components/ui/LoadingImage';
 import { Link } from 'react-router-dom';
 import { PosterSkeleton, Rating } from '@/features/catalogue/PosterCard';
 import { ROW_ITEM, ScrollRow } from '@/features/catalogue/MediaRow';
@@ -61,7 +62,7 @@ function MetaCard({ meta, eager }: { meta: MetaPreview; eager: boolean }) {
     <>
       <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl shadow-lg shadow-black/30 transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05]">
         {meta.poster ? (
-          <img
+          <LoadingImage
             src={meta.poster}
             alt=""
             loading={eager ? 'eager' : 'lazy'}

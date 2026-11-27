@@ -43,28 +43,11 @@ export type Video = {
   published_at?: string;
 };
 
-export type Provider = {
-  provider_id: number;
-  provider_name: string;
-  logo_path: string;
-  display_priority: number;
-};
-
-export type RegionProviders = {
-  link?: string;
-  flatrate?: Provider[];
-  free?: Provider[];
-  ads?: Provider[];
-  rent?: Provider[];
-  buy?: Provider[];
-};
-
 type DetailsExtras = {
   genres: Genre[];
   tagline?: string;
   status?: string;
   videos?: { results: Video[] };
-  'watch/providers'?: { results: Record<string, RegionProviders> };
   recommendations?: Paged<MediaSummary>;
   external_ids?: { imdb_id?: string | null };
 };

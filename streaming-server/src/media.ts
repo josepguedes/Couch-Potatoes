@@ -25,7 +25,14 @@ export type MediaInfo = {
   /** ffmpeg demuxer name, e.g. "matroska,webm" or "mov,mp4,m4a,3gp,3g2,mj2". */
   container: string;
   durationSec: number | null;
-  video: { codec: string; pixFmt: string | null; width: number; height: number } | null;
+  video: {
+    codec: string;
+    pixFmt: string | null;
+    width: number;
+    height: number;
+    /** Frames per second (23.976, 25…); null when ffmpeg didn't say. */
+    fps: number | null;
+  } | null;
   audio: { codec: string; channels: number }[];
   /** Text subtitle tracks inside the file (bitmap ones like PGS can't be converted). */
   subtitles: SubtitleTrack[];
@@ -120,12 +127,14 @@ export function parseFfmpegInfo(stderr: string): MediaInfo | null {
     const [, kind, codec, rest] = m as unknown as [string, string, string, string];
     if (kind === 'Video' && !video && !/attached pic/.test(rest)) {
       const size = /\b(\d{2,5})x(\d{2,5})\b/.exec(rest);
+      const fps = /([\d.]+) fps/.exec(rest);
       const pix = /\b(yuv\w+|yuvj\w+|nv12|nv21|p010\w*|gray\w*|rgb\w*|bgr\w*)\b/.exec(rest);
       video = {
         codec,
         pixFmt: pix?.[1] ?? null,
         width: size ? Number(size[1]) : 0,
         height: size ? Number(size[2]) : 0,
+        fps: fps ? Number(fps[1]) || null : null,
       };
     } else if (kind === 'Audio') {
       const layout = /Hz, ([\w.()]+)/.exec(rest)?.[1]?.replace(/\(.*\)$/, '') ?? '';
