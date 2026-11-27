@@ -1,0 +1,435 @@
+/**
+ * Couch Potatoes streaming server: turns the torrents Torrentio lists into video
+ * the web player can play. No Stremio involved.
+ *
+ *   POST /torrents                         { infoHash, trackers?, fileIdx?, filename? } → file + media info
+ *   POST /torrents/race                    { candidates: [same as above, up to 3] } → the fastest one
+ *   GET  /torrents/:hash/stats             peers / speed while connecting or buffering
+ *   GET  /torrents/:hash/files/:idx/stream the video, with HTTP Range (progressive + seeking)
+ *   GET  /torrents/:hash/files/:idx/media  its codecs (waits for the probe)
+ *   GET  /hls/master.m3u8?src=…            HLS (H.264/AAC) conversion of a stream or URL
+ *   GET  /hls/:key/seg-:n.ts               its segments, converted on demand
+ *   GET  /probe?src=…                      codecs and subtitle tracks of a stream or URL
+ *   GET  /subtitles?url=…                  subtitle file proxy (for hosts without CORS)
+ *   GET  /subtitles/embedded?src=…&index=N a subtitle track inside the video, as WebVTT
+ *   GET  /health
+ */
+import { createReadStream } from 'node:fs';
+import { mkdir, readdir, rm } from 'node:fs/promises';
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import path from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { config } from './config.ts';
+import { normalizeInfoHash, pickFile, TorrentEngine } from './engine.ts';
+import { StreamError } from './errors.ts';
+import { HlsManager } from './hls.ts';
+import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
+import { log } from './log.ts';
+import { ffmpegPath, mimeOf, probe, type MediaInfo } from './media.ts';
+import { SubtitleExtractor } from './subs.ts';
+
+const VERSION = '1.0.0';
+const engine = new TorrentEngine();
+const hls = new HlsManager();
+const subs = new SubtitleExtractor();
+
+const localHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host;
+/** How ffmpeg reaches this server's own streams. */
+const localBase = `http://${localHost.includes(':') ? `[${localHost}]` : localHost}:${config.port}`;
+const streamPath = (hash: string, idx: number) => `/torrents/${hash}/files/${idx}/stream`;
+const STREAM_PATH_RE = /^\/torrents\/([a-f0-9]{40})\/files\/(\d+)\/stream$/;
+
+const requireHash = (raw: string | undefined): string => {
+  const hash = normalizeInfoHash(raw);
+  if (!hash) throw new StreamError('bad_info_hash', 400, 'Invalid info hash');
+  return hash;
+};
+
+// ─── Routes ───────────────────────────────────────────────────────────────────
+
+async function openTorrent(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = (await readJson(req)) as Record<string, unknown>;
+  const hash = requireHash(body.infoHash as string | undefined);
+  const trackers = Array.isArray(body.trackers)
+    ? body.trackers.filter((t): t is string => typeof t === 'string')
+    : [];
+  const fileIdx = Number.isInteger(body.fileIdx) ? (body.fileIdx as number) : null;
+  const filename = typeof body.filename === 'string' ? body.filename : null;
+
+  const torrent = await engine.open(hash, trackers);
+  sendJson(res, 200, await describeTorrent(hash, torrent, fileIdx, filename));
+}
+
+type Opened = Awaited<ReturnType<TorrentEngine['open']>>;
+
+async function describeTorrent(
+  hash: string,
+  torrent: Opened,
+  fileIdx: number | null,
+  filename: string | null,
+) {
+  const idx = pickFile(torrent.files, fileIdx, filename);
+  if (idx < 0) throw new StreamError('no_video_file', 422, 'This torrent has no video file');
+  const file = torrent.files[idx]!;
+
+  // Read the codecs so the player can ask for HLS straight away when the browser can't
+  // decode the file. Not fatal: the player falls back to HLS on a decode error anyway.
+  // Wait briefly so a slow swarm doesn't delay the start; probing goes on in the
+  // background and the player can ask again at /media.
+  const media = await Promise.race([
+    probeFile(hash, idx),
+    new Promise<null>((r) => setTimeout(() => r(null), PROBE_WAIT_MS)),
+  ]);
+  return {
+    infoHash: hash,
+    name: torrent.name,
+    fileIdx: idx,
+    file: { name: file.name, length: file.length },
+    streamPath: streamPath(hash, idx),
+    media,
+  };
+}
+
+const PROBE_WAIT_MS = 5_000;
+
+// ─── Racing torrents ──────────────────────────────────────────────────────────
+
+type RaceCandidate = {
+  hash: string;
+  trackers: string[];
+  fileIdx: number | null;
+  filename: string | null;
+};
+/** After the first torrent is ready, how long the others get to catch up. */
+const RACE_GRACE_MS = 1_500;
+const RACE_REUSE_MS = 3 * 60_000;
+const races = new Map<
+  string,
+  { at: number; winner: Promise<RaceCandidate & { torrent: Opened }> }
+>();
+
+function parseCandidate(raw: unknown): RaceCandidate | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw as Record<string, unknown>;
+  const hash = normalizeInfoHash(o.infoHash);
+  if (!hash) return null;
+  return {
+    hash,
+    trackers: Array.isArray(o.trackers)
+      ? o.trackers.filter((t): t is string => typeof t === 'string')
+      : [],
+    fileIdx: Number.isInteger(o.fileIdx) ? (o.fileIdx as number) : null,
+    filename: typeof o.filename === 'string' ? o.filename : null,
+  };
+}
+
+/**
+ * Opens a few equally good torrents at once and keeps the one that is ready first
+ * with the most peers (earlier candidates win ties: the player ranked them). The
+ * others are dropped so they don't steal bandwidth.
+ */
+async function race(cands: RaceCandidate[]): Promise<RaceCandidate & { torrent: Opened }> {
+  type Ready = RaceCandidate & { torrent: Opened; order: number };
+  const ready: Ready[] = [];
+  const opened = cands.map((c, order) =>
+    Promise.resolve()
+      .then(() => engine.open(c.hash, c.trackers))
+      .then((torrent) => {
+        if (pickFile(torrent.files, c.fileIdx, c.filename) < 0)
+          throw new StreamError('no_video_file', 422, 'This torrent has no video file');
+        const r = { ...c, torrent, order };
+        ready.push(r);
+        return r;
+      }),
+  );
+  try {
+    await Promise.any(opened);
+  } catch {
+    // Every candidate failed: report the first one's reason.
+    await opened[0];
+  }
+  await Promise.race([
+    Promise.allSettled(opened),
+    new Promise((r) => setTimeout(r, RACE_GRACE_MS)),
+  ]);
+  const score = (r: Ready) => r.torrent.numPeers + (cands.length - r.order) * 3;
+  const winner = [...ready].sort((a, b) => score(b) - score(a))[0]!;
+  for (const c of cands) {
+    if (c.hash === winner.hash) continue;
+    if ((engine.stats(c.hash)?.activeStreams ?? 0) === 0) void engine.remove(c.hash, 'lost race');
+  }
+  log(
+    `race: ${winner.hash} won (${winner.torrent.numPeers} peers, ${ready.length}/${cands.length} ready)`,
+  );
+  return winner;
+}
+
+async function raceTorrents(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = (await readJson(req)) as { candidates?: unknown };
+  const seen = new Set<string>();
+  const cands = (Array.isArray(body.candidates) ? body.candidates : [])
+    .map(parseCandidate)
+    .filter((c): c is RaceCandidate => c !== null && !seen.has(c.hash) && Boolean(seen.add(c.hash)))
+    // Leave room for a torrent that may still be playing.
+    .slice(0, Math.max(1, Math.min(3, config.maxTorrents - 1)));
+  if (!cands.length) throw new StreamError('bad_info_hash', 400, 'No valid candidates');
+
+  // The details page warms the same race up when Play is hovered: reuse its result.
+  const key = cands.map((c) => c.hash).join(',');
+  const prev = races.get(key);
+  let winner: Awaited<ReturnType<typeof race>> | null = null;
+  if (prev && Date.now() - prev.at < RACE_REUSE_MS) {
+    winner = await prev.winner.catch(() => null);
+    if (winner && !engine.stats(winner.hash)) winner = null;
+  }
+  if (!winner) {
+    const p = race(cands);
+    races.set(key, { at: Date.now(), winner: p });
+    p.catch(() => races.delete(key));
+    winner = await p;
+  }
+  for (const [k, v] of races) if (Date.now() - v.at > RACE_REUSE_MS) races.delete(k);
+  const torrent = await engine.open(winner.hash);
+  sendJson(res, 200, await describeTorrent(winner.hash, torrent, winner.fileIdx, winner.filename));
+}
+
+/** Codecs of a torrent file; null when ffmpeg is missing or couldn't read it. */
+function probeFile(hash: string, idx: number): Promise<MediaInfo | null> {
+  if (!ffmpegPath) return Promise.resolve(null);
+  return probe(localBase + streamPath(hash, idx), 45_000).catch((err: unknown) => {
+    log(`probe ${hash}/${idx} failed: ${err instanceof Error ? err.message : String(err)}`);
+    return null;
+  });
+}
+
+async function fileMedia(res: ServerResponse, hash: string, idx: number): Promise<void> {
+  const torrent = await engine.open(hash);
+  if (!torrent.files[idx]) throw new StreamError('not_found', 404, 'No such file in this torrent');
+  sendJson(res, 200, { media: await probeFile(hash, idx) });
+}
+
+async function streamFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  hash: string,
+  idx: number,
+): Promise<void> {
+  const torrent = await engine.open(hash); // reopens it if it was dropped (e.g. after a restart)
+  const file = torrent.files[idx];
+  if (!file) throw new StreamError('not_found', 404, 'No such file in this torrent');
+
+  const range = parseRange(req.headers.range, file.length);
+  const start = range?.start ?? 0;
+  const end = range?.end ?? file.length - 1;
+  const headers: Record<string, string | number> = {
+    'Content-Type': mimeOf(file.name),
+    'Accept-Ranges': 'bytes',
+    'Content-Length': end - start + 1,
+    'Cache-Control': 'no-store',
+  };
+  if (range) headers['Content-Range'] = `bytes ${start}-${end}/${file.length}`;
+  res.writeHead(range ? 206 : 200, headers);
+  if (req.method === 'HEAD') return void res.end();
+
+  const release = engine.acquire(hash);
+  const stream = file.createReadStream({ start, end });
+  res.once('close', () => {
+    stream.destroy();
+    release();
+  });
+  try {
+    await pipeline(stream, res);
+  } catch (err) {
+    // The player closes connections all the time (seeking, buffering ahead): that's normal.
+    const code = (err as NodeJS.ErrnoException).code;
+    if (code !== 'ERR_STREAM_PREMATURE_CLOSE' && !res.destroyed)
+      log(`stream ${hash}/${idx}: ${String(err)}`);
+  } finally {
+    release();
+  }
+}
+
+/** `src` may be one of our own torrent streams (any host) or another http(s) URL. */
+async function hlsInput(src: string | null): Promise<string> {
+  if (!src) throw new StreamError('bad_src', 400, 'Missing src');
+  let url: URL;
+  try {
+    url = new URL(src, localBase);
+  } catch {
+    throw new StreamError('bad_src', 400, 'Invalid src');
+  }
+  const own = STREAM_PATH_RE.exec(url.pathname);
+  if (own) {
+    await engine.open(own[1]!);
+    return localBase + url.pathname;
+  }
+  if (url.protocol !== 'http:' && url.protocol !== 'https:')
+    throw new StreamError('bad_src', 400, 'Invalid src');
+  return url.toString();
+}
+
+async function hlsPlaylist(res: ServerResponse, src: string | null): Promise<void> {
+  const session = await hls.open(await hlsInput(src));
+  session.lastAccess = Date.now();
+  const body = session.playlist();
+  res.writeHead(200, {
+    'Content-Type': 'application/vnd.apple.mpegurl',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+async function hlsSegment(res: ServerResponse, key: string, n: number): Promise<void> {
+  const session = await hls.get(key);
+  if (!session) throw new StreamError('not_found', 404, 'Conversion not found (expired?)');
+  const ctrl = new AbortController();
+  res.once('close', () => ctrl.abort());
+  const own = STREAM_PATH_RE.exec(new URL(session.input).pathname);
+  const release = own ? engine.acquire(own[1]!) : () => {};
+  try {
+    const file = await session.segment(n, ctrl.signal);
+    res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store' });
+    await pipeline(createReadStream(file), res);
+  } finally {
+    release();
+  }
+}
+
+async function probeSource(res: ServerResponse, src: string | null): Promise<void> {
+  const input = await hlsInput(src);
+  if (!ffmpegPath) return sendJson(res, 200, { media: null });
+  const media = await probe(input, 45_000).catch(() => null);
+  sendJson(res, 200, { media });
+}
+
+async function embeddedSubtitles(
+  res: ServerResponse,
+  src: string | null,
+  index: number,
+): Promise<void> {
+  const input = await hlsInput(src);
+  const info = await probe(input, 45_000);
+  const own = STREAM_PATH_RE.exec(new URL(input).pathname);
+  const { vtt, complete } = await subs.read(input, info.subtitles, index, () =>
+    own ? engine.acquire(own[1]!) : () => {},
+  );
+  res.writeHead(200, {
+    'Content-Type': 'text/vtt; charset=utf-8',
+    'Content-Length': Buffer.byteLength(vtt),
+    'Cache-Control': 'no-store',
+    'X-Subtitle-Complete': complete ? '1' : '0',
+  });
+  res.end(vtt);
+}
+
+async function subtitles(res: ServerResponse, raw: string | null): Promise<void> {
+  if (!raw || !/^https?:\/\//i.test(raw))
+    throw new StreamError('bad_url', 400, 'Invalid subtitle URL');
+  const upstream = await fetch(raw, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  if (!upstream?.ok)
+    throw new StreamError('upstream_failed', 502, 'Could not download the subtitles');
+  const buf = Buffer.from(await upstream.arrayBuffer());
+  if (buf.length > 5_000_000) throw new StreamError('too_large', 413, 'Subtitle file too large');
+  res.writeHead(200, {
+    'Content-Type': 'text/plain; charset=binary',
+    'Content-Length': buf.length,
+  });
+  res.end(buf);
+}
+
+function health(res: ServerResponse): void {
+  sendJson(res, 200, {
+    ok: true,
+    name: 'couch-potatoes-streaming',
+    version: VERSION,
+    transcode: Boolean(ffmpegPath),
+    torrents: engine.size,
+  });
+}
+
+// ─── Router ───────────────────────────────────────────────────────────────────
+
+async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const url = new URL(req.url ?? '/', 'http://x');
+  const p = url.pathname;
+  const method = req.method ?? 'GET';
+  let m: RegExpExecArray | null;
+
+  if (method === 'OPTIONS') return void res.writeHead(204).end();
+  if ((p === '/health' || p === '/') && method === 'GET') return health(res);
+  if (p === '/torrents' && method === 'POST') return openTorrent(req, res);
+  if (p === '/torrents/race' && method === 'POST') return raceTorrents(req, res);
+  if (p === '/probe' && method === 'GET') return probeSource(res, url.searchParams.get('src'));
+  if (p === '/subtitles/embedded' && method === 'GET')
+    return embeddedSubtitles(
+      res,
+      url.searchParams.get('src'),
+      Number(url.searchParams.get('index')),
+    );
+  if ((m = /^\/torrents\/(\w+)\/stats$/.exec(p)) && method === 'GET') {
+    const stats = engine.stats(requireHash(m[1]));
+    return stats
+      ? sendJson(res, 200, stats)
+      : sendJson(res, 404, { error: 'not_found', message: 'Torrent not open' });
+  }
+  if (
+    (m = /^\/torrents\/(\w+)\/files\/(\d+)\/stream$/.exec(p)) &&
+    (method === 'GET' || method === 'HEAD')
+  )
+    return streamFile(req, res, requireHash(m[1]), Number(m[2]));
+  if ((m = /^\/torrents\/(\w+)\/files\/(\d+)\/media$/.exec(p)) && method === 'GET')
+    return fileMedia(res, requireHash(m[1]), Number(m[2]));
+  if (p === '/hls/master.m3u8' && method === 'GET')
+    return hlsPlaylist(res, url.searchParams.get('src'));
+  if ((m = /^\/hls\/([a-f0-9]{16})\/seg-(\d+)\.ts$/.exec(p)) && method === 'GET')
+    return hlsSegment(res, m[1]!, Number(m[2]));
+  if (p === '/subtitles' && method === 'GET') return subtitles(res, url.searchParams.get('url'));
+  throw new StreamError('not_found', 404, 'Not found');
+}
+
+const QUIET = /^\/(health|torrents\/\w+\/stats)$/;
+
+const server = createServer((req, res) => {
+  const started = Date.now();
+  cors(req, res);
+  res.once('close', () => {
+    const reqPath = (req.url ?? '').split('?')[0]!;
+    if (QUIET.test(reqPath)) return;
+    const range = req.headers.range ? ` ${req.headers.range}` : '';
+    log(`${req.method} ${reqPath}${range} → ${res.statusCode} ${Date.now() - started}ms`);
+  });
+  route(req, res).catch((err) => {
+    if (err instanceof StreamError && err.code === 'aborted') return;
+    if (!(err instanceof StreamError) || err.status >= 500) log(`error ${req.url}: ${String(err)}`);
+    sendError(res, err);
+  });
+});
+
+// Leftovers from a crash or kill -9. Only folders this server creates are touched.
+await mkdir(config.dataDir, { recursive: true });
+for (const name of await readdir(config.dataDir)) {
+  if (name === 'hls' || name === 'subs' || /^[a-f0-9]{40}$/.test(name))
+    await rm(path.join(config.dataDir, name), { recursive: true, force: true });
+}
+server.listen(config.port, config.host, () => {
+  log(`Couch Potatoes streaming server on http://${config.host}:${config.port}`);
+  log(`data: ${config.dataDir} · ffmpeg: ${ffmpegPath ?? 'not found (no conversion)'}`);
+});
+server.on('error', (err) => {
+  log(`server error: ${err.message}`);
+  process.exit(1);
+});
+
+let closing = false;
+async function shutdown(signal: string): Promise<void> {
+  if (closing) return;
+  closing = true;
+  log(`${signal}: stopping streams and deleting downloaded data…`);
+  server.close();
+  server.closeAllConnections();
+  await Promise.allSettled([hls.closeAll(), subs.closeAll(), engine.close()]);
+  process.exit(0);
+}
+process.on('SIGINT', () => void shutdown('SIGINT'));
+process.on('SIGTERM', () => void shutdown('SIGTERM'));

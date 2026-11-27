@@ -1,0 +1,241 @@
+/**
+ * Torrent playback goes through the Couch Potatoes streaming server (streaming-server/):
+ * it downloads the torrent Torrentio found with WebTorrent, serves the video over HTTP
+ * (with Range, so playback starts early and seeking works), and converts formats the
+ * browser can't decode (e.g. MKV with AC3/DTS, HEVC) to HLS with ffmpeg.
+ * Stremio is not involved at any step.
+ *
+ * By default it runs on this computer at http://127.0.0.1:8790; the family can host it
+ * on an always-on machine and set VITE_STREAMING_SERVER_URL. Each browser may override
+ * the address; it is stored only in that browser.
+ */
+import { env } from '@/lib/env';
+
+const KEY = 'cp.streamingServer';
+export const DEFAULT_SERVER = env.streamingServerUrl ?? 'http://127.0.0.1:8790';
+/** The Stremio app's local server: an address saved by older versions is ignored. */
+const STREMIO_PORT = /:11470(\/|$)/;
+
+export function getServerUrl(): string {
+  try {
+    const saved = localStorage.getItem(KEY);
+    return saved && !STREMIO_PORT.test(saved) ? saved : DEFAULT_SERVER;
+  } catch {
+    return DEFAULT_SERVER;
+  }
+}
+
+export function setServerUrl(url: string): void {
+  const clean = url.trim().replace(/\/+$/, '');
+  try {
+    if (!clean || clean === DEFAULT_SERVER) localStorage.removeItem(KEY);
+    else localStorage.setItem(KEY, clean);
+  } catch {
+    // private mode: keep the default
+  }
+}
+
+export function isValidServerUrl(url: string): boolean {
+  try {
+    const u = new URL(url.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+const base = (server: string) => server.replace(/\/+$/, '');
+
+/** True when our streaming server answers. */
+export async function checkServer(server: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${base(server)}/health`, { signal: AbortSignal.timeout(4000) });
+    if (!res.ok) return false;
+    const body = (await res.json()) as { name?: unknown };
+    return body.name === 'couch-potatoes-streaming';
+  } catch {
+    return false;
+  }
+}
+
+/** What ffmpeg found in the file (null when the server couldn't read it in time). */
+export type MediaInfo = {
+  container: string;
+  durationSec: number | null;
+  video: { codec: string; pixFmt: string | null; width: number; height: number } | null;
+  audio: { codec: string; channels: number }[];
+  /** Text subtitle tracks inside the file (older servers don't send them). */
+  subtitles?: EmbeddedSubtitle[];
+};
+
+export type EmbeddedSubtitle = {
+  index: number;
+  lang: string;
+  codec: string;
+  title: string | null;
+  forced: boolean;
+};
+
+export type TorrentStream = { url: string; fileName: string; media: MediaInfo | null };
+
+/** A failure the server explained, e.g. `metadata_timeout` when no peers answered. */
+export class StreamingServerError extends Error {
+  readonly code: string;
+  constructor(code: string, message: string) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export type TorrentRef = { infoHash: string; fileIdx: number | null; trackers: string[] };
+export type TorrentCandidate = TorrentRef & { filename?: string | null };
+
+async function postTorrent(
+  server: string,
+  path: string,
+  payload: unknown,
+  signal?: AbortSignal,
+): Promise<TorrentStream & { infoHash: string }> {
+  const timeout = AbortSignal.timeout(90_000);
+  const res = await fetch(`${base(server)}${path}`, {
+    method: 'POST',
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    infoHash?: string;
+    streamPath?: string;
+    file?: { name?: string };
+    media?: MediaInfo | null;
+    error?: string;
+    message?: string;
+  };
+  if (!res.ok || !body.streamPath) {
+    throw new StreamingServerError(
+      body.error ?? 'server_error',
+      body.message ?? `Streaming server error (${res.status})`,
+    );
+  }
+  return {
+    infoHash: (body.infoHash ?? '').toLowerCase(),
+    url: `${base(server)}${body.streamPath}`,
+    fileName: body.file?.name ?? '',
+    media: body.media ?? null,
+  };
+}
+
+/**
+ * Opens the torrent on the server (it finds peers and reads the file list) and
+ * returns the HTTP URL of the video file plus its codecs.
+ */
+export async function torrentStreamUrl(
+  server: string,
+  torrent: TorrentRef,
+  signal?: AbortSignal,
+  filename?: string,
+): Promise<TorrentStream> {
+  const { url, fileName, media } = await postTorrent(
+    server,
+    '/torrents',
+    { ...torrent, filename: filename ?? null },
+    signal,
+  );
+  return { url, fileName, media };
+}
+
+/**
+ * Opens a few equally good torrents at once on the server and returns whichever is
+ * ready first with the most peers (`infoHash` says which). Falls back to opening
+ * only the first one on servers that predate racing.
+ */
+export async function raceTorrents(
+  server: string,
+  candidates: TorrentCandidate[],
+  signal?: AbortSignal,
+): Promise<TorrentStream & { infoHash: string }> {
+  const payload = candidates.map((c) => ({ ...c, filename: c.filename ?? null }));
+  try {
+    return await postTorrent(server, '/torrents/race', { candidates: payload }, signal);
+  } catch (err) {
+    if (!(err instanceof StreamingServerError) || err.code !== 'not_found') throw err;
+    const first = payload[0]!;
+    const r = await postTorrent(server, '/torrents', first, signal);
+    return { ...r, infoHash: r.infoHash || first.infoHash };
+  }
+}
+
+/** Codecs and subtitle tracks of any stream the server can read (null if unknown). */
+export async function probeMedia(
+  server: string,
+  mediaUrl: string,
+  signal?: AbortSignal,
+): Promise<MediaInfo | null> {
+  const res = await fetch(`${base(server)}/probe?src=${encodeURIComponent(mediaUrl)}`, { signal });
+  if (!res.ok) return null;
+  return ((await res.json()) as { media?: MediaInfo | null }).media ?? null;
+}
+
+/** WebVTT of a subtitle track inside the video, extracted by the server. */
+export function embeddedSubtitleUrl(server: string, mediaUrl: string, index: number): string {
+  return `${base(server)}/subtitles/embedded?src=${encodeURIComponent(mediaUrl)}&index=${index}`;
+}
+
+export const isEmbeddedSubtitleUrl = (url: string) => /\/subtitles\/embedded\?/.test(url);
+
+/** Codecs of a torrent file, for when they weren't known yet when it was opened. */
+export async function torrentMedia(
+  streamUrl: string,
+  signal?: AbortSignal,
+): Promise<MediaInfo | null> {
+  const res = await fetch(streamUrl.replace(/\/stream$/, '/media'), { signal });
+  if (!res.ok) return null;
+  return ((await res.json()) as { media?: MediaInfo | null }).media ?? null;
+}
+
+export type TorrentStats = { peers: number; downloadSpeed: number; downloaded: number };
+
+export async function torrentStats(
+  server: string,
+  infoHash: string,
+  signal?: AbortSignal,
+): Promise<TorrentStats | null> {
+  const res = await fetch(`${base(server)}/torrents/${infoHash}/stats`, { signal });
+  return res.ok ? ((await res.json()) as TorrentStats) : null;
+}
+
+/** HLS (H.264/AAC) version of any media URL, converted by the server. */
+export function transcodeUrl(server: string, mediaUrl: string): string {
+  return `${base(server)}/hls/master.m3u8?src=${encodeURIComponent(mediaUrl)}`;
+}
+
+/** Subtitle file fetched through the server (for hosts that don't allow CORS). */
+export function subtitleProxyUrl(server: string, url: string): string {
+  return `${base(server)}/subtitles?url=${encodeURIComponent(url)}`;
+}
+
+const WEB_AUDIO = new Set(['aac', 'mp3', 'opus', 'vorbis', 'flac']);
+const WEB_VIDEO = new Set(['h264', 'vp8', 'vp9', 'av1']);
+
+/**
+ * Should the file be converted before this browser can play it? Unknown → no:
+ * the player still falls back to conversion if decoding fails.
+ */
+export function needsConversion(
+  media: MediaInfo | null,
+  support: { canPlayHevc: boolean; canPlaySurround: boolean; canPlayMatroska: boolean },
+): boolean {
+  if (!media?.video) return false;
+  const { codec, pixFmt } = media.video;
+  if (codec === 'hevc' ? !support.canPlayHevc : !WEB_VIDEO.has(codec)) return true;
+  // 10-bit or 4:2:2/4:4:4 H.264 doesn't decode in browsers.
+  if (codec === 'h264' && pixFmt && !/^yuvj?420p$/.test(pixFmt)) return true;
+  const audio = media.audio[0]?.codec;
+  if (audio && !WEB_AUDIO.has(audio)) {
+    const surround = audio === 'ac3' || audio === 'eac3';
+    if (!(surround && support.canPlaySurround)) return true;
+  }
+  const c = media.container;
+  if (c.startsWith('matroska')) return !support.canPlayMatroska;
+  return !/mp4|mov|webm/.test(c);
+}
