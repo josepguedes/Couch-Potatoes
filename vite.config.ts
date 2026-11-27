@@ -7,7 +7,7 @@ import { defineConfig } from 'vitest/config';
 
 /** Which file under api/ handles a request path (mirrors Vercel's file routing). */
 const API_ROUTES: [RegExp, string][] = [
-  [/^\/api\/tmdb(\/|$)/, '/api/tmdb/[...path].ts'],
+  [/^\/api\/tmdb(\/|$)/, '/api/tmdb.ts'],
   [/^\/api\/health$/, '/api/health.ts'],
 ];
 
