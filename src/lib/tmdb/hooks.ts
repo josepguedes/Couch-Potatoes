@@ -1,6 +1,7 @@
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { TMDB_REGION } from '@/i18n/i18n';
 import { useI18n } from '@/i18n/i18n';
+import { tomorrow } from '@/features/upcoming/release';
 import { tmdbGet, type Params } from './client';
 import type {
   Genre,
@@ -63,15 +64,14 @@ export function useGenres(kind: MediaKind) {
 
 export function useMovie(id: number) {
   return useTmdb<MovieDetails>(`movie/${id}`, {
-    append_to_response: 'credits,videos,watch/providers,recommendations,release_dates,external_ids',
+    append_to_response: 'credits,videos,recommendations,release_dates,external_ids',
     include_video_language: 'pt,en,null',
   });
 }
 
 export function useTv(id: number) {
   return useTmdb<TvDetails>(`tv/${id}`, {
-    append_to_response:
-      'aggregate_credits,videos,watch/providers,recommendations,content_ratings,external_ids',
+    append_to_response: 'aggregate_credits,videos,recommendations,content_ratings,external_ids',
     include_video_language: 'pt,en,null',
   });
 }
@@ -88,12 +88,25 @@ export const animeParams = (extraGenre?: number | null): Params => ({
   with_original_language: 'ja',
 });
 
+// ── Coming soon ───────────────────────────────────────────────────────────────
+/** Discover params for titles not out yet (so no source to watch), most awaited first. */
+export const upcomingParams = (kind: MediaKind): Params =>
+  kind === 'movie'
+    ? {
+        'primary_release_date.gte': tomorrow(),
+        sort_by: 'popularity.desc',
+        region: TMDB_REGION,
+      }
+    : { 'first_air_date.gte': tomorrow(), sort_by: 'popularity.desc' };
+
 // ── Home rows ─────────────────────────────────────────────────────────────────
 export type RowDef = {
   id: string;
   path: string;
   params?: Params;
   kind: MediaKind;
+  /** Posters show the release date (titles not out yet). */
+  dateBadge?: boolean;
   titleKey:
     | 'home.trending'
     | 'home.nowPlaying'
@@ -115,9 +128,10 @@ export const HOME_ROWS: RowDef[] = [
   },
   {
     id: 'upcoming',
-    path: 'movie/upcoming',
-    params: { region: TMDB_REGION },
+    path: 'discover/movie',
+    params: upcomingParams('movie'),
     kind: 'movie',
+    dateBadge: true,
     titleKey: 'home.upcoming',
   },
   { id: 'series', path: 'trending/tv/week', kind: 'tv', titleKey: 'home.popularSeries' },

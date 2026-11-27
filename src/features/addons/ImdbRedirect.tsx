@@ -1,5 +1,5 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
-import { Spinner } from '@/components/ui/Spinner';
+import { PageLoader } from '@/components/ui/LogoLoader';
 import { useI18n } from '@/i18n/i18n';
 import { useTmdb } from '@/lib/tmdb/hooks';
 import { detailsPath } from '@/lib/tmdb/types';
@@ -18,11 +18,7 @@ export function ImdbRedirect() {
   );
 
   if (imdbId && isPending) {
-    return (
-      <div className="text-accent grid place-items-center py-32">
-        <Spinner className="size-10" />
-      </div>
-    );
+    return <PageLoader />;
   }
 
   const movie = data?.movie_results[0];

@@ -144,6 +144,156 @@ export async function fetchSubtitles(
   }
 }
 
+// ─── Choosing a file that works ───────────────────────────────────────────────
+
+/**
+ * Does this file plausibly belong to a video `duration` seconds long? A file made for
+ * another cut (or another episode) runs well past the end or stops far too early.
+ */
+export function fitsDuration(cues: Cue[], duration: number): boolean {
+  if (!duration || !cues.length) return true;
+  const last = cues.reduce((m, c) => Math.max(m, c.end), 0);
+  return last <= duration + 90 && last >= duration * 0.5;
+}
+
+export type SubtitlePick = { url: string; file: SubtitleFile };
+
+/** Most files tried for one language before giving up. */
+export const MAX_SUBTITLE_TRIES = 15;
+
+/**
+ * Tries the files for one language, a few at a time and in order, and returns the
+ * first that downloads, has cues and fits the video's length. If none fits, the first
+ * one that works at all; failing that, an embedded track the server is still reading.
+ */
+export async function pickWorkingSubtitle(
+  urls: string[],
+  load: (url: string) => Promise<SubtitleFile>,
+  duration: number,
+  signal?: AbortSignal,
+  batch = 3,
+): Promise<SubtitlePick> {
+  let loose: SubtitlePick | null = null;
+  let pending: SubtitlePick | null = null;
+  const list = urls.slice(0, MAX_SUBTITLE_TRIES);
+  for (let i = 0; i < list.length; i += batch) {
+    const group = list.slice(i, i + batch);
+    const results = await Promise.allSettled(group.map(load));
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    for (const [j, r] of results.entries()) {
+      if (r.status !== 'fulfilled') continue;
+      const pick = { url: group[j]!, file: r.value };
+      if (!r.value.cues.length) {
+        pending ??= pick;
+        continue;
+      }
+      // A track still being extracted is short by design: it's from the file itself.
+      if (!r.value.complete || fitsDuration(r.value.cues, duration)) return pick;
+      loose ??= pick;
+    }
+  }
+  const best = loose ?? pending;
+  if (!best) throw new Error('No working subtitles');
+  return best;
+}
+
+// ─── Timing (speed and offset) ────────────────────────────────────────────────
+// A file timed for another release drifts: one made for a 23.976 fps copy runs about
+// 4% slow on a 25 fps (PAL) copy, so the gap grows minute by minute and no fixed delay
+// fixes it. Cue time × scale + offset = video time.
+
+export type Timing = { scale: number; offset: number };
+export const NO_TIMING: Timing = { scale: 1, offset: 0 };
+
+const FILM = 24000 / 1001; // 23.976
+/** Frame-rate conversions files are commonly off by (subtitle fps → video fps). */
+export const SPEEDS: { id: string; label: string; scale: number }[] = [
+  { id: '23.976-25', label: '23.976 → 25 fps', scale: FILM / 25 },
+  { id: '25-23.976', label: '25 → 23.976 fps', scale: 25 / FILM },
+  { id: '24-25', label: '24 → 25 fps', scale: 24 / 25 },
+  { id: '25-24', label: '25 → 24 fps', scale: 25 / 24 },
+  { id: '23.976-24', label: '23.976 → 24 fps', scale: FILM / 24 },
+  { id: '24-23.976', label: '24 → 23.976 fps', scale: 24 / FILM },
+];
+const SCALES = [1, ...SPEEDS.map((s) => s.scale)];
+
+function nearest(sorted: number[], x: number): number {
+  let lo = 0;
+  let hi = sorted.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (sorted[mid]! < x) lo = mid + 1;
+    else hi = mid;
+  }
+  const a = sorted[lo]!;
+  const b = sorted[lo - 1];
+  return b !== undefined && Math.abs(b - x) < Math.abs(a - x) ? b : a;
+}
+
+/** How well `cues` line up with `ref` at one scale: best offset and share of matches. */
+function fitAt(refStarts: number[], cues: Cue[], scale: number) {
+  const refEnd = refStarts[refStarts.length - 1]! + 5;
+  const sample = cues.filter((c) => c.start * scale <= refEnd + 120);
+  if (sample.length < 15) return null;
+  const diffs = sample.map((c) => nearest(refStarts, c.start * scale) - c.start * scale);
+  // Most common offset, in 0.2 s buckets.
+  const buckets = new Map<number, number>();
+  for (const d of diffs) {
+    if (Math.abs(d) > 120) continue;
+    const k = Math.round(d / 0.2);
+    buckets.set(k, (buckets.get(k) ?? 0) + 1);
+  }
+  let bestK = 0;
+  let bestN = -1;
+  for (const [k, n] of buckets) {
+    const around = n + (buckets.get(k - 1) ?? 0) + (buckets.get(k + 1) ?? 0);
+    if (around > bestN) [bestK, bestN] = [k, around];
+  }
+  const close = diffs.filter((d) => Math.abs(d - bestK * 0.2) <= 0.3).sort((a, b) => a - b);
+  if (!close.length) return null;
+  const offset = close[close.length >> 1]!;
+  return { offset, score: close.length / sample.length };
+}
+
+/**
+ * Speed and offset that line `cues` up with a reference track known to be in sync with
+ * the video (a track inside the file, any language). Null when they don't line up at all.
+ */
+export function alignTiming(ref: Cue[], cues: Cue[]): Timing | null {
+  if (ref.length < 15 || cues.length < 15) return null;
+  const refStarts = ref.map((c) => c.start).sort((a, b) => a - b);
+  const fits = SCALES.map((scale) => ({ scale, fit: fitAt(refStarts, cues, scale) }));
+  const plain = fits[0]!.fit;
+  let best = fits[0]!;
+  for (const f of fits) if ((f.fit?.score ?? 0) > (best.fit?.score ?? 0)) best = f;
+  if (!best.fit || best.fit.score < 0.35) return null;
+  // Only change speed when it clearly lines up better than as-is.
+  if (best.scale !== 1 && plain && best.fit.score < plain.score + 0.15) best = fits[0]!;
+  const fit = best.fit!;
+  if (fit.score < 0.35) return null;
+  return { scale: best.scale, offset: Math.abs(fit.offset) < 0.1 ? 0 : fit.offset };
+}
+
+/**
+ * Without a reference: a file that runs past the end of the video but fits once slowed
+ * from film speed to PAL speed was made for the slower release.
+ */
+export function guessTimingFromDuration(cues: Cue[], duration: number): Timing | null {
+  if (!duration || cues.length < 15) return null;
+  const last = cues.reduce((m, c) => Math.max(m, c.end), 0);
+  if (last <= duration + 30) return null;
+  for (const { scale } of SPEEDS) {
+    if (scale >= 1) continue;
+    const end = last * scale;
+    if (end <= duration && end >= duration * 0.85) return { scale, offset: 0 };
+  }
+  return null;
+}
+
+/** Cue time to look up for a video time, given the timing and the viewer's delay. */
+export const cueTime = (videoTime: number, timing: Timing, delay = 0) =>
+  (videoTime - delay - timing.offset) / timing.scale;
+
 // ─── Languages ────────────────────────────────────────────────────────────────
 
 const ISO3_TO_2: Record<string, string> = {
@@ -259,6 +409,29 @@ export function normalizeLang(code: string): string {
   if (c === 'pt-pt') return 'pt';
   if (!c) return 'und';
   return ISO3_TO_2[c] ?? ISO3_TO_2[c.split('-')[0]!] ?? c.split('-')[0] ?? c;
+}
+
+/**
+ * Language of a track inside the video, using its title where the tag is vague. Files
+ * often tag both Portuguese tracks `por` and tell them apart only by title
+ * ("Português europeu" vs "Português", which then means Brazilian).
+ */
+export function embeddedTrackLang(
+  track: { lang: string; title: string | null },
+  siblings: { lang: string; title: string | null }[],
+): string {
+  const lang = normalizeLang(track.lang);
+  if (lang !== 'pt' && lang !== 'pt-BR') return track.lang;
+  const t = track.title ?? '';
+  if (/europ|portugal|\bpt[-_ ]?pt\b|\(pt\)/i.test(t)) return 'pt';
+  if (/bra[sz]il|brasileir|\bpt[-_ ]?br\b/i.test(t)) return 'pt-BR';
+  const hasEuropean = siblings.some(
+    (s) =>
+      s !== track &&
+      normalizeLang(s.lang).startsWith('pt') &&
+      /europ|portugal/i.test(s.title ?? ''),
+  );
+  return hasEuropean ? 'pt-BR' : track.lang;
 }
 
 export function languageName(code: string, uiLang: string): string {

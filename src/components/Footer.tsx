@@ -17,17 +17,6 @@ export function Footer() {
           </a>{' '}
           — {t('footer.tmdb')}
         </p>
-        <p>
-          <a
-            href="https://www.justwatch.com/pt"
-            target="_blank"
-            rel="noreferrer"
-            className="text-text font-semibold underline-offset-2 hover:underline"
-          >
-            JustWatch
-          </a>{' '}
-          — {t('footer.justwatch')}
-        </p>
         <p>{t('footer.private')}</p>
       </div>
     </footer>

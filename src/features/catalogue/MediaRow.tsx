@@ -9,13 +9,14 @@ type Props = {
   kind: MediaKind;
   loading?: boolean;
   error?: boolean;
+  dateBadge?: boolean;
 };
 
 export const ROW_ITEM = 'w-36 shrink-0 snap-start sm:w-40 lg:w-44 min-[1800px]:w-60';
 const ITEM = ROW_ITEM;
 
 /** TMDB titles in a horizontal row. */
-export function MediaRow({ title, items, kind, loading, error }: Props) {
+export function MediaRow({ title, items, kind, loading, error, dateBadge }: Props) {
   if (error) return null; // a failing row shouldn't break the page
   if (!loading && (!items || items.length === 0)) return null;
 
@@ -29,7 +30,7 @@ export function MediaRow({ title, items, kind, loading, error }: Props) {
           ))
         : items.map((item, i) => (
             <li key={`${item.media_type ?? kind}-${item.id}`} className={ITEM}>
-              <PosterCard item={item} kind={kind} eager={i < 6} />
+              <PosterCard item={item} kind={kind} eager={i < 6} dateBadge={dateBadge} />
             </li>
           ))}
     </ScrollRow>

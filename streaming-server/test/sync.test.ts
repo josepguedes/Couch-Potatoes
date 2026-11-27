@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import {
+  alignWindows,
+  bestLag,
+  RATE,
+  speechFromPcm,
+  subtitleSignal,
+  type Cue,
+  type SpeechWindow,
+} from '../src/sync.ts';
+
+/** Deterministic pseudo-random numbers (mulberry32). */
+function rng(seed: number) {
+  return () => {
+    seed = (seed + 0x6d2b79f5) | 0;
+    let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** ~2 h of dialogue: lines of 1–5 s with irregular gaps. */
+function dialogue(seed = 1): Cue[] {
+  const r = rng(seed);
+  const cues: Cue[] = [];
+  let t = 20;
+  while (t < 6800) {
+    const len = 1 + r() * 4;
+    cues.push([t, t + len]);
+    t += len + 0.3 + r() * (r() < 0.1 ? 40 : 4);
+  }
+  return cues;
+}
+
+/** What the speech detector would hear if the subtitles were right at (scale, offset). */
+function hear(cues: Cue[], scale: number, offset: number, start: number, sec: number, seed = 3) {
+  const r = rng(seed);
+  const truth = subtitleSignal(
+    cues
+      .map(([s, e]) => [s * scale + offset, e * scale + offset] as Cue)
+      .map(([s, e]) => [Math.max(0, s), Math.max(0, e)] as Cue),
+    1,
+    8000,
+  );
+  const w = new Float64Array(sec * RATE);
+  for (let i = 0; i < w.length; i++) {
+    const v = truth[Math.floor(start * RATE) + i] ?? 0;
+    w[i] = r() < 0.15 ? 1 - v : v; // 15 % of frames wrong: music, effects, mumbling
+  }
+  return w;
+}
+
+function clips(cues: Cue[], scale: number, offset: number): SpeechWindow[] {
+  const dur = 6900;
+  return Array.from({ length: 8 }, (_, i) => {
+    const start = dur * (0.06 + (i * 0.82) / 7);
+    return { start, speech: hear(cues, scale, offset, start, 90, i + 7) };
+  });
+}
+
+describe('bestLag', () => {
+  it('finds where a short signal sits in a long one', () => {
+    const r = rng(9);
+    const b = Float64Array.from({ length: 5000 }, () => (r() < 0.4 ? 1 : 0));
+    const a = b.slice(1234, 1234 + 800);
+    assert.equal(bestLag(a, b).lag, 1234);
+    assert.ok(bestLag(a, b).clarity > 1.2);
+  });
+});
+
+describe('alignWindows', () => {
+  const cues = dialogue();
+
+  it('finds a plain delay', () => {
+    const r = alignWindows(clips(cues, 1, 2.4), cues, 6900)!;
+    assert.equal(r.scale, 1);
+    assert.ok(Math.abs(r.offset - 2.4) < 0.05, `offset ${r.offset}`);
+    assert.ok(r.confidence >= 0.75);
+  });
+
+  it('finds frame-rate drift plus delay (23.976 subtitles on a 25 fps video)', () => {
+    const scale = 24000 / 1001 / 25;
+    const r = alignWindows(clips(cues, scale, -1.5), cues, 6900)!;
+    assert.ok(Math.abs(r.scale - scale) < 1e-9, `scale ${r.scale}`);
+    assert.ok(Math.abs(r.offset + 1.5) < 0.05, `offset ${r.offset}`);
+  });
+
+  it('leaves subtitles that are already right alone', () => {
+    const r = alignWindows(clips(cues, 1, 0), cues, 6900)!;
+    assert.equal(r.scale, 1);
+    assert.ok(Math.abs(r.offset) < 0.05);
+  });
+
+  it('gives no answer for subtitles of another film', () => {
+    const other = dialogue(42);
+    const r = alignWindows(clips(other, 1, 0), cues, 6900);
+    assert.ok(r === null || r.confidence < 0.5, JSON.stringify(r));
+  });
+});
+
+describe('speechFromPcm', () => {
+  it('marks loud voice bursts and fills short pauses', () => {
+    // 3 s: silence, 1 s "voice", 0.2 s pause, 0.5 s voice, silence.
+    const pcm = Buffer.alloc(8000 * 3 * 2);
+    const r = rng(5);
+    for (let i = 0; i < 8000 * 3; i++) {
+      const t = i / 8000;
+      const voice = (t >= 0.5 && t < 1.5) || (t >= 1.7 && t < 2.2);
+      const x = voice ? Math.sin(i * 0.3) * 8000 : (r() - 0.5) * 60;
+      pcm.writeInt16LE(Math.round(x), i * 2);
+    }
+    const s = speechFromPcm(pcm);
+    assert.equal(s[30], 0);
+    assert.equal(s[100], 1);
+    assert.equal(s[160], 1, 'pause filled');
+    assert.equal(s[280], 0);
+  });
+});

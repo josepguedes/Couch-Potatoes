@@ -1,7 +1,14 @@
 import { useTitleProgress } from '@/features/library/hooks';
 import { canResume, firstEpisode, type EpisodeRef } from '@/features/library/progress';
 import { tmdbImage } from '@/lib/tmdb/images';
-import { titleOf, type MediaKind, type MovieDetails, type TvDetails } from '@/lib/tmdb/types';
+import { isUnreleased } from '@/features/upcoming/release';
+import {
+  dateOf,
+  titleOf,
+  type MediaKind,
+  type MovieDetails,
+  type TvDetails,
+} from '@/lib/tmdb/types';
 import { usePlayer } from './context';
 import { getServerUrl } from '@/features/addons/streamingServer';
 import { useHasStreamAddons, useServerAvailable, useStreams } from './streams';
@@ -62,5 +69,24 @@ export function usePlayTitle(
     });
   };
 
-  return { canPlay, imdbId, progress, target, resumeAt, start, warm };
+  /** Not out yet (no date counts as out). */
+  const releaseDate = dateOf(details);
+  const unreleased = isUnreleased(releaseDate);
+  /** Every addon answered and none has a source (only known when prefetching). */
+  const noSource = canPlay && prefetch && streamsQ.isSuccess && streamsQ.data.length === 0;
+  const hasSource = (streamsQ.data?.length ?? 0) > 0;
+
+  return {
+    canPlay,
+    imdbId,
+    progress,
+    target,
+    resumeAt,
+    start,
+    warm,
+    releaseDate,
+    unreleased,
+    noSource,
+    hasSource,
+  };
 }

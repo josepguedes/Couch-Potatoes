@@ -23,8 +23,15 @@ export function resourceUrl(
   resource: 'catalog' | 'stream' | 'meta' | 'subtitles',
   type: string,
   id: string,
+  /** Extra args (e.g. `videoHash` for subtitles), sent as the protocol's extra segment. */
+  extra?: Record<string, string | number | null | undefined>,
 ): string {
-  return `${addonBaseUrl(manifestUrl)}/${resource}/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`;
+  const base = `${addonBaseUrl(manifestUrl)}/${resource}/${encodeURIComponent(type)}/${encodeURIComponent(id)}`;
+  const args = Object.entries(extra ?? {})
+    .filter(([, v]) => v !== null && v !== undefined && v !== '')
+    .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(String(v))}`)
+    .join('&');
+  return `${base}${args ? `/${args}` : ''}.json`;
 }
 
 const strings = (v: unknown): string[] | undefined =>
@@ -110,7 +117,16 @@ export const imdbIdOf = (id: string): string | null => /^tt\d{1,10}$/.exec(id)?.
 
 // ─── Streams ──────────────────────────────────────────────────────────────────
 
-export type StreamSubtitle = { url: string; lang: string };
+export type StreamSubtitle = {
+  url: string;
+  lang: string;
+  /** 'hash': made for this exact file (OpenSubtitles hash match), so in sync with it. */
+  match?: 'hash';
+  /** File name it was uploaded as: tells which release it was timed for. */
+  fileName?: string;
+  /** Frame rate it was timed for (OpenSubtitles `fpsMilli`). */
+  fps?: number;
+};
 
 export type AddonStream = {
   href: string;
@@ -199,9 +215,27 @@ export function parseSubtitleList(list: unknown): StreamSubtitle[] {
   if (!Array.isArray(list)) return [];
   return list.flatMap((x) => {
     if (!x || typeof x !== 'object') return [];
-    const { url, lang } = x as Record<string, unknown>;
-    const href = httpUrl(url);
-    return href ? [{ url: href, lang: isStr(lang) ? lang.trim().toLowerCase() : 'und' }] : [];
+    const o = x as Record<string, unknown>;
+    const href = httpUrl(o.url);
+    if (!href) return [];
+    const sub: StreamSubtitle = {
+      url: href,
+      lang: isStr(o.lang) ? o.lang.trim().toLowerCase() : 'und',
+    };
+    if (o.m === 'h') sub.match = 'hash';
+    // Release name: OpenSubtitles says `subtitleFileName`; other addons use these.
+    const name = [
+      o.subtitleFileName,
+      o.fileName,
+      o.filename,
+      o.releaseName,
+      o.release,
+      o.SubFileName,
+    ].find((v): v is string => isStr(v) && v.trim() !== '');
+    if (name) sub.fileName = name.trim();
+    const fps = Number(o.fpsMilli) / 1000;
+    if (fps > 5 && fps < 121) sub.fps = fps;
+    return [sub];
   });
 }
 

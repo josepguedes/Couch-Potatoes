@@ -72,8 +72,13 @@ export function pickFile(
 type Entry = {
   torrent: Torrent;
   ready: Promise<Torrent>;
-  /** Open HTTP streams (browser or ffmpeg) reading from this torrent. */
+  /** Open streams someone is waiting on (the player, a conversion, a probe). */
   active: number;
+  /**
+   * Background readers (embedded subtitle extraction reads the whole file): they don't
+   * keep a torrent from being closed to make room, or when nobody is watching.
+   */
+  background: number;
   lastUsed: number;
 };
 
@@ -91,6 +96,8 @@ export class TorrentEngine {
   readonly #client: WebTorrent;
   readonly #entries = new Map<string, Entry>();
   readonly #sweeper: NodeJS.Timeout;
+  /** Called after a torrent is dropped (to stop background work on it). */
+  onRemove: ((infoHash: string) => void) | null = null;
 
   constructor() {
     this.#client = new WebTorrent({
@@ -117,18 +124,22 @@ export class TorrentEngine {
     return entry.ready;
   }
 
-  /** Marks a stream as reading from the torrent; call the returned function when it ends. */
-  acquire(infoHash: string): () => void {
+  /**
+   * Marks a stream as reading from the torrent; call the returned function when it ends.
+   * Background readers don't keep the torrent open when room is needed or it's idle.
+   */
+  acquire(infoHash: string, { background = false } = {}): () => void {
     const entry = this.#entries.get(infoHash);
     if (!entry) return () => {};
-    entry.active++;
+    const field = background ? 'background' : 'active';
+    entry[field]++;
     entry.lastUsed = Date.now();
     let released = false;
     return () => {
       if (released) return;
       released = true;
-      entry.active--;
-      entry.lastUsed = Date.now();
+      entry[field]--;
+      if (!background) entry.lastUsed = Date.now();
     };
   }
 
@@ -162,6 +173,7 @@ export class TorrentEngine {
       );
     }
     await rm(path.join(config.dataDir, infoHash), { recursive: true, force: true }).catch(() => {});
+    this.onRemove?.(infoHash);
   }
 
   async close(): Promise<void> {
@@ -218,12 +230,12 @@ export class TorrentEngine {
     });
     ready.catch(() => {}); // callers handle it; avoid an unhandled rejection
 
-    const entry: Entry = { torrent, ready, active: 0, lastUsed: Date.now() };
+    const entry: Entry = { torrent, ready, active: 0, background: 0, lastUsed: Date.now() };
     this.#entries.set(infoHash, entry);
     return entry;
   }
 
-  /** Closes the least recently used idle torrent when the limit is reached. */
+  /** Closes the least recently used idle torrent when the limit is reached (background work doesn't count). */
   #makeRoom(): void {
     while (this.#entries.size >= config.maxTorrents) {
       const idle = [...this.#entries.entries()]

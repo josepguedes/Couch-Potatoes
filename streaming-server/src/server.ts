@@ -10,6 +10,8 @@
  *   GET  /hls/master.m3u8?src=…            HLS (H.264/AAC) conversion of a stream or URL
  *   GET  /hls/:key/seg-:n.ts               its segments, converted on demand
  *   GET  /probe?src=…                      codecs and subtitle tracks of a stream or URL
+ *   POST /subtitles/sync                   { src, cues: [[start, end]…] } → speed + delay that fit the film's speech
+ *   GET  /hash?src=…                       OpenSubtitles movie hash + size (finds subtitles made for this file)
  *   GET  /subtitles?url=…                  subtitle file proxy (for hosts without CORS)
  *   GET  /subtitles/embedded?src=…&index=N a subtitle track inside the video, as WebVTT
  *   GET  /health
@@ -22,16 +24,20 @@ import { pipeline } from 'node:stream/promises';
 import { config } from './config.ts';
 import { normalizeInfoHash, pickFile, TorrentEngine } from './engine.ts';
 import { StreamError } from './errors.ts';
+import { hashUrl } from './hash.ts';
 import { HlsManager } from './hls.ts';
 import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
 import { log } from './log.ts';
 import { ffmpegPath, mimeOf, probe, type MediaInfo } from './media.ts';
 import { SubtitleExtractor } from './subs.ts';
+import { syncSubtitles, type Cue } from './sync.ts';
 
 const VERSION = '1.0.0';
 const engine = new TorrentEngine();
 const hls = new HlsManager();
 const subs = new SubtitleExtractor();
+// A dropped torrent takes its background subtitle extraction with it.
+engine.onRemove = (hash) => void subs.stopTorrent(hash);
 
 const localHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host;
 /** How ffmpeg reaches this server's own streams. */
@@ -213,6 +219,7 @@ async function streamFile(
   res: ServerResponse,
   hash: string,
   idx: number,
+  background = false,
 ): Promise<void> {
   const torrent = await engine.open(hash); // reopens it if it was dropped (e.g. after a restart)
   const file = torrent.files[idx];
@@ -231,7 +238,7 @@ async function streamFile(
   res.writeHead(range ? 206 : 200, headers);
   if (req.method === 'HEAD') return void res.end();
 
-  const release = engine.acquire(hash);
+  const release = engine.acquire(hash, { background });
   const stream = file.createReadStream({ start, end });
   res.once('close', () => {
     stream.destroy();
@@ -303,6 +310,41 @@ async function probeSource(res: ServerResponse, src: string | null): Promise<voi
   sendJson(res, 200, { media });
 }
 
+async function fileHash(res: ServerResponse, src: string | null): Promise<void> {
+  const input = await hlsInput(src);
+  try {
+    sendJson(res, 200, await hashUrl(input));
+  } catch (err) {
+    throw new StreamError(
+      'hash_failed',
+      502,
+      `Could not read the file: ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
+async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = (await readJson(req, 2_000_000)) as { src?: unknown; cues?: unknown };
+  const input = await hlsInput(typeof body.src === 'string' ? body.src : null);
+  const cues = (Array.isArray(body.cues) ? body.cues : [])
+    .filter(
+      (c): c is Cue =>
+        Array.isArray(c) &&
+        typeof c[0] === 'number' &&
+        typeof c[1] === 'number' &&
+        Number.isFinite(c[0]) &&
+        c[1] > c[0],
+    )
+    .slice(0, 20_000);
+  if (cues.length < 10) throw new StreamError('bad_cues', 400, 'Not enough subtitle lines');
+  if (!ffmpegPath) throw new StreamError('no_ffmpeg', 501, 'ffmpeg is not available');
+  const info = await probe(input, 45_000);
+  if (!info.durationSec || !info.audio.length)
+    throw new StreamError('no_audio', 422, 'The video has no audio or no known length');
+  const result = await syncSubtitles(input, cues, info.durationSec);
+  sendJson(res, 200, { result });
+}
+
 async function embeddedSubtitles(
   res: ServerResponse,
   src: string | null,
@@ -311,8 +353,14 @@ async function embeddedSubtitles(
   const input = await hlsInput(src);
   const info = await probe(input, 45_000);
   const own = STREAM_PATH_RE.exec(new URL(input).pathname);
-  const { vtt, complete } = await subs.read(input, info.subtitles, index, () =>
-    own ? engine.acquire(own[1]!) : () => {},
+  // Extraction reads the whole file: a background reader, so it never blocks playback
+  // of another torrent and stops when this one is closed.
+  const { vtt, complete } = await subs.read(
+    input,
+    info.subtitles,
+    index,
+    () => (own ? engine.acquire(own[1]!, { background: true }) : () => {}),
+    own ? { ffmpegInput: `${input}?bg=1`, torrent: own[1]! } : {},
   );
   res.writeHead(200, {
     'Content-Type': 'text/vtt; charset=utf-8',
@@ -361,6 +409,8 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (p === '/torrents' && method === 'POST') return openTorrent(req, res);
   if (p === '/torrents/race' && method === 'POST') return raceTorrents(req, res);
   if (p === '/probe' && method === 'GET') return probeSource(res, url.searchParams.get('src'));
+  if (p === '/subtitles/sync' && method === 'POST') return subtitleSync(req, res);
+  if (p === '/hash' && method === 'GET') return fileHash(res, url.searchParams.get('src'));
   if (p === '/subtitles/embedded' && method === 'GET')
     return embeddedSubtitles(
       res,
@@ -377,7 +427,13 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     (m = /^\/torrents\/(\w+)\/files\/(\d+)\/stream$/.exec(p)) &&
     (method === 'GET' || method === 'HEAD')
   )
-    return streamFile(req, res, requireHash(m[1]), Number(m[2]));
+    return streamFile(
+      req,
+      res,
+      requireHash(m[1]),
+      Number(m[2]),
+      url.searchParams.get('bg') === '1',
+    );
   if ((m = /^\/torrents\/(\w+)\/files\/(\d+)\/media$/.exec(p)) && method === 'GET')
     return fileMedia(res, requireHash(m[1]), Number(m[2]));
   if (p === '/hls/master.m3u8' && method === 'GET')
