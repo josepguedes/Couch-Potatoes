@@ -92,6 +92,47 @@ export const en = {
   'admin.tabs.addons': 'Addons',
   'addons.subtitle':
     'Addons are shared with the whole family. Paste a manifest URL to preview one before installing it.',
+  'admin.tabs.diagnose': 'Check a title',
+  'diag.title': 'Check a title',
+  'diag.hint':
+    'Why does the site say a movie or episode has no source or no subtitles? Pick it and run the check: it asks your addons the way the player does and says what went wrong.',
+  'diag.search': 'Title',
+  'diag.searchPlaceholder': 'e.g. Oppenheimer',
+  'diag.find': 'Search',
+  'diag.noResults': 'No movie or series found.',
+  'diag.season': 'Season',
+  'diag.episode': 'Episode',
+  'diag.run': 'Run the check',
+  'diag.running': 'Checking…',
+  'diag.imdbDiffers': 'the two differ: Stremio uses the Cinemeta one',
+  'diag.videoId': 'Video id sent to addons',
+  'diag.release': 'Release date',
+  'diag.notReleased': 'not out yet',
+  'diag.server': 'Streaming server reachable',
+  'diag.yes': 'yes',
+  'diag.no': 'no',
+  'diag.sources': 'Sources',
+  'diag.subtitles': 'Subtitles',
+  'diag.found': '{n} found',
+  'diag.playable': '{n} of {total} sources can be played here. Best first:',
+  'diag.langTest': '{listed} listed, {tested} tested, {usable} usable',
+  'diag.v.no_imdb':
+    'No IMDb id for this title, in TMDB or in Cinemeta, so addons can’t be asked. The title may be too new or too obscure.',
+  'diag.v.no_addons': 'No installed addon serves sources for this title. Check the addons page.',
+  'diag.v.all_failed':
+    'Every addon failed to answer (timeout or error). Try again; if it persists the addon is down or rejects the request.',
+  'diag.v.none_found':
+    'The addons answered but have no source for this title. With a debrid service this usually means it is not cached yet: turn off “Don’t show download to debrid links” in Torrentio to see it.',
+  'diag.v.none_playable':
+    'Sources exist but none can be played here (for example torrents with no streaming server). Use a debrid service or start the streaming server.',
+  'diag.v.ok': 'Sources found and playable. If the site still says unavailable, send me the title.',
+  'diag.v.subs_none':
+    'No subtitle source returned anything for this title. Install a subtitles addon (the one you use in Stremio) on the addons page.',
+  'diag.v.subs_lang_missing':
+    'Subtitles exist, but none in your language or English. The built-in OpenSubtitles list is limited, so install another subtitles addon (the one you use in Stremio).',
+  'diag.v.subs_unusable':
+    'Subtitles are listed but none downloaded, parsed or fit the film’s length. See the errors below.',
+  'diag.v.subs_ok': 'Usable subtitles found.',
   'addons.install.title': 'Install an addon',
   'addons.install.label': 'Manifest URL',
   'addons.install.hint': 'stremio:// links and URLs without /manifest.json work too.',

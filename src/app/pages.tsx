@@ -31,3 +31,6 @@ export const AddonsAdminPage = lazy(() =>
 export const AdminPage = lazy(() =>
   import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage })),
 );
+export const DiagnosePage = lazy(() =>
+  import('@/features/admin/DiagnosePage').then((m) => ({ default: m.DiagnosePage })),
+);
