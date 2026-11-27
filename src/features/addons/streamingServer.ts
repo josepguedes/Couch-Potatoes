@@ -70,7 +70,8 @@ export type MediaInfo = {
     /** Frames per second (newer servers only). */
     fps?: number | null;
   } | null;
-  audio: { codec: string; channels: number }[];
+  /** `lang` is the file's tag ("eng"…); older servers don't send it. */
+  audio: { codec: string; channels: number; lang?: string | null }[];
   /** Text subtitle tracks inside the file (older servers don't send them). */
   subtitles?: EmbeddedSubtitle[];
 };
@@ -230,7 +231,7 @@ export async function fileHash(
   mediaUrl: string,
   signal?: AbortSignal,
 ): Promise<FileHash | null> {
-  const timeout = AbortSignal.timeout(35_000);
+  const timeout = AbortSignal.timeout(10_000);
   const res = await fetch(`${base(server)}/hash?src=${encodeURIComponent(mediaUrl)}`, {
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
   }).catch(() => null);
@@ -270,8 +271,9 @@ export async function torrentStats(
 }
 
 /** HLS (H.264/AAC) version of any media URL, converted by the server. */
-export function transcodeUrl(server: string, mediaUrl: string): string {
-  return `${base(server)}/hls/master.m3u8?src=${encodeURIComponent(mediaUrl)}`;
+export function transcodeUrl(server: string, mediaUrl: string, audioIndex = 0): string {
+  const audio = audioIndex > 0 ? `&audio=${audioIndex}` : '';
+  return `${base(server)}/hls/master.m3u8?src=${encodeURIComponent(mediaUrl)}${audio}`;
 }
 
 /** Subtitle file fetched through the server (for hosts that don't allow CORS). */
@@ -289,8 +291,11 @@ const WEB_VIDEO = new Set(['h264', 'vp8', 'vp9', 'av1']);
 export function needsConversion(
   media: MediaInfo | null,
   support: { canPlayHevc: boolean; canPlaySurround: boolean; canPlayMatroska: boolean },
+  /** Audio track to play (the original-language one); a browser plays only the first. */
+  audioIndex = 0,
 ): boolean {
   if (!media?.video) return false;
+  if (audioIndex > 0) return true;
   const { codec, pixFmt } = media.video;
   if (codec === 'hevc' ? !support.canPlayHevc : !WEB_VIDEO.has(codec)) return true;
   // 10-bit or 4:2:2/4:4:4 H.264 doesn't decode in browsers.

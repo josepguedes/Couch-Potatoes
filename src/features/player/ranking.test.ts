@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   isPlayable,
+  looksLikeErrorClip,
   maxResolutionFor,
   parseStreamInfo,
   scoreStream,
@@ -74,6 +75,7 @@ describe('parseStreamInfo', () => {
       seeders: 87,
       sizeGB: 2.4,
       cached: false,
+      dubbed: false,
     });
   });
 
@@ -194,5 +196,122 @@ describe('raceGroup', () => {
       ctx,
     );
     expect(raceGroup(ranked, ranked[0]!, new Set([ranked[1]!.href]))).toHaveLength(1);
+  });
+});
+
+// Streams as Torrentio returns them once a debrid key is configured, with no streaming server.
+describe('debrid without a streaming server', () => {
+  const noServer: RankContext = {
+    bandwidthMbps: 30,
+    canPlayHevc: false,
+    canPlaySurround: false,
+    serverAvailable: false,
+    runtimeMin: 120,
+  };
+  const rd = (name: string, title: string, file: string): Candidate => ({
+    href: `https://torrentio.strem.fun/resolve/realdebrid/KEY/${'b'.repeat(40)}/null/0/${file}`,
+    kind: 'direct',
+    name,
+    title,
+    source: 'Torrentio',
+  });
+  const cachedH264 = rd(
+    '[RD+] Torrentio\n1080p',
+    'The.Matrix.1999.1080p.BluRay.x264.AAC-GRP\n👤 120 💾 2.1 GB ⚙️ YTS',
+    'a.mkv',
+  );
+  const cachedHevc = rd(
+    '[RD+] Torrentio\n4k',
+    'The.Matrix.1999.2160p.UHD.x265.HDR.DTS-HD\n👤 80 💾 40 GB',
+    'b.mkv',
+  );
+  const uncached = rd(
+    '[RD download] Torrentio\n1080p',
+    'The.Matrix.1999.1080p.WEB-DL.x264.AAC\n👤 30 💾 3 GB',
+    'c.mkv',
+  );
+  const magnet = torrent('Torrentio\n1080p', 'The.Matrix.1999.1080p.x264\n👤 500 💾 2 GB');
+
+  it('plays a cached H.264 link first and never offers torrents', () => {
+    const ranked = rankStreams([magnet, uncached, cachedHevc, cachedH264], noServer);
+    expect(ranked[0]!.href).toBe(cachedH264.href);
+    expect(isPlayable(ranked.find((s) => s.kind === 'torrent')!)).toBe(false);
+  });
+
+  it('puts a link that is not cached yet after a cached one that plays as well', () => {
+    const cached720 = rd(
+      '[RD+] Torrentio\n720p',
+      'The.Matrix.1999.720p.BluRay.x264.AAC\n👤 90 💾 1 GB',
+      'd.mkv',
+    );
+    const ranked = rankStreams([uncached, cached720], noServer);
+    expect(ranked.map((s) => s.href)).toEqual([cached720.href, uncached.href]);
+  });
+
+  it('tries a cached file first even if it may need conversion; uncached links come last', () => {
+    // The player falls through to the next source when a file has no sound or won't decode,
+    // but an uncached link can start a download that never finishes.
+    const ranked = rankStreams([cachedHevc, uncached], noServer);
+    expect(ranked.map((s) => s.href)).toEqual([cachedHevc.href, uncached.href]);
+  });
+
+  it('still allows an uncached link as the last resort', () => {
+    const [only] = rankStreams([uncached], noServer);
+    expect(isPlayable(only!)).toBe(true);
+  });
+});
+
+describe('dubbed releases', () => {
+  const dubbed = (title: string) =>
+    parseStreamInfo({ kind: 'torrent', href: '', name: '1080p', title }).dubbed;
+
+  it('spots dubs and dual-audio releases', () => {
+    expect(dubbed('Filme.2020.1080p.BluRay.DUAL.AUDIO.x264')).toBe(true);
+    expect(dubbed('Filme 2020 1080p Dublado PT-BR')).toBe(true);
+    expect(dubbed('The.Movie.2020.1080p.Dubbed.x264')).toBe(true);
+    expect(dubbed('The.Movie.2020.MULTi.Audio.1080p')).toBe(true);
+  });
+
+  it('leaves normal releases alone', () => {
+    expect(dubbed('The.Matrix.1999.1080p.BluRay.x264.AAC-YTS')).toBe(false);
+    expect(dubbed('The.Movie.2020.1080p.WEB-DL.MULTi.Subs.x264')).toBe(false);
+  });
+
+  it('ranks the original-audio release above a dub that is otherwise better', () => {
+    const original = direct('1080p', 'Movie.2020.720p.BluRay.x264.AAC', 'orig');
+    const dub = direct('1080p', 'Movie.2020.1080p.BluRay.x264.AAC.Dual.Audio', 'dub');
+    const ranked = rankStreams([dub, original], { ...ctx, serverAvailable: false });
+    expect(ranked[0]!.href).toBe(original.href);
+  });
+});
+
+describe('debrid error clips', () => {
+  const resolve =
+    'https://torrentio.strem.fun/resolve/torbox/KEY/' + 'c'.repeat(40) + '/null/0/file.mkv';
+
+  it('spots the short clip a debrid service plays instead of the film', () => {
+    expect(looksLikeErrorClip(30, 120, resolve)).toBe(true);
+    expect(looksLikeErrorClip(30, null, resolve)).toBe(true);
+    expect(looksLikeErrorClip(100, 120, 'https://cdn/x.mp4')).toBe(true);
+  });
+
+  it('leaves real films, short runtimes and unknown durations alone', () => {
+    expect(looksLikeErrorClip(7200, 120, resolve)).toBe(false);
+    expect(looksLikeErrorClip(90, 8, 'https://cdn/short.mp4')).toBe(false);
+    expect(looksLikeErrorClip(NaN, 120, resolve)).toBe(false);
+    expect(looksLikeErrorClip(Infinity, 120, resolve)).toBe(false);
+  });
+
+  it('ranks a link that is not cached yet below torrents on the server', () => {
+    const uncachedRd: Candidate = {
+      href: resolve,
+      kind: 'direct',
+      name: '[TB download] Torrentio\n1080p',
+      title: 'Movie.2020.1080p.WEB-DL.x264.AAC',
+      source: 'Torrentio',
+    };
+    const t = torrent('Torrentio\n1080p', 'Movie.2020.1080p.WEB-DL.x264.AAC\n👤 80 💾 2 GB');
+    const ranked = rankStreams([uncachedRd, t], { ...ctx, serverAvailable: true });
+    expect(ranked[0]!.kind).toBe('torrent');
   });
 });

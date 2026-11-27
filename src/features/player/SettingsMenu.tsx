@@ -7,7 +7,7 @@ import { SPEEDS } from './subtitles';
 import { isPlayable, streamLabel, type RankedStream } from './ranking';
 
 export type Option = { id: string; label: string; hint?: string };
-export type MenuPage = 'main' | 'subtitles' | 'style' | 'audio' | 'quality' | 'speed' | 'source';
+export type MenuPage = 'main' | 'subtitles' | 'style' | 'quality' | 'speed' | 'source';
 
 export type SettingsProps = {
   page: MenuPage;
@@ -16,7 +16,7 @@ export type SettingsProps = {
   subtitleId: string | null;
   onSubtitle: (id: string | null) => void;
   /** The chosen language's files are being checked, or none of them works. */
-  subtitleStatus?: 'checking' | 'failed' | null;
+  subtitleStatus?: 'checking' | 'extracting' | 'failed' | null;
   /** Skip the file on screen for the next working one (absent when there's no other). */
   onSubtitleNext?: () => void;
   subtitleSize: SubtitleSize;
@@ -30,9 +30,10 @@ export type SettingsProps = {
   /** What "auto" did (synced to the dialogue, speed changed…), if anything. */
   subtitleAutoSpeed: string | null;
   onSubtitleSpeed: (speed: string) => void;
-  audio: Option[];
-  audioId: string | null;
-  onAudio: (id: string) => void;
+  /** Open the alternative player (it has its own subtitles). */
+  onAltPlayer?: () => void;
+  /** Opened over the embedded player: sits at the top, clear of its controls. */
+  floating?: boolean;
   qualities: Option[];
   qualityId: string;
   onQuality: (id: string) => void;
@@ -54,7 +55,7 @@ export function SettingsMenu(p: SettingsProps) {
     <div
       role="menu"
       onClick={(e) => e.stopPropagation()}
-      className="absolute right-3 bottom-24 z-20 max-h-[min(70vh,32rem)] w-[min(92vw,22rem)] overflow-y-auto rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur"
+      className={`absolute right-3 z-[60] ${p.floating ? 'top-14' : 'bottom-24'} max-h-[min(70vh,32rem)] w-[min(92vw,22rem)] overflow-y-auto rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur`}
     >
       {p.page === 'main' && (
         <>
@@ -68,13 +69,6 @@ export function SettingsMenu(p: SettingsProps) {
             value={t(`player.size.${p.subtitleSize}` as MessageKey)}
             onClick={() => p.onPage('style')}
           />
-          {p.audio.length > 1 && (
-            <Row
-              label={t('player.audio')}
-              value={p.audio.find((a) => a.id === p.audioId)?.label ?? ''}
-              onClick={() => p.onPage('audio')}
-            />
-          )}
           {p.qualities.length > 1 && (
             <Row
               label={t('player.quality')}
@@ -106,6 +100,15 @@ export function SettingsMenu(p: SettingsProps) {
           {p.subtitles.length === 0 && (
             <p className="px-4 py-2 text-white/50">{t('player.noSubtitles')}</p>
           )}
+          {p.onAltPlayer && (p.subtitles.length === 0 || p.subtitleStatus === 'failed') && (
+            <button
+              type="button"
+              onClick={p.onAltPlayer}
+              className="text-accent w-full px-4 py-2 text-left hover:bg-white/10"
+            >
+              {t('player.altTry')}
+            </button>
+          )}
           {p.subtitles.map((s) => (
             <Choice
               key={s.id}
@@ -116,7 +119,9 @@ export function SettingsMenu(p: SettingsProps) {
                   ? t(
                       p.subtitleStatus === 'checking'
                         ? 'player.subtitleChecking'
-                        : 'player.subtitleNone',
+                        : p.subtitleStatus === 'extracting'
+                          ? 'player.subtitleExtracting'
+                          : 'player.subtitleNone',
                     )
                   : undefined
               }
@@ -219,16 +224,6 @@ export function SettingsMenu(p: SettingsProps) {
               ))}
             </>
           )}
-        </Page>
-      )}
-
-      {p.page === 'audio' && (
-        <Page title={t('player.audio')} onBack={() => p.onPage('main')}>
-          {p.audio.map((a) => (
-            <Choice key={a.id} selected={p.audioId === a.id} onClick={() => p.onAudio(a.id)}>
-              {a.label}
-            </Choice>
-          ))}
         </Page>
       )}
 

@@ -127,7 +127,10 @@ export async function fetchSubtitles(
   signal?: AbortSignal,
 ): Promise<SubtitleFile> {
   const get = async (u: string): Promise<SubtitleFile> => {
-    const res = await fetch(u, { signal });
+    // A host that never answers must not stall the whole list. Tracks inside the video are
+    // read by our own server, which can take a while on a torrent: those get longer.
+    const limit = AbortSignal.timeout(isEmbeddedSubtitleUrl(u) ? 120_000 : 10_000);
+    const res = await fetch(u, { signal: signal ? AbortSignal.any([signal, limit]) : limit });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const cues = parseSubtitles(decodeSubtitleBytes(await res.arrayBuffer()));
     const complete = res.headers.get('X-Subtitle-Complete') !== '0';
@@ -140,6 +143,7 @@ export async function fetchSubtitles(
   } catch (err) {
     // Blocked by CORS or odd encoding: let the streaming server fetch and convert it.
     if (!serverUrl || signal?.aborted || isEmbeddedSubtitleUrl(url)) throw err;
+    if (err instanceof Error && err.message === 'No subtitles in the file') throw err;
     return get(subtitleProxyUrl(serverUrl, url));
   }
 }
@@ -174,6 +178,7 @@ export async function pickWorkingSubtitle(
   batch = 3,
 ): Promise<SubtitlePick> {
   let loose: SubtitlePick | null = null;
+  let partial: SubtitlePick | null = null;
   let pending: SubtitlePick | null = null;
   const list = urls.slice(0, MAX_SUBTITLE_TRIES);
   for (let i = 0; i < list.length; i += batch) {
@@ -187,12 +192,17 @@ export async function pickWorkingSubtitle(
         pending ??= pick;
         continue;
       }
-      // A track still being extracted is short by design: it's from the file itself.
-      if (!r.value.complete || fitsDuration(r.value.cues, duration)) return pick;
+      // A track still being extracted (a torrent is read as it downloads) only covers the
+      // start of the film: a complete file that fits beats it, so keep looking.
+      if (!r.value.complete) {
+        partial ??= pick;
+        continue;
+      }
+      if (fitsDuration(r.value.cues, duration)) return pick;
       loose ??= pick;
     }
   }
-  const best = loose ?? pending;
+  const best = loose ?? partial ?? pending;
   if (!best) throw new Error('No working subtitles');
   return best;
 }

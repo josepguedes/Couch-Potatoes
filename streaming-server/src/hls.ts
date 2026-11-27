@@ -39,6 +39,8 @@ class HlsSession {
   readonly input: string;
   readonly dir: string;
   readonly info: MediaInfo;
+  /** Which audio track of the file is converted (the original-language one). */
+  readonly audioIndex: number;
   readonly duration: number;
   readonly segments: number;
   lastAccess = Date.now();
@@ -46,8 +48,9 @@ class HlsSession {
   #lastRequested = 0;
   readonly #ticker: NodeJS.Timeout;
 
-  constructor(key: string, input: string, dir: string, info: MediaInfo) {
+  constructor(key: string, input: string, dir: string, info: MediaInfo, audioIndex = 0) {
     this.key = key;
+    this.audioIndex = audioIndex;
     this.input = input;
     this.dir = dir;
     this.info = info;
@@ -139,7 +142,7 @@ class HlsSession {
       '-map',
       '0:v:0',
       '-map',
-      '0:a:0?',
+      `0:a:${this.audioIndex}?`,
       '-sn',
       '-dn',
       ...encoder,
@@ -239,15 +242,15 @@ export class HlsManager {
     this.#sweeper.unref();
   }
 
-  static keyOf(input: string): string {
-    return createHash('sha1').update(input).digest('hex').slice(0, 16);
+  static keyOf(input: string, audioIndex = 0): string {
+    return createHash('sha1').update(`${input}#a${audioIndex}`).digest('hex').slice(0, 16);
   }
 
   /** Probes `input` and prepares a conversion for it (reused for the same input). */
-  open(input: string): Promise<HlsSession> {
+  open(input: string, audioIndex = 0): Promise<HlsSession> {
     if (!ffmpegPath)
       return Promise.reject(new StreamError('no_ffmpeg', 501, 'ffmpeg is not available'));
-    const key = HlsManager.keyOf(input);
+    const key = HlsManager.keyOf(input, audioIndex);
     let session = this.#sessions.get(key);
     if (!session) {
       session = (async () => {
@@ -261,7 +264,14 @@ export class HlsManager {
         log(
           `hls ${key}: ${info.container} ${info.video.codec}/${info.audio[0]?.codec ?? 'no audio'} ${Math.round(info.durationSec)}s`,
         );
-        return new HlsSession(key, input, dir, info);
+        // A track number the file doesn't have falls back to the first one.
+        return new HlsSession(
+          key,
+          input,
+          dir,
+          info,
+          audioIndex < info.audio.length ? audioIndex : 0,
+        );
       })();
       this.#sessions.set(key, session);
       session.catch(() => this.#sessions.delete(key));
