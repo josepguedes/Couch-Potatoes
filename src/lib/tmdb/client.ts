@@ -9,7 +9,7 @@ export class TmdbError extends Error {
 
 export type Params = Record<string, string | number | undefined | null | false>;
 
-/** GET through our cached proxy (/api/tmdb/...). The TMDB token stays on the server. */
+/** GET through our cached proxy (/api/tmdb?path=...). The TMDB token stays on the server. */
 export async function tmdbGet<T>(
   path: string,
   lang: Language,
@@ -23,7 +23,12 @@ export async function tmdbGet<T>(
     }
   }
   search.sort(); // same order as the server → better CDN cache hits
-  const res = await fetch(`/api/tmdb/${path}?${search}`, { signal });
+  const res = await fetch(
+    `/api/tmdb?path=${encodeURIComponent(path).replace(/%2F/gi, '/')}&${search}`,
+    {
+      signal,
+    },
+  );
   if (!res.ok) throw new TmdbError(res.status);
   return (await res.json()) as T;
 }

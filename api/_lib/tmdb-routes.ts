@@ -103,13 +103,13 @@ export function resolveTmdbRequest(path: string, query: URLSearchParams): Resolv
 }
 
 /**
- * The TMDB path of a proxy request (`/api/tmdb/<path>`). Normally the URL's own path; if the
- * platform hands the function its file name (`/api/tmdb/[...path]`) instead, the real path
- * comes from the `path` parameter it adds for catch-all routes.
+ * The TMDB path of a proxy request: the `path` parameter (`/api/tmdb?path=movie/603`), or, for
+ * the older form, the part of the URL after `/api/tmdb/`. A multi-level catch-all file name
+ * isn't used: Vercel only matched a single level of it, so every deeper path was a 404.
  */
 export function tmdbPathOf(url: URL): string {
+  const given = url.searchParams.getAll('path').flatMap((p) => p.split('/'));
+  if (given.some(Boolean)) return given.filter(Boolean).join('/');
   const own = url.pathname.replace(/^\/api\/tmdb\/?/, '');
-  if (own && !own.includes('[')) return own;
-  const parts = url.searchParams.getAll('path').flatMap((p) => p.split('/'));
-  return parts.filter(Boolean).join('/');
+  return own.includes('[') ? '' : own;
 }
