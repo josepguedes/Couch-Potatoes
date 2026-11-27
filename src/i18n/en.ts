@@ -29,7 +29,8 @@ export const en = {
   'auth.passwordHint': 'At least {min} characters.',
   'auth.backToLogin': 'Back to sign in',
   'auth.signOut': 'Sign out',
-  'auth.tagline': 'Your couch. Your movies. Zero fuss.',
+  'auth.tagline':
+    'Movies and series for the whole family, in one cozy place. Pick something, press play, and carry on where you left off on any device.',
   'auth.done': 'All set!',
   'auth.showPassword': 'Show password',
   'auth.hidePassword': 'Hide password',
