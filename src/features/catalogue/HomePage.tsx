@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { AddonCatalogRows } from '@/features/addons/AddonCatalogRows';
 import { ContinueWatchingRow, WatchlistRow } from '@/features/library/HomeRows';
-import { useI18n } from '@/i18n/i18n';
+import { isoDay } from '@/features/upcoming/release';
+import { TMDB_REGION, useI18n } from '@/i18n/i18n';
 import { useImagesReady } from '@/lib/preload';
 import { HOME_ROWS, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
 import { heroImage, posterImage } from '@/lib/tmdb/images';
@@ -27,9 +29,29 @@ function Row({ row }: { row: RowDef }) {
 
 export function HomePage() {
   const trending = useTmdb<Paged<MediaSummary>>('trending/all/week');
-  const heroes = (trending.data?.results ?? [])
-    .filter((m) => m.backdrop_path && m.media_type !== 'person')
-    .slice(0, 5);
+  // The carousel: movies from the last few months that people rate well, most popular first.
+  const [range] = useState(() => {
+    const now = new Date();
+    const from = new Date(now);
+    from.setDate(from.getDate() - 150);
+    return { from: isoDay(from), to: isoDay(now) };
+  });
+  const recent = useTmdb<Paged<MediaSummary>>('discover/movie', {
+    'primary_release_date.gte': range.from,
+    'primary_release_date.lte': range.to,
+    'vote_average.gte': 7,
+    'vote_count.gte': 250,
+    region: TMDB_REGION,
+    sort_by: 'popularity.desc',
+  });
+  const withBackdrop = (list: MediaSummary[] | undefined) =>
+    (list ?? []).filter((m) => m.backdrop_path && m.media_type !== 'person');
+  const recentHeroes = withBackdrop(recent.data?.results).slice(0, 6);
+  // Few recent hits (or the list failed): fill up with what is trending.
+  const heroes =
+    recentHeroes.length >= 3
+      ? recentHeroes
+      : [...recentHeroes, ...withBackdrop(trending.data?.results)].slice(0, 6);
   const hero = heroes[0];
 
   // Potato until the top of the page is ready: the hero picture and the first row's
@@ -37,7 +59,8 @@ export function HomePage() {
   // data and images are on their way too.
   const items = trending.data?.results.filter((m) => m.media_type !== 'person') ?? [];
   const imagesReady = useImagesReady([heroImage(hero), ...items.slice(0, 8).map(posterImage)]);
-  const ready = trending.isError || (Boolean(trending.data) && imagesReady);
+  const settled = (q: { isError: boolean; data: unknown }) => q.isError || Boolean(q.data);
+  const ready = settled(trending) && settled(recent) && imagesReady;
 
   return (
     <>

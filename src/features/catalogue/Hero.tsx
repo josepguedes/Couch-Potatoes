@@ -8,7 +8,7 @@ import { heroImage } from '@/lib/tmdb/images';
 import { detailsPath, kindOf, titleOf, yearOf, type MediaSummary } from '@/lib/tmdb/types';
 import { Rating } from './PosterCard';
 
-const SLIDE_MS = 8000;
+const SLIDE_MS = 5000;
 
 /** The top of the home page: a few trending titles that change by themselves. */
 export function Hero({ items }: { items: MediaSummary[] }) {
@@ -64,7 +64,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
                 alt=""
                 fetchPriority={i === 0 ? 'high' : 'low'}
                 loading={i === 0 ? 'eager' : 'lazy'}
-                className={`size-full object-cover object-top transition-transform duration-[9000ms] ease-out ${
+                className={`size-full object-cover object-top transition-transform duration-[6000ms] ease-out ${
                   i === index ? 'scale-110' : 'scale-100'
                 }`}
               />
@@ -92,7 +92,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
         <div className="mt-2 flex flex-wrap gap-3">
           <Link
             to={detailsPath(kind, item.id)}
-            className="cp-shine bg-accent text-bg hover:bg-accent-strong inline-flex min-h-12 items-center rounded-lg px-6 font-semibold transition-transform active:scale-[0.97]"
+            className="bg-accent text-bg hover:bg-accent-strong inline-flex min-h-12 items-center rounded-lg px-6 font-semibold transition-transform active:scale-[0.97]"
           >
             {t('home.moreInfo')}
           </Link>

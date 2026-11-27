@@ -50,7 +50,7 @@ export function SignupPage() {
   }
 
   return (
-    <div className="cp-stagger flex flex-col gap-6">
+    <div className="flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold">{t('auth.signup.title')}</h1>
         <p className="text-muted mt-1 text-sm">{t('auth.signup.subtitle')}</p>
