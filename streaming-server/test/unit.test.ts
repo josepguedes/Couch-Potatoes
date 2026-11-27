@@ -69,7 +69,7 @@ At least one output file must be specified`);
       container: 'matroska,webm',
       durationSec: 6127.52,
       video: { codec: 'h264', pixFmt: 'yuv420p', width: 1920, height: 800, fps: 23.98 },
-      audio: [{ codec: 'ac3', channels: 6 }],
+      audio: [{ codec: 'ac3', channels: 6, lang: 'eng' }],
       subtitles: [{ index: 2, lang: 'por', codec: 'subrip', title: null, forced: false }],
     });
   });
@@ -81,7 +81,7 @@ At least one output file must be specified`);
   Stream #0:2[0x3]: Video: mjpeg (Baseline), yuvj420p(pc), 600x600, 90k tbn (attached pic)`);
     assert.equal(info?.video?.codec, 'hevc');
     assert.equal(info?.video?.pixFmt, 'yuv420p10le');
-    assert.deepEqual(info?.audio, [{ codec: 'aac', channels: 2 }]);
+    assert.deepEqual(info?.audio, [{ codec: 'aac', channels: 2, lang: null }]);
   });
   it('returns null when ffmpeg could not open the input', () => {
     assert.equal(parseFfmpegInfo('http://x: Server returned 404 Not Found'), null);
@@ -131,5 +131,24 @@ describe('movieHash', () => {
     const head = Buffer.alloc(65536);
     head.writeBigUInt64LE((1n << 64n) - 1n, 0);
     assert.equal(movieHash(1, head, Buffer.alloc(65536)), '0000000000000000');
+  });
+});
+
+describe('audio track languages', () => {
+  it('reads the language of every audio track, in file order', () => {
+    const info = parseFfmpegInfo(
+      [
+        "Input #0, matroska,webm, from 'x.mkv':",
+        '  Duration: 01:30:00.00, start: 0.000000, bitrate: 5000 kb/s',
+        '  Stream #0:0: Video: h264 (High), yuv420p, 1920x1080',
+        '  Stream #0:1(por): Audio: ac3, 48000 Hz, 5.1(side), fltp, 384 kb/s (default)',
+        '  Stream #0:2(eng): Audio: eac3, 48000 Hz, 5.1(side), fltp, 640 kb/s',
+        '  Stream #0:3[0x4](jpn): Audio: aac, 48000 Hz, stereo, fltp',
+      ].join('\n'),
+    );
+    assert.deepEqual(
+      info?.audio.map((a) => a.lang),
+      ['por', 'eng', 'jpn'],
+    );
   });
 });
