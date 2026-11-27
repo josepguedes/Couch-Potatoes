@@ -76,15 +76,19 @@ describe('resolveTmdbRequest', () => {
 describe('tmdbPathOf', () => {
   const of = (u: string) => tmdbPathOf(new URL(u, 'https://x.test'));
 
-  it('reads the path from the URL', () => {
+  it('reads the path parameter', () => {
+    expect(of('/api/tmdb?path=trending/all/week&language=en-US')).toBe('trending/all/week');
+    expect(of('/api/tmdb?path=trending%2Fall%2Fweek')).toBe('trending/all/week');
+    expect(of('/api/tmdb?path=movie/603&language=pt-PT')).toBe('movie/603');
+  });
+
+  it('still reads the older form, where the path is in the URL', () => {
     expect(of('/api/tmdb/trending/all/week?language=en-US')).toBe('trending/all/week');
     expect(of('/api/tmdb/movie/603')).toBe('movie/603');
   });
 
-  it("falls back to the `path` parameter when the URL is the function's file name", () => {
-    expect(of('/api/tmdb/[...path]?path=trending%2Fall%2Fweek&language=en-US')).toBe(
-      'trending/all/week',
-    );
-    expect(of('/api/tmdb/[...path]?path=movie&path=603')).toBe('movie/603');
+  it('gives nothing when there is no path', () => {
+    expect(of('/api/tmdb')).toBe('');
+    expect(of('/api/tmdb/[...path]')).toBe('');
   });
 });
