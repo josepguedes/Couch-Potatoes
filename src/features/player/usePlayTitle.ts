@@ -62,6 +62,7 @@ export function usePlayTitle(
       title: titleOf(details),
       backdrop: tmdbImage(details.backdrop_path, 'w1280') ?? null,
       runtimeMin,
+      originalLanguage: details.original_language,
       seasons: tv?.seasons,
       season: ep?.season,
       episode: ep?.episode,

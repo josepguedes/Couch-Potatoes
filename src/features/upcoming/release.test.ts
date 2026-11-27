@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatRelease, isUnreleased, tomorrow } from './release';
+import { formatRelease, isUnreleased, timeUntil, tomorrow } from './release';
 
 const NOW = new Date(2026, 10, 27, 15, 0); // 27 Nov 2026
 
@@ -20,5 +20,15 @@ describe('release dates', () => {
   it('shows the year only when it is not this year', () => {
     expect(formatRelease('2026-12-12', 'en', NOW)).toBe('12 Dec');
     expect(formatRelease('2027-03-05', 'en', NOW)).toContain('2027');
+  });
+});
+
+describe('timeUntil', () => {
+  it('counts down to local midnight of the release day', () => {
+    const t = timeUntil('2026-12-02', new Date(2026, 10, 30, 22, 30, 15));
+    expect(t).toMatchObject({ days: 1, hours: 1, minutes: 29, seconds: 45, done: false });
+  });
+  it('is done once the day arrives', () => {
+    expect(timeUntil('2026-11-27', new Date(2026, 10, 27, 8)).done).toBe(true);
   });
 });

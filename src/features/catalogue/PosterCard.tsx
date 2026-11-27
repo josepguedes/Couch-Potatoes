@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { MiniPotato } from '@/components/ui/LogoLoader';
+import { Countdown } from '@/features/upcoming/Countdown';
 import { formatRelease, isUnreleased } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
 import { POSTER_SIZES, posterSrcSet, tmdbImage } from '@/lib/tmdb/images';
@@ -69,6 +70,9 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
           <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pt-6 pb-2">
             <span className="bg-accent text-bg inline-block rounded px-1.5 py-0.5 text-[11px] font-bold uppercase">
               {t('comingSoon.releases', { date: formatRelease(date, lang) })}
+            </span>
+            <span className="mt-1 block text-[11px] font-semibold text-white">
+              ⏳ <Countdown date={date} compact />
             </span>
           </div>
         )}

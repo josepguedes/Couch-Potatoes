@@ -4,6 +4,7 @@ import { PageLoader } from '@/components/ui/LogoLoader';
 import { Avatar } from '@/components/Avatar';
 import { Footer } from '@/components/Footer';
 import { isAdminRole } from '@/features/admin/permissions';
+import { SearchBox } from '@/components/SearchBox';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
 import { useChangeLanguage, useMyProfile, useProfileLanguageSync } from '@/features/profiles/hooks';
@@ -16,7 +17,6 @@ const NAV: { to: string; key: MessageKey; icon: string }[] = [
   { to: '/series', key: 'nav.series', icon: '📺' },
   { to: '/anime', key: 'nav.anime', icon: '✦' },
   { to: '/coming-soon', key: 'nav.comingSoon', icon: '⏳' },
-  { to: '/search', key: 'nav.search', icon: '⌕' },
   { to: '/library', key: 'nav.library', icon: '▶' },
 ];
 
@@ -56,6 +56,7 @@ export function Layout() {
                   {t('nav.admin')}
                 </NavLink>
               )}
+              <SearchBox />
               <LanguageToggle onChange={changeLanguage} />
               <NavLink
                 to="/profile"
@@ -82,7 +83,7 @@ export function Layout() {
         {/* Mobile bottom tab bar */}
         <nav
           aria-label={t('nav.main')}
-          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         >
           {NAV.map((item) => (
             <NavLink

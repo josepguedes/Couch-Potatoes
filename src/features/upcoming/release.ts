@@ -30,3 +30,17 @@ export function formatRelease(date: string, lang: Language, now = new Date()): s
     ...(y !== now.getFullYear() ? { year: 'numeric' } : {}),
   }).format(value);
 }
+
+/** Time left until local midnight of the release day (TMDB dates have no time). */
+export function timeUntil(date: string, now = new Date()) {
+  const [y, m, d] = date.split('-').map(Number);
+  const ms = Math.max(0, new Date(y!, (m ?? 1) - 1, d ?? 1).getTime() - now.getTime());
+  const s = Math.floor(ms / 1000);
+  return {
+    days: Math.floor(s / 86400),
+    hours: Math.floor((s % 86400) / 3600),
+    minutes: Math.floor((s % 3600) / 60),
+    seconds: s % 60,
+    done: ms === 0,
+  };
+}

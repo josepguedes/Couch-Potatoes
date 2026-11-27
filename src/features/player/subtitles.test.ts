@@ -149,6 +149,24 @@ describe('pickWorkingSubtitle', () => {
     expect(pick.url).toBe('a');
   });
 
+  it('prefers a complete file over an embedded track still being extracted', async () => {
+    const pick = await pickWorkingSubtitle(
+      ['inFile', 'b'],
+      loader({ inFile: file(300, false), b: file(5950) }),
+      6000,
+    );
+    expect(pick.url).toBe('b');
+  });
+
+  it('uses the partial embedded track when it is all there is', async () => {
+    const pick = await pickWorkingSubtitle(
+      ['inFile', 'b'],
+      loader({ inFile: file(300, false) }),
+      6000,
+    );
+    expect(pick.url).toBe('inFile');
+  });
+
   it('fails when nothing works', async () => {
     await expect(pickWorkingSubtitle(['a'], loader({}), 6000)).rejects.toThrow();
   });
