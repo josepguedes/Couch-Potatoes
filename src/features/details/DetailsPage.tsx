@@ -1,6 +1,8 @@
 import { Link, useParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
-import { Spinner } from '@/components/ui/Spinner';
+import { LoadingImage } from '@/components/ui/LoadingImage';
+import { PageLoader } from '@/components/ui/LogoLoader';
+import { useImagesReady } from '@/lib/preload';
 import { WatchlistButton } from '@/features/library/WatchlistButton';
 import { PlayButton } from '@/features/player/PlayButton';
 import { usePlayTitle } from '@/features/player/usePlayTitle';
@@ -18,10 +20,9 @@ import {
   type TvDetails,
 } from '@/lib/tmdb/types';
 import { CastRow } from './CastRow';
-import { certification, formatRuntime, pickTrailer, providersFor } from './pick';
+import { certification, formatRuntime, pickTrailer } from './pick';
 import { Seasons } from './Seasons';
 import { TrailerButton } from './TrailerButton';
-import { WatchProviders } from './WatchProviders';
 
 export function DetailsPage({ kind }: { kind: MediaKind }) {
   const { id } = useParams();
@@ -49,11 +50,7 @@ type Query = {
 function Loaded({ query, kind }: { query: Query; kind: MediaKind }) {
   const { t } = useI18n();
   if (query.isPending) {
-    return (
-      <div className="text-accent grid place-items-center py-32">
-        <Spinner className="size-10" />
-      </div>
-    );
+    return <PageLoader />;
   }
   if (query.error instanceof TmdbError && query.error.status === 404) return <NotFoundTitle />;
   if (query.error || !query.data) return <Alert tone="error">{t('error.generic')}</Alert>;
@@ -79,6 +76,16 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
   const cert = certification(details, TMDB_REGION);
   const tv = kind === 'tv' ? (details as TvDetails) : null;
   const movie = kind === 'movie' ? (details as MovieDetails) : null;
+  const backdrop = details.backdrop_path ? tmdbImage(details.backdrop_path, 'w1280')! : null;
+  const poster = details.poster_path
+    ? {
+        src: tmdbImage(details.poster_path, 'w500')!,
+        srcSet: posterSrcSet(details.poster_path),
+        sizes: '(min-width: 640px) 224px, 160px',
+      }
+    : null;
+  // Potato until the backdrop and poster are in, so the page appears whole.
+  const imagesReady = useImagesReady([backdrop, poster]);
 
   const facts = [
     yearOf(details),
@@ -87,12 +94,14 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
     cert,
   ].filter(Boolean);
 
+  if (!imagesReady) return <PageLoader />;
+
   return (
-    <article className="flex flex-col gap-10">
+    <article className="flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">
       <header className="relative -mx-4 -mt-6 overflow-hidden lg:-mx-8">
-        {details.backdrop_path && (
-          <img
-            src={tmdbImage(details.backdrop_path, 'w1280')}
+        {backdrop && (
+          <LoadingImage
+            src={backdrop}
             alt=""
             fetchPriority="high"
             className="absolute inset-0 size-full object-cover object-top opacity-40"
@@ -100,15 +109,9 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
         )}
         <div className="from-bg via-bg/70 to-bg/20 absolute inset-0 bg-gradient-to-t" />
         <div className="relative flex flex-col gap-6 px-4 pt-10 pb-8 sm:flex-row sm:items-end lg:px-8 lg:pt-20">
-          <div className="bg-surface-2 w-40 shrink-0 self-center overflow-hidden rounded-xl shadow-2xl shadow-black/50 min-[1800px]:w-72 sm:w-56 sm:self-auto">
+          <div className="bg-surface-2 relative w-40 shrink-0 self-center overflow-hidden rounded-xl shadow-2xl shadow-black/50 min-[1800px]:w-72 sm:w-56 sm:self-auto">
             {details.poster_path ? (
-              <img
-                src={tmdbImage(details.poster_path, 'w500')}
-                srcSet={posterSrcSet(details.poster_path)}
-                sizes="(min-width: 640px) 224px, 160px"
-                alt=""
-                className="aspect-[2/3] w-full object-cover"
-              />
+              <LoadingImage {...poster!} alt="" className="aspect-[2/3] w-full object-cover" />
             ) : (
               <div className="aspect-[2/3]" />
             )}
@@ -144,20 +147,15 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
         </div>
       </header>
 
-      <div className="grid gap-8 lg:grid-cols-[1fr_22rem]">
-        <div className="flex min-w-0 flex-col gap-8">
-          <section>
-            <h2 className="mb-2 text-lg font-semibold sm:text-xl">{t('details.synopsis')}</h2>
-            <p className="text-text/90 max-w-3xl leading-relaxed">
-              {details.overview || t('details.noOverview')}
-            </p>
-          </section>
-          <CastRow cast={movie?.credits?.cast ?? tv?.aggregate_credits?.cast} />
-          {tv && <TvSeasons tv={tv} />}
-        </div>
-        <aside className="flex flex-col gap-6">
-          <WatchProviders providers={providersFor(details, TMDB_REGION)} />
-        </aside>
+      <div className="flex min-w-0 flex-col gap-8">
+        <section>
+          <h2 className="mb-2 text-lg font-semibold sm:text-xl">{t('details.synopsis')}</h2>
+          <p className="text-text/90 max-w-3xl leading-relaxed">
+            {details.overview || t('details.noOverview')}
+          </p>
+        </section>
+        <CastRow cast={movie?.credits?.cast ?? tv?.aggregate_credits?.cast} />
+        {tv && <TvSeasons tv={tv} />}
       </div>
 
       <MediaRow

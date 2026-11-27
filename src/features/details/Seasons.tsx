@@ -1,3 +1,4 @@
+import { LoadingImage } from '@/components/ui/LoadingImage';
 import { useState } from 'react';
 import { canResume, type EpisodeRef } from '@/features/library/progress';
 import { Icon } from '@/features/player/icons';
@@ -85,7 +86,13 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
                   className="group bg-surface-2 relative aspect-video w-32 shrink-0 overflow-hidden rounded-lg disabled:cursor-default sm:w-44"
                 >
                   {still && (
-                    <img src={still} alt="" loading="lazy" className="size-full object-cover" />
+                    <LoadingImage
+                      src={still}
+                      alt=""
+                      loading="lazy"
+                      potato="size-7"
+                      className="size-full object-cover"
+                    />
                   )}
                   {onPlay && (
                     <span className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">

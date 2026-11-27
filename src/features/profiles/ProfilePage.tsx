@@ -5,6 +5,7 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { isAdminRole } from '@/features/admin/permissions';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { PageLoader } from '@/components/ui/LogoLoader';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
 import { useUser } from '@/features/auth/auth-context';
@@ -51,11 +52,7 @@ export function ProfilePage() {
   const { data: profile, isPending, isError, refetch } = useMyProfile();
 
   if (isPending) {
-    return (
-      <div className="text-accent grid place-items-center py-24">
-        <Spinner className="size-10" />
-      </div>
-    );
+    return <PageLoader />;
   }
   if (isError) {
     return (

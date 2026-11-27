@@ -13,6 +13,9 @@ export const SearchPage = lazy(() =>
 export const DetailsPage = lazy(() =>
   import('@/features/details/DetailsPage').then((m) => ({ default: m.DetailsPage })),
 );
+export const ComingSoonPage = lazy(() =>
+  import('@/features/upcoming/ComingSoonPage').then((m) => ({ default: m.ComingSoonPage })),
+);
 export const ProfilePage = lazy(() =>
   import('@/features/profiles/ProfilePage').then((m) => ({ default: m.ProfilePage })),
 );
