@@ -3,12 +3,28 @@ import { Link } from 'react-router-dom';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { LogoLoader } from '@/components/ui/LogoLoader';
 import { WatchlistButton } from '@/features/library/WatchlistButton';
+import { PlayButton } from '@/features/player/PlayButton';
 import { useI18n } from '@/i18n/i18n';
+import { useMovie, useTv } from '@/lib/tmdb/hooks';
 import { heroImage } from '@/lib/tmdb/images';
 import { detailsPath, kindOf, titleOf, yearOf, type MediaSummary } from '@/lib/tmdb/types';
 import { Rating } from './PosterCard';
 
 const SLIDE_MS = 5000;
+
+const WatchSkeleton = () => (
+  <span aria-hidden className="inline-block h-12 w-32 animate-pulse rounded-lg bg-white/15" />
+);
+
+/** "Watch" for the title on screen: the same button as on its page, once its details are in. */
+function MovieWatch({ id }: { id: number }) {
+  const { data } = useMovie(id);
+  return data ? <PlayButton details={data} kind="movie" /> : <WatchSkeleton />;
+}
+function TvWatch({ id }: { id: number }) {
+  const { data } = useTv(id);
+  return data ? <PlayButton details={data} kind="tv" /> : <WatchSkeleton />;
+}
 
 /** The top of the home page: a few trending titles that change by themselves. */
 export function Hero({ items }: { items: MediaSummary[] }) {
@@ -89,10 +105,11 @@ export function Hero({ items }: { items: MediaSummary[] }) {
           <span>{t(kind === 'movie' ? 'catalogue.movie' : 'catalogue.series')}</span>
         </div>
         <p className="text-text/90 line-clamp-3 text-sm sm:text-base">{item.overview}</p>
-        <div className="mt-2 flex flex-wrap gap-3">
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          {kind === 'movie' ? <MovieWatch id={item.id} /> : <TvWatch id={item.id} />}
           <Link
             to={detailsPath(kind, item.id)}
-            className="bg-accent text-bg hover:bg-accent-strong inline-flex min-h-12 items-center rounded-lg px-6 font-semibold transition-transform active:scale-[0.97]"
+            className="inline-flex min-h-12 items-center rounded-lg bg-white/15 px-6 font-semibold text-white backdrop-blur transition-[background-color,transform] hover:bg-white/25 active:scale-[0.97]"
           >
             {t('home.moreInfo')}
           </Link>
