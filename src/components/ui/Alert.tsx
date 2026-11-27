@@ -12,7 +12,7 @@ export function Alert({ tone = 'info', children }: { tone?: Tone; children: Reac
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`rounded-lg border px-3 py-2 text-sm ${TONES[tone]}`}
+      className={`rounded-lg border px-3 py-2 text-sm ${TONES[tone]} ${tone === 'error' ? 'cp-shake' : ''}`}
     >
       {children}
     </div>

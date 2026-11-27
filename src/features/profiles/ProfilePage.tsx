@@ -25,6 +25,7 @@ import {
   useUpdateProfile,
 } from './hooks';
 import { AvatarError } from './resizeAvatar';
+import { PlaybackCard, StatsRow } from './ProfileExtras';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -67,7 +68,7 @@ export function ProfilePage() {
 
   return (
     <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1fr_20rem]">
-      <div className="flex flex-col gap-6">
+      <div className="cp-stagger flex flex-col gap-6">
         <h1 className="text-3xl font-bold">{t('nav.profile')}</h1>
         {isAdminRole(profile.role) && (
           <Link
@@ -84,6 +85,8 @@ export function ProfilePage() {
           </Link>
         )}
         <AvatarCard name={profile.display_name} url={profile.avatar_url} role={profile.role} />
+        <StatsRow />
+        <PlaybackCard />
         <DetailsCard
           key={profile.updated_at}
           displayName={profile.display_name}

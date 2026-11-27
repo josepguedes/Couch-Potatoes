@@ -24,6 +24,7 @@ export function rankContextFor(titleKey: string, runtimeMin: number | null | und
     ...mediaSupport(),
     preferredHref: preferred?.href ?? null,
     bingeGroup: preferred?.bingeGroup ?? null,
+    fingerprint: preferred?.fp ?? null,
     runtimeMin: runtimeMin ?? null,
   };
 }

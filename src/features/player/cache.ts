@@ -2,7 +2,7 @@
  * Small localStorage cache with expiry, so pressing Play is instant the second time:
  * stream lists, the stream that worked, streams that failed and the measured speed.
  */
-import type { Candidate } from './ranking';
+import type { Candidate, Fingerprint } from './ranking';
 
 type Entry<T> = { v: T; exp: number };
 const PREFIX = 'cp.player.';
@@ -73,7 +73,7 @@ function pruneStreams(keep: number): void {
 
 // ─── What worked / failed ─────────────────────────────────────────────────────
 
-export type Preferred = { href: string; bingeGroup?: string };
+export type Preferred = { href: string; bingeGroup?: string; fp?: Fingerprint };
 
 export const getPreferred = (titleKey: string) => read<Preferred>(`ok.${titleKey}`);
 export const setPreferred = (titleKey: string, p: Preferred) =>
@@ -103,3 +103,19 @@ export function addFailed(href: string): void {
 export const getMeasuredBandwidth = () => read<number>('bandwidth');
 export const setMeasuredBandwidth = (mbps: number) =>
   write('bandwidth', Math.min(200, Math.max(1, mbps)), 7 * DAY);
+
+/** Forget the sources remembered per title and the ones marked as failing. Returns how many. */
+export function clearRemembered(): number {
+  let n = 0;
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key.startsWith(`${PREFIX}ok.`) || key === `${PREFIX}failed`) {
+        localStorage.removeItem(key);
+        n++;
+      }
+    }
+  } catch {
+    // storage blocked: nothing to clear
+  }
+  return n;
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  fingerprintOf,
   isPlayable,
   looksLikeErrorClip,
   maxResolutionFor,
@@ -313,5 +314,47 @@ describe('debrid error clips', () => {
     const t = torrent('Torrentio\n1080p', 'Movie.2020.1080p.WEB-DL.x264.AAC\n👤 80 💾 2 GB');
     const ranked = rankStreams([uncachedRd, t], { ...ctx, serverAvailable: true });
     expect(ranked[0]!.kind).toBe('torrent');
+  });
+});
+
+describe('keeping the same source across episodes', () => {
+  const from = (source: string, title: string, href: string): Candidate => ({
+    href: `https://cdn/${href}`,
+    kind: 'direct',
+    name: '1080p',
+    title,
+    source,
+  });
+  const ep1 = from('Torrentio', 'Show.S01E01.1080p.WEB-DL.x264-NTb\n👤 50', 'e1');
+  const fp = fingerprintOf(ep1, parseStreamInfo(ep1));
+
+  it('reads the addon, the quality and the release group', () => {
+    expect(fp).toEqual({ source: 'Torrentio', res: 1080, group: 'ntb' });
+    const yts = from('Torrentio', 'Movie 1080p\n👤 9 💾 2 GB ⚙️ YTS', 'y');
+    expect(fingerprintOf(yts, parseStreamInfo(yts)).group).toBe('yts');
+  });
+
+  it('prefers the same group at the same quality in the next episode', () => {
+    const sameGroup = from('Torrentio', 'Show.S01E02.1080p.WEB-DL.x264-NTb\n👤 5', 'a');
+    const otherGroup = from('Torrentio', 'Show.S01E02.1080p.WEB-DL.x264-GRP\n👤 400', 'b');
+    const ranked = rankStreams([otherGroup, sameGroup], { ...ctx, fingerprint: fp });
+    expect(ranked[0]!.href).toBe(sameGroup.href);
+  });
+
+  it('moves to another source when the same one does not exist', () => {
+    const other = from('Torrentio', 'Show.S01E02.1080p.WEB-DL.x264-GRP\n👤 400', 'b');
+    const ranked = rankStreams([other], { ...ctx, fingerprint: fp });
+    expect(ranked).toHaveLength(1);
+    expect(isPlayable(ranked[0]!)).toBe(true);
+  });
+
+  it('does not trade the picture quality for the same group', () => {
+    const lowQuality = {
+      ...from('Torrentio', 'Show.S01E02.480p.WEB-DL.x264-NTb', 'c'),
+      name: '480p',
+    };
+    const goodOther = from('Torrentio', 'Show.S01E02.1080p.WEB-DL.x264-GRP', 'd');
+    const ranked = rankStreams([lowQuality, goodOther], { ...ctx, fingerprint: fp });
+    expect(ranked[0]!.href).toBe(goodOther.href);
   });
 });
