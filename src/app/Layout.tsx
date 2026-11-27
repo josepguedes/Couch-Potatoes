@@ -1,6 +1,6 @@
 import { Suspense } from 'react';
 import { NavLink, Outlet, ScrollRestoration } from 'react-router-dom';
-import { Spinner } from '@/components/ui/Spinner';
+import { PageLoader } from '@/components/ui/LogoLoader';
 import { Avatar } from '@/components/Avatar';
 import { Footer } from '@/components/Footer';
 import { isAdminRole } from '@/features/admin/permissions';
@@ -15,6 +15,7 @@ const NAV: { to: string; key: MessageKey; icon: string }[] = [
   { to: '/movies', key: 'nav.movies', icon: '🎬' },
   { to: '/series', key: 'nav.series', icon: '📺' },
   { to: '/anime', key: 'nav.anime', icon: '✦' },
+  { to: '/coming-soon', key: 'nav.comingSoon', icon: '⏳' },
   { to: '/search', key: 'nav.search', icon: '⌕' },
   { to: '/library', key: 'nav.library', icon: '▶' },
 ];
@@ -71,13 +72,7 @@ export function Layout() {
         </header>
 
         <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-6 pb-24 md:pb-6 lg:px-8">
-          <Suspense
-            fallback={
-              <div className="text-accent grid place-items-center py-32">
-                <Spinner className="size-10" />
-              </div>
-            }
-          >
+          <Suspense fallback={<PageLoader />}>
             <Outlet />
           </Suspense>
         </main>
@@ -87,7 +82,7 @@ export function Layout() {
         {/* Mobile bottom tab bar */}
         <nav
           aria-label={t('nav.main')}
-          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid grid-cols-7 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         >
           {NAV.map((item) => (
             <NavLink

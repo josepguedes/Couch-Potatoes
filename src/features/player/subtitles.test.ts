@@ -2,9 +2,16 @@ import { describe, expect, it } from 'vitest';
 import {
   cueAt,
   decodeSubtitleBytes,
+  embeddedTrackLang,
+  alignTiming,
+  cueTime,
+  fitsDuration,
+  guessTimingFromDuration,
   languageRank,
   normalizeLang,
   parseSubtitles,
+  pickWorkingSubtitle,
+  type SubtitleFile,
 } from './subtitles';
 
 const SRT = `1
@@ -82,5 +89,137 @@ Dialogue: 0,0:00:05.00,0:00:04.00,Default,,0,0,0,,bad timing`;
     expect(parseSubtitles(ass)).toEqual([
       { start: 1.5, end: 3, text: 'Olá, mundo\nSegunda linha' },
     ]);
+  });
+});
+
+describe('fitsDuration', () => {
+  const cues = (lastEnd: number) => [
+    { start: 1, end: 2, text: 'a' },
+    { start: lastEnd - 1, end: lastEnd, text: 'b' },
+  ];
+  it('accepts files that end near the video end', () => {
+    expect(fitsDuration(cues(5900), 6000)).toBe(true);
+  });
+  it('rejects files for a longer cut or that stop early', () => {
+    expect(fitsDuration(cues(7000), 6000)).toBe(false);
+    expect(fitsDuration(cues(1000), 6000)).toBe(false);
+  });
+  it('accepts anything while the duration is unknown', () => {
+    expect(fitsDuration(cues(7000), 0)).toBe(true);
+  });
+});
+
+describe('pickWorkingSubtitle', () => {
+  const file = (lastEnd: number, complete = true): SubtitleFile => ({
+    cues: lastEnd ? [{ start: lastEnd - 1, end: lastEnd, text: 'x' }] : [],
+    complete,
+  });
+  const loader = (files: Record<string, SubtitleFile | Error>) => async (url: string) => {
+    const f = files[url];
+    if (!f || f instanceof Error) throw f ?? new Error('404');
+    return f;
+  };
+
+  it('skips broken files and returns the first that fits', async () => {
+    const pick = await pickWorkingSubtitle(
+      ['a', 'b', 'c', 'd'],
+      loader({ a: new Error('x'), b: file(9000), c: file(5950), d: file(5950) }),
+      6000,
+      undefined,
+      2,
+    );
+    expect(pick.url).toBe('c');
+  });
+
+  it('falls back to a working file that does not fit', async () => {
+    const pick = await pickWorkingSubtitle(
+      ['a', 'b'],
+      loader({ a: file(9000), b: new Error() }),
+      6000,
+    );
+    expect(pick.url).toBe('a');
+  });
+
+  it('accepts an embedded track still being extracted', async () => {
+    const pick = await pickWorkingSubtitle(
+      ['a', 'b'],
+      loader({ a: file(0, false), b: new Error() }),
+      6000,
+    );
+    expect(pick.url).toBe('a');
+  });
+
+  it('fails when nothing works', async () => {
+    await expect(pickWorkingSubtitle(['a'], loader({}), 6000)).rejects.toThrow();
+  });
+});
+
+describe('subtitle timing', () => {
+  // A dialogue-like track: irregular gaps, ~2 h.
+  const ref = Array.from({ length: 900 }, (_, i) => {
+    const start = i * 7.3 + ((i * 37) % 11) * 0.4 + 5;
+    return { start, end: start + 2, text: String(i) };
+  });
+  const transform = (scale: number, offset: number) =>
+    ref.map((c) => ({ ...c, start: (c.start - offset) / scale, end: (c.end - offset) / scale }));
+
+  it('leaves an in-sync file alone', () => {
+    expect(alignTiming(ref, ref)).toEqual({ scale: 1, offset: 0 });
+  });
+
+  it('finds a plain offset', () => {
+    const t = alignTiming(ref, transform(1, 2.5))!;
+    expect(t.scale).toBe(1);
+    expect(t.offset).toBeCloseTo(2.5, 1);
+  });
+
+  it('finds a frame-rate drift (file made for 23.976 on a 25 fps video)', () => {
+    const scale = 24000 / 1001 / 25;
+    const t = alignTiming(ref, transform(scale, 1))!;
+    expect(t.scale).toBeCloseTo(scale, 5);
+    expect(t.offset).toBeCloseTo(1, 1);
+    // Late in the film the corrected cue lands on the reference.
+    const shifted = transform(scale, 1);
+    expect(cueTime(ref[800]!.start, t)).toBeCloseTo(shifted[800]!.start, 1);
+  });
+
+  it('works with a partial reference (track still being extracted)', () => {
+    const scale = 25 / (24000 / 1001);
+    const t = alignTiming(ref.slice(0, 120), transform(scale, 0))!;
+    expect(t.scale).toBeCloseTo(scale, 5);
+  });
+
+  it('gives up when the files have nothing in common', () => {
+    const other = Array.from({ length: 300 }, (_, i) => ({
+      start: i * 13.7 + 3.1,
+      end: i * 13.7 + 5,
+      text: '',
+    }));
+    expect(alignTiming(ref, other)?.scale ?? 1).toBe(1);
+  });
+
+  it('guesses film → PAL from a file that runs past the end', () => {
+    const film = ref.map((c) => ({ ...c }));
+    const last = film[film.length - 1]!.end; // ~6570 s
+    expect(guessTimingFromDuration(film, last * (24000 / 1001 / 25) + 20)?.scale).toBeCloseTo(
+      24000 / 1001 / 25,
+      5,
+    );
+    expect(guessTimingFromDuration(film, last + 200)).toBeNull();
+  });
+});
+
+describe('embeddedTrackLang', () => {
+  const eu = { lang: 'por', title: 'Português europeu' };
+  const plain = { lang: 'por', title: 'Português' };
+  const both = [plain, eu];
+  it('tells European and Brazilian Portuguese apart by title', () => {
+    expect(embeddedTrackLang(eu, both)).toBe('pt');
+    expect(embeddedTrackLang(plain, both)).toBe('pt-BR');
+    expect(embeddedTrackLang({ lang: 'por', title: 'Português (Brasil)' }, [])).toBe('pt-BR');
+  });
+  it('leaves a lone or other-language track alone', () => {
+    expect(embeddedTrackLang(plain, [plain])).toBe('por');
+    expect(embeddedTrackLang({ lang: 'eng', title: 'English' }, both)).toBe('eng');
   });
 });

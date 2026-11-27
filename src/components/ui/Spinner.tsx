@@ -1,3 +1,5 @@
+import { LogoLoader } from './LogoLoader';
+
 export function Spinner({ className = 'size-6' }: { className?: string }) {
   return (
     <span
@@ -7,10 +9,11 @@ export function Spinner({ className = 'size-6' }: { className?: string }) {
   );
 }
 
+/** Whole-screen loader (auth / permission checks): the animated logo. */
 export function FullScreenSpinner({ label }: { label?: string }) {
   return (
-    <div role="status" className="text-accent grid min-h-dvh place-items-center">
-      <Spinner className="size-10" />
+    <div className="grid min-h-dvh place-items-center">
+      <LogoLoader size="lg" />
       {label && <span className="sr-only">{label}</span>}
     </div>
   );

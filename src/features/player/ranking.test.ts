@@ -3,6 +3,7 @@ import {
   isPlayable,
   maxResolutionFor,
   parseStreamInfo,
+  scoreStream,
   raceGroup,
   rankStreams,
   streamLabel,
@@ -33,6 +34,29 @@ const ctx: RankContext = {
   serverAvailable: true,
   runtimeMin: 120,
 };
+
+describe('audio', () => {
+  const ctx = {
+    bandwidthMbps: 30,
+    canPlayHevc: true,
+    canPlaySurround: true,
+    serverAvailable: false,
+  };
+  const score = (title: string) =>
+    scoreStream(
+      { kind: 'direct', href: title, name: '1080p', title, source: 'x' },
+      parseStreamInfo({ kind: 'direct', href: '', name: '1080p', title }),
+      ctx,
+    );
+
+  it('puts DTS / TrueHD below playable audio even when AC3 plays', () => {
+    expect(score('Movie 1080p x264 DTS-HD MA')).toBeLessThan(score('Movie 1080p x264 DD5.1') - 200);
+    expect(score('Movie 1080p x264 TrueHD Atmos')).toBeLessThan(score('Movie 1080p x264 AAC'));
+  });
+  it('prefers AAC stereo', () => {
+    expect(score('Movie 1080p x264 AAC 2.0')).toBeGreaterThan(score('Movie 1080p x264'));
+  });
+});
 
 describe('parseStreamInfo', () => {
   it('reads resolution, codecs, audio, size and seeders', () => {

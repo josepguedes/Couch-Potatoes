@@ -1,8 +1,11 @@
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { PageLoader } from '@/components/ui/LogoLoader';
+import { useImagesReady } from '@/lib/preload';
+import { posterImage } from '@/lib/tmdb/images';
 import { useI18n } from '@/i18n/i18n';
 import type { MediaKind, MediaSummary } from '@/lib/tmdb/types';
-import { PosterCard, PosterSkeleton } from './PosterCard';
+import { PosterCard } from './PosterCard';
 
 type Props = {
   items: MediaSummary[] | undefined;
@@ -16,6 +19,7 @@ type Props = {
   empty?: string;
   /** Showing the previous results while new filters load. */
   stale?: boolean;
+  dateBadge?: boolean;
 };
 
 const GRID =
@@ -23,8 +27,21 @@ const GRID =
 
 export function MediaGrid(props: Props) {
   const { t } = useI18n();
-  const { items, kind, loading, error, hasMore, loadingMore, onLoadMore, onRetry, empty, stale } =
-    props;
+  const {
+    items,
+    kind,
+    loading,
+    error,
+    hasMore,
+    loadingMore,
+    onLoadMore,
+    onRetry,
+    empty,
+    stale,
+    dateBadge,
+  } = props;
+  // The first screenful of posters is loaded before the grid shows.
+  const postersReady = useImagesReady((items ?? []).slice(0, 14).map(posterImage));
 
   if (error && !items?.length) {
     return (
@@ -37,17 +54,7 @@ export function MediaGrid(props: Props) {
     );
   }
 
-  if (loading && !items?.length) {
-    return (
-      <ul className={GRID}>
-        {Array.from({ length: 14 }, (_, i) => (
-          <li key={i}>
-            <PosterSkeleton />
-          </li>
-        ))}
-      </ul>
-    );
-  }
+  if ((loading && !items?.length) || (items?.length && !postersReady)) return <PageLoader />;
 
   if (!items?.length) {
     return (
@@ -65,7 +72,7 @@ export function MediaGrid(props: Props) {
       >
         {items.map((item, i) => (
           <li key={`${item.media_type ?? kind}-${item.id}`}>
-            <PosterCard item={item} kind={kind} eager={i < 12} />
+            <PosterCard item={item} kind={kind} eager={i < 12} dateBadge={dateBadge} />
           </li>
         ))}
       </ul>

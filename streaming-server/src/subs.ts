@@ -13,7 +13,8 @@ import { StreamError } from './errors.ts';
 import { log } from './log.ts';
 import { ffmpegPath, type SubtitleTrack } from './media.ts';
 
-const IDLE_MS = 10 * 60_000;
+/** The player asks every 8–15 s while it needs a track: stop soon after it stops asking. */
+const IDLE_MS = 75_000;
 const EMPTY = 'WEBVTT\n\n';
 
 type Extraction = {
@@ -23,6 +24,8 @@ type Extraction = {
   error: string;
   lastAccess: number;
   release: () => void;
+  /** Info hash when reading one of our torrents. */
+  torrent: string | null;
 };
 
 export class SubtitleExtractor {
@@ -43,10 +46,11 @@ export class SubtitleExtractor {
     tracks: SubtitleTrack[],
     index: number,
     acquire: () => () => void,
+    opts: { ffmpegInput?: string; torrent?: string } = {},
   ): Promise<{ vtt: string; complete: boolean }> {
     if (!tracks.some((t) => t.index === index))
       throw new StreamError('not_found', 404, 'No such text subtitle track');
-    const job = await this.#start(input, tracks, acquire);
+    const job = await this.#start(input, tracks, acquire, opts);
     job.lastAccess = Date.now();
     const vtt = await readFile(path.join(job.dir, `${index}.vtt`), 'utf8').catch(() => EMPTY);
     if (job.done && job.error && vtt.trim() === 'WEBVTT')
@@ -58,6 +62,7 @@ export class SubtitleExtractor {
     input: string,
     tracks: SubtitleTrack[],
     acquire: () => () => void,
+    opts: { ffmpegInput?: string; torrent?: string },
   ): Promise<Extraction> {
     const key = createHash('sha1').update(input).digest('hex').slice(0, 16);
     const existing = this.#jobs.get(key);
@@ -79,7 +84,16 @@ export class SubtitleExtractor {
     ]);
     const proc = spawn(
       ffmpegPath,
-      ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', '-i', input, ...outputs],
+      [
+        '-hide_banner',
+        '-loglevel',
+        'error',
+        '-nostdin',
+        '-y',
+        '-i',
+        opts.ffmpegInput ?? input,
+        ...outputs,
+      ],
       { stdio: ['ignore', 'ignore', 'pipe'] },
     );
     const job: Extraction = {
@@ -89,6 +103,7 @@ export class SubtitleExtractor {
       error: '',
       lastAccess: Date.now(),
       release: acquire(),
+      torrent: opts.torrent ?? null,
     };
     proc.stderr!.setEncoding('utf8');
     proc.stderr!.on('data', (d: string) => {
@@ -118,6 +133,11 @@ export class SubtitleExtractor {
     if (!job.done) job.proc.kill('SIGKILL');
     job.release();
     await rm(job.dir, { recursive: true, force: true }).catch(() => {});
+  }
+
+  /** Stops extraction from a torrent that was closed. */
+  async stopTorrent(infoHash: string): Promise<void> {
+    for (const [key, job] of this.#jobs) if (job.torrent === infoHash) await this.#stop(key, job);
   }
 
   async #sweep(): Promise<void> {
