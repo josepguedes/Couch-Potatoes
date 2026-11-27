@@ -36,6 +36,24 @@ Check it with <http://127.0.0.1:8790/health>. Then start the website (`npm run d
 if you turn the computer off or stop the server, torrent playback stops too. To watch
 without this computer on, run it on an always-on machine (e.g. the Jellyfin box) as below.
 
+## Run it 24/7 on an always-on computer (no containers)
+
+On the machine that stays on (old PC, Mac mini, Raspberry Pi 5), with Node 22.18 or newer:
+
+```bash
+git clone <your repo> && cd Couch-Potatoes
+npm run stream:install
+cd streaming-server
+ALLOWED_ORIGINS=https://YOUR-SITE.vercel.app npx pm2 start ecosystem.config.cjs
+npx pm2 save
+npx pm2 startup        # run the command it prints, so the server starts at boot
+```
+
+Then give it an https address (see "Use it from other devices": `tailscale funnel --bg 8790`)
+and set `VITE_STREAMING_SERVER_URL` in Vercel. Set the computer to never sleep.
+
+Useful: `npx pm2 logs couch-stream`, `npx pm2 restart couch-stream`, `npx pm2 status`.
+
 ## Use it from other devices
 
 1. Run it so other devices can reach it: `HOST=0.0.0.0 npm run stream`.

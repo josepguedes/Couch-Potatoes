@@ -21,6 +21,8 @@ export type StreamInfo = {
   aac: boolean;
   mp4: boolean;
   remux: boolean;
+  /** Dubbed or dual-audio release: the sound isn't the film's original language. */
+  dubbed: boolean;
   /** Cam / telesync / screener rips. */
   lowQualitySource: boolean;
   seeders: number | null;
@@ -89,6 +91,10 @@ export function parseStreamInfo(
     aac: has(/\baac\b/, text),
     mp4: has(/\.mp4\b|\bmp4\b/, text),
     remux: has(/\bremux\b/, text),
+    dubbed: has(
+      /\b(dublad[oa]s?|dual[ ._-]?(audio|áudio)|dual|dubbed|dub|multi[ ._-]?(audio|lang)|nacional|latino|castellano|vff?|truefrench|pt-?br[ ._-]?(audio|dub))\b/,
+      text,
+    ),
     lowQualitySource: has(
       /\b(hd-?cam|cam-?rip|cam|hd-?ts|telesync|telecine|screener|scr|hdtc)\b/,
       text,
@@ -100,6 +106,29 @@ export function parseStreamInfo(
       text,
     ),
   };
+}
+
+/** Link a debrid addon resolves for us (it redirects to the real file once the service has it). */
+export const DEBRID_RESOLVER =
+  /\/(realdebrid|alldebrid|premiumize|debridlink|torbox|offcloud|putio|easydebrid)\//i;
+
+/** A debrid link whose file isn't cached yet: opening it makes the service start a download. */
+export const isUncachedDebrid = (s: Pick<Candidate, 'kind' | 'href'>, info: { cached: boolean }) =>
+  s.kind === 'direct' && DEBRID_RESOLVER.test(s.href) && !info.cached;
+
+/**
+ * Debrid addons answer a link they can't serve with a short clip that says why ("Failed
+ * opening torrent due to low seeds…"). Real titles are far longer, so a tiny video from a
+ * resolver, or any video far shorter than the title, is that clip and not the film.
+ */
+export function looksLikeErrorClip(
+  durationSec: number,
+  runtimeMin: number | null | undefined,
+  href: string,
+): boolean {
+  if (!Number.isFinite(durationSec) || durationSec <= 0) return false;
+  if (DEBRID_RESOLVER.test(href) && durationSec < 60) return true;
+  return Boolean(runtimeMin && runtimeMin >= 20 && durationSec < 150);
 }
 
 /** Highest resolution worth trying on this connection. */
@@ -121,6 +150,8 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
   if (ctx.failed?.has(s.href)) return EXCLUDED * 1.5;
 
   let score = s.kind === 'direct' ? 600 : 200;
+  // Not cached at the debrid service: it may start a download that never finishes.
+  if (isUncachedDebrid(s, info)) score -= 700;
   if (info.cached) score += 250;
   if (ctx.preferredHref === s.href) score += 500;
   if (ctx.bingeGroup && s.bingeGroup === ctx.bingeGroup) score += 300;
@@ -145,6 +176,8 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
 
   // Source quality.
   if (info.lowQualitySource) score -= 500;
+  // The film's own audio, not a dub: only used when nothing in the original is left.
+  if (info.dubbed) score -= 450;
   if (info.remux) score -= 120; // huge bitrate
 
   // Bitrate vs connection.
@@ -192,8 +225,6 @@ export function streamLabel(info: StreamInfo): string {
 
 /** How far below the best a stream may score and still be raced against it. */
 const RACE_MARGIN = 150;
-const DEBRID_RESOLVER =
-  /\/(realdebrid|alldebrid|premiumize|debridlink|torbox|offcloud|putio|easydebrid)\//i;
 
 /**
  * Streams worth starting at the same time as `best` so the fastest one wins: same
@@ -215,7 +246,7 @@ export function raceGroup(
     if (best.info.res && s.info.res && s.info.res !== best.info.res) continue;
     if (s.kind === 'torrent' && (!s.torrent || s.torrent.infoHash === best.torrent?.infoHash))
       continue;
-    if (s.kind === 'direct' && DEBRID_RESOLVER.test(s.href) && !s.info.cached) continue;
+    if (isUncachedDebrid(s, s.info)) continue;
     group.push(s);
   }
   return group;

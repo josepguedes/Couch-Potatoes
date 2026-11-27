@@ -275,8 +275,13 @@ async function hlsInput(src: string | null): Promise<string> {
   return url.toString();
 }
 
-async function hlsPlaylist(res: ServerResponse, src: string | null): Promise<void> {
-  const session = await hls.open(await hlsInput(src));
+async function hlsPlaylist(
+  res: ServerResponse,
+  src: string | null,
+  audio: string | null,
+): Promise<void> {
+  const audioIndex = Math.min(31, Math.max(0, Math.trunc(Number(audio)) || 0));
+  const session = await hls.open(await hlsInput(src), audioIndex);
   session.lastAccess = Date.now();
   const body = session.playlist();
   res.writeHead(200, {
@@ -341,7 +346,12 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
   const info = await probe(input, 45_000);
   if (!info.durationSec || !info.audio.length)
     throw new StreamError('no_audio', 422, 'The video has no audio or no known length');
-  const result = await syncSubtitles(input, cues, info.durationSec);
+  // The player drops the request when the viewer switches subtitles: stop the work too.
+  const abort = new AbortController();
+  res.on('close', () => {
+    if (!res.writableEnded) abort.abort();
+  });
+  const result = await syncSubtitles(input, cues, info.durationSec, abort.signal);
   sendJson(res, 200, { result });
 }
 
@@ -437,7 +447,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if ((m = /^\/torrents\/(\w+)\/files\/(\d+)\/media$/.exec(p)) && method === 'GET')
     return fileMedia(res, requireHash(m[1]), Number(m[2]));
   if (p === '/hls/master.m3u8' && method === 'GET')
-    return hlsPlaylist(res, url.searchParams.get('src'));
+    return hlsPlaylist(res, url.searchParams.get('src'), url.searchParams.get('audio'));
   if ((m = /^\/hls\/([a-f0-9]{16})\/seg-(\d+)\.ts$/.exec(p)) && method === 'GET')
     return hlsSegment(res, m[1]!, Number(m[2]));
   if (p === '/subtitles' && method === 'GET') return subtitles(res, url.searchParams.get('url'));

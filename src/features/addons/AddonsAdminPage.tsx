@@ -79,6 +79,20 @@ export function AddonsAdminPage() {
 
 // ─── Install ──────────────────────────────────────────────────────────────────
 
+/** Public addons that cover what the player needs: sources to watch and subtitles. */
+const RECOMMENDED: { url: string; name: string; why: MessageKey }[] = [
+  {
+    url: 'https://torrentio.strem.fun/qualityfilter=scr,cam/manifest.json',
+    name: 'Torrentio',
+    why: 'addons.recommended.torrentio',
+  },
+  {
+    url: 'https://opensubtitles-v3.strem.io/manifest.json',
+    name: 'OpenSubtitles v3',
+    why: 'addons.recommended.opensubtitles',
+  },
+];
+
 function InstallForm({ addons }: { addons: Addon[] }) {
   const { t } = useI18n();
   const errorText = useErrorText();
@@ -116,6 +130,15 @@ function InstallForm({ addons }: { addons: Addon[] }) {
     install.reset();
   }
 
+  const suggestions = RECOMMENDED.filter(
+    (r) =>
+      !addons.some(
+        (a) =>
+          a.manifest_url.replace(/\/manifest\.json$/, '') ===
+          r.url.replace(/\/manifest\.json$/, ''),
+      ),
+  );
+
   return (
     <div className="border-border bg-surface flex flex-col gap-4 rounded-xl border p-4">
       <form onSubmit={onPreview} className="flex flex-col gap-3 sm:flex-row sm:items-start">
@@ -145,6 +168,46 @@ function InstallForm({ addons }: { addons: Addon[] }) {
           {t('addons.install.preview')}
         </Button>
       </form>
+
+      {suggestions.length > 0 && !preview.data && (
+        <div className="flex flex-col gap-2">
+          <h3 className="text-sm font-semibold">{t('addons.recommended.title')}</h3>
+          <p className="text-muted text-sm">
+            {t('addons.recommended.debrid')}{' '}
+            <a
+              href="https://torrentio.strem.fun/configure"
+              target="_blank"
+              rel="noreferrer noopener"
+              className="text-accent hover:underline"
+            >
+              torrentio.strem.fun/configure
+            </a>
+          </p>
+          <ul className="flex flex-col gap-2">
+            {suggestions.map((r) => (
+              <li
+                key={r.url}
+                className="border-border bg-bg flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+              >
+                <div className="min-w-0">
+                  <p className="font-medium">{r.name}</p>
+                  <p className="text-muted text-sm">{t(r.why)}</p>
+                </div>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setInput(r.url);
+                    install.reset();
+                    preview.mutate(r.url);
+                  }}
+                >
+                  {t('addons.install.preview')}
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {preview.data && (
         <div className="border-accent/40 bg-bg flex flex-col gap-4 rounded-lg border p-4">

@@ -33,7 +33,8 @@ export type MediaInfo = {
     /** Frames per second (23.976, 25…); null when ffmpeg didn't say. */
     fps: number | null;
   } | null;
-  audio: { codec: string; channels: number }[];
+  /** `lang` is the file's tag ("eng", "por"…); null when untagged. */
+  audio: { codec: string; channels: number; lang: string | null }[];
   /** Text subtitle tracks inside the file (bitmap ones like PGS can't be converted). */
   subtitles: SubtitleTrack[];
 };
@@ -139,7 +140,8 @@ export function parseFfmpegInfo(stderr: string): MediaInfo | null {
     } else if (kind === 'Audio') {
       const layout = /Hz, ([\w.()]+)/.exec(rest)?.[1]?.replace(/\(.*\)$/, '') ?? '';
       const channels = CHANNELS[layout] ?? (Number(/(\d+) channels/.exec(rest)?.[1]) || 2);
-      audio.push({ codec, channels });
+      const lang = /Stream #0:\d+(?:\[0x[0-9a-f]+\])?\(([a-z]{2,3})\)/i.exec(line)?.[1] ?? null;
+      audio.push({ codec, channels, lang: lang && lang !== 'und' ? lang.toLowerCase() : null });
     }
   }
   return {
