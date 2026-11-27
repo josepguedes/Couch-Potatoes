@@ -1,4 +1,5 @@
 import { episodeLabel, formatTime } from '@/features/library/progress';
+import { Countdown } from '@/features/upcoming/Countdown';
 import { formatRelease } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
 import type { MediaKind, MovieDetails, TvDetails } from '@/lib/tmdb/types';
@@ -14,26 +15,25 @@ export function PlayButton({
   kind: MediaKind;
 }) {
   const { t, lang } = useI18n();
-  const { canPlay, target, resumeAt, start, warm, releaseDate, unreleased, noSource, hasSource } =
+  const { canPlay, target, resumeAt, start, warm, releaseDate, unreleased, hasSource } =
     usePlayTitle(details, kind);
 
-  // Coming soon: not out yet (unless an addon already has it), or nothing to watch it from.
-  if ((unreleased && !hasSource) || noSource) {
+  // Coming soon: only titles that aren't out yet and that no addon has a source for.
+  // Anything already released keeps its Play button, even if the sources are slow.
+  if (unreleased && !hasSource) {
     return (
-      <div className="border-accent/40 bg-accent/10 inline-flex min-h-12 items-center gap-3 rounded-lg border px-5">
+      <div className="border-accent/40 bg-accent/10 inline-flex min-h-12 items-center gap-3 rounded-lg border px-5 py-2">
         <span aria-hidden className="text-xl">
           ⏳
         </span>
         <span className="flex flex-col leading-tight">
           <span className="text-accent font-bold">
-            {unreleased
-              ? t('comingSoon.releases', { date: formatRelease(releaseDate, lang) })
-              : t('nav.comingSoon')}
+            {t('comingSoon.releases', { date: formatRelease(releaseDate, lang) })}
           </span>
-          <span className="text-muted text-xs">
-            {t('comingSoon.noSource')}
-            {unreleased ? ` · ${t('comingSoon.checkBack')}` : ''}
+          <span className="text-text text-sm font-semibold">
+            <Countdown date={releaseDate} />
           </span>
+          <span className="text-muted text-xs">{t('comingSoon.noSource')}</span>
         </span>
       </div>
     );

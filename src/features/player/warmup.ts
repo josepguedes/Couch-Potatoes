@@ -5,7 +5,14 @@
 import { raceTorrents } from '@/features/addons/streamingServer';
 import { getFailed, getPreferred } from './cache';
 import { estimateBandwidth, mediaSupport } from './device';
-import { isPlayable, raceGroup, rankStreams, type Candidate, type RankedStream } from './ranking';
+import {
+  isPlayable,
+  isUncachedDebrid,
+  raceGroup,
+  rankStreams,
+  type Candidate,
+  type RankedStream,
+} from './ranking';
 
 export const titleKeyOf = (kind: string, tmdbId: number) => `${kind}:${tmdbId}`;
 
@@ -103,7 +110,8 @@ export async function pickReachable(
 ): Promise<{ pick: RankedStream; dead: string[] }> {
   const results: (boolean | undefined)[] = group.map(() => undefined);
   const probes = group.map((s, i) =>
-    reachable(s.href, signal).then((ok) => {
+    // Asking an uncached debrid link makes the service start a download: don't probe it.
+    (isUncachedDebrid(s, s.info) ? Promise.resolve(true) : reachable(s.href, signal)).then((ok) => {
       results[i] = ok;
       return ok;
     }),

@@ -289,9 +289,11 @@ export function speechWindow(
   start: number,
   seconds: number,
   timeoutMs = 60_000,
+  signal?: AbortSignal,
 ): Promise<Float64Array> {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new Error('ffmpeg is not available'));
+    if (signal?.aborted) return reject(new Error('aborted'));
     const proc = spawn(
       ffmpegPath,
       [
@@ -325,12 +327,18 @@ export function speechWindow(
     const chunks: Buffer[] = [];
     proc.stdout.on('data', (d: Buffer) => chunks.push(d));
     const timer = setTimeout(() => proc.kill('SIGKILL'), timeoutMs);
+    // The player gave up on this answer (switched subtitles): stop spending CPU on it.
+    const onAbort = () => proc.kill('SIGKILL');
+    signal?.addEventListener('abort', onAbort, { once: true });
     proc.on('error', (err) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
       reject(err);
     });
     proc.on('close', () => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      if (signal?.aborted) return reject(new Error('aborted'));
       const pcm = Buffer.concat(chunks);
       if (pcm.length < 8000 * 2 * 10) return reject(new Error('Too little audio'));
       resolve(speechFromPcm(pcm));
@@ -341,6 +349,8 @@ export function speechWindow(
 const CLIPS = 8;
 const CLIP_SEC = 90;
 const cache = new Map<string, Promise<SyncResult | null>>();
+/** Tail of the line of waiting sync jobs. */
+let queue: Promise<void> = Promise.resolve();
 
 const cuesKey = (cues: Cue[]) => {
   let h = 0;
@@ -353,11 +363,13 @@ export function syncSubtitles(
   input: string,
   cues: Cue[],
   durationSec: number,
+  signal?: AbortSignal,
 ): Promise<SyncResult | null> {
   const key = `${input}|${cuesKey(cues)}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  const p = (async () => {
+  const run = async (): Promise<SyncResult | null> => {
+    if (signal?.aborted) throw new Error('aborted');
     // Skip the opening and the end credits; spread the clips over the rest.
     const starts = Array.from(
       { length: CLIPS },
@@ -369,12 +381,26 @@ export function syncSubtitles(
       const batch = await Promise.allSettled(
         starts.slice(i, i + 2).map(async (start) => ({
           start,
-          speech: await speechWindow(input, start, CLIP_SEC),
+          speech: await speechWindow(input, start, CLIP_SEC, 60_000, signal),
         })),
       );
       for (const r of batch) if (r.status === 'fulfilled') windows.push(r.value);
     }
+    if (signal?.aborted) throw new Error('aborted');
     return alignWindows(windows, cues, durationSec);
+  };
+  const p = (async () => {
+    // One job at a time: switching subtitles quickly must not pile up ffmpeg processes
+    // that starve the video being played.
+    const previous = queue;
+    let release!: () => void;
+    queue = new Promise<void>((r) => (release = r));
+    await previous;
+    try {
+      return await run();
+    } finally {
+      release();
+    }
   })();
   cache.set(key, p);
   p.catch(() => cache.delete(key));

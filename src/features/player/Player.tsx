@@ -31,7 +31,17 @@ import type { PlayRequest } from './context';
 import { estimateBandwidth } from './device';
 import { Icon, type IconName } from './icons';
 import { loadPrefs, savePrefs, SUBTITLE_SIZES, type PlayerPrefs } from './prefs';
-import { isPlayable, raceGroup, rankStreams, streamLabel, type RankedStream } from './ranking';
+import {
+  isPlayable,
+  looksLikeErrorClip,
+  raceGroup,
+  rankStreams,
+  streamLabel,
+  type RankedStream,
+} from './ranking';
+import { AltPlayer } from './AltPlayer';
+import { originalAudioIndex } from './audioTrack';
+import { advanceClock, ALT_PLAYER_HOST, clockTime, parseAltEvent, type AltClock } from './altEmbed';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
 import { mergeSubtitleLists, useAddonSubtitles, useServerAvailable, useStreams } from './streams';
 import {
@@ -77,6 +87,11 @@ export function Player({
   );
   const titleKey = titleKeyOf(request.kind, request.tmdbId);
   const [serverUrl, setServerState] = useState(getServerUrl);
+  /** The addons' sources by default; the embedded player when asked for (or as a fallback). */
+  const [engine, setEngine] = useState<'addons' | 'alt'>('addons');
+  /** The viewer came back from the embedded player: don't send them there again. */
+  const [altDismissed, setAltDismissed] = useState(false);
+  const [altAt, setAltAt] = useState(request.startAt ?? 0);
 
   const streamsQ = useStreams(request.kind, request.imdbId, ep);
   const serverQ = useServerAvailable();
@@ -107,7 +122,33 @@ export function Player({
   // is skipped in a second or two instead of waiting for the start timeout.
   const [probed, setProbed] = useState<ReadonlySet<string>>(new Set());
   const probing = Boolean(best && best.kind === 'direct' && !chosen && !probed.has(best.href));
-  const current = probing ? null : best;
+  const current = probing || engine !== 'addons' ? null : best;
+
+  const loadingStreams = streamsQ.isPending || serverQ.isPending || probing;
+  const noStreams = !loadingStreams && (streamsQ.isError || (streamsQ.data?.length ?? 0) === 0);
+  const onlyTorrentsNoServer =
+    !serverAvailable &&
+    Boolean(ranked?.length) &&
+    Boolean(ranked?.some((s) => s.kind === 'torrent')) &&
+    !ranked?.some(isPlayable);
+  // Not while direct links are still being checked (`current` is empty meanwhile).
+  const exhausted = engine === 'addons' && Boolean(ranked) && !current && !probing && !noStreams;
+  /** No addon source can be played at all: the embedded player takes over (once). */
+  const noSourceLeft = noStreams || exhausted || onlyTorrentsNoServer;
+  const showAlt = engine === 'alt' || (noSourceLeft && !altDismissed);
+  /** Position of the embedded player, kept from its messages (see altEmbed.ts). */
+  const altClock = useRef<AltClock | null>(null);
+  useEffect(() => {
+    if (!showAlt) return;
+    altClock.current = null;
+    const onMessage = (e: MessageEvent) => {
+      if (e.origin !== ALT_PLAYER_HOST) return;
+      const tick = parseAltEvent(e.data);
+      if (tick) altClock.current = advanceClock(altClock.current, tick, performance.now());
+    };
+    window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [showAlt]);
   useEffect(() => {
     if (!probing || !best || !ranked) return;
     const ctrl = new AbortController();
@@ -144,9 +185,16 @@ export function Player({
   // codecs only became known after playback had started.
   // Torrents and direct links alike: audio the browser can't decode (AC3 / DTS / TrueHD)
   // would otherwise play silently, with no error to react to.
+  // Always the film's original audio: a file with a dub first is converted so the
+  // original track is the one played.
+  const audioIdx = originalAudioIndex(mediaQ.data, request.originalLanguage);
+  const audioIdxRef = useRef(audioIdx);
+  useEffect(() => {
+    audioIdxRef.current = audioIdx;
+  });
   const autoTranscode =
-    current && baseSrc && needsConversion(mediaQ.data ?? null, rankCtx)
-      ? transcodeUrl(serverUrl, baseSrc)
+    current && baseSrc && needsConversion(mediaQ.data ?? null, rankCtx, audioIdx)
+      ? transcodeUrl(serverUrl, baseSrc, audioIdx)
       : undefined;
   const src = current ? (transcodes[current.href] ?? autoTranscode ?? baseSrc) : undefined;
 
@@ -184,7 +232,10 @@ export function Player({
         playing &&
         !isHlsUrl(playing)
       ) {
-        setTranscodes((m) => ({ ...m, [href]: transcodeUrl(serverUrl, base) }));
+        setTranscodes((m) => ({
+          ...m,
+          [href]: transcodeUrl(serverUrl, base, audioIdxRef.current),
+        }));
         return;
       }
       addFailed(href);
@@ -297,6 +348,14 @@ export function Player({
             levelId: hls.autoLevelEnabled ? 'auto' : String(hls.currentLevel),
           });
         };
+        // External HLS with several audio tracks: the film's original language, not a dub.
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          const want = request.originalLanguage ? normalizeLang(request.originalLanguage) : null;
+          const i = want
+            ? hls!.audioTracks.findIndex((a) => a.lang && normalizeLang(a.lang) === want)
+            : -1;
+          if (i > 0) hls!.audioTrack = i;
+        });
         hls.on(Hls.Events.MANIFEST_PARSED, sync);
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, sync);
         hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, sync);
@@ -323,7 +382,7 @@ export function Player({
       el.removeAttribute('src');
       el.load();
     };
-  }, [src, currentHref, lang, t]);
+  }, [src, currentHref, lang, t, request.originalLanguage]);
 
   // ── Playback state ─────────────────────────────────────────────────────────
   const [prefs, setPrefsState] = useState<PlayerPrefs>(() => loadPrefs(lang));
@@ -620,14 +679,6 @@ export function Player({
   useEffect(() => {
     if (activeSub) pickedSub.current = activeSub;
   }, [activeSub]);
-  const subtitleStatus: 'checking' | 'failed' | null = !subtitleId
-    ? null
-    : pickQ.isError || (subtitleCandidates.length === 0 && subtitleUrls.length === 0)
-      ? 'failed'
-      : !activeSub
-        ? 'checking'
-        : null;
-
   const cuesQ = useQuery({
     ...subtitleFile(activeSub ?? ''),
     enabled: Boolean(activeSub),
@@ -654,10 +705,18 @@ export function Player({
   });
   // ── Sync to the dialogue: fit the lines to when people actually speak ────────
   // The server samples a few clips of the film's audio, finds the speech and measures
-  // the delay and speed that line the subtitles up with it. Subtitles stay hidden
-  // until that answer is in, so they appear already in sync.
+  // the delay and speed that line the subtitles up with it. Subtitles never wait for it:
+  // they show at once and are corrected when the answer arrives.
   const syncCues = cuesQ.data?.complete ? cuesQ.data.cues : null;
+  // Only once the subtitle has stayed put for a moment: clicking through languages must not
+  // start a heavy audio analysis for each one.
+  const [settledSub, setSettledSub] = useState<string | null>(null);
+  useEffect(() => {
+    const id = setTimeout(() => setSettledSub(activeSub), 2500);
+    return () => clearTimeout(id);
+  }, [activeSub]);
   const canSync =
+    activeSub === settledSub &&
     serverAvailable &&
     Boolean(baseSrc) &&
     !isHlsUrl(baseSrc ?? '') &&
@@ -773,7 +832,8 @@ export function Player({
     serverUrl,
     serverAvailable,
     titleSubs: subsQ.data,
-    locked: sourceLocked,
+    // Switching subtitles by hand must never swap the video under the viewer.
+    locked: sourceLocked || subtitleChoice !== undefined,
     onSwitch: (href, url, fileName) => {
       // Carry on from the same moment on the new source.
       const el = video.current;
@@ -785,9 +845,19 @@ export function Player({
     },
   });
   const [cueText, setCueText] = useState<string | null>(null);
+  const subtitleStatus: 'checking' | 'extracting' | 'failed' | null = !subtitleId
+    ? null
+    : pickQ.isError || (subtitleCandidates.length === 0 && subtitleUrls.length === 0)
+      ? 'failed'
+      : !activeSub
+        ? 'checking'
+        : isEmbeddedSubtitleUrl(activeSub) && (!cuesQ.data || !cuesQ.data.complete) && !cueText
+          ? 'extracting'
+          : null;
+
   useEffect(() => {
-    // Hidden while being synced to the dialogue: they appear already in sync.
-    const cues: Cue[] | undefined = activeSub && !syncing ? cuesQ.data?.cues : undefined;
+    // Shown at once with the best timing known; the audio sync refines it when it lands.
+    const cues: Cue[] | undefined = activeSub ? cuesQ.data?.cues : undefined;
     if (!cues?.length) {
       const id = requestAnimationFrame(() => setCueText(null));
       return () => cancelAnimationFrame(id);
@@ -795,10 +865,13 @@ export function Player({
     let raf = 0;
     let last: string | null = null;
     const tick = () => {
-      const el = video.current;
-      const text = el
-        ? (cueAt(cues, cueTime(el.currentTime, timing, subtitleDelay))?.text ?? null)
-        : null;
+      const at = showAlt
+        ? altClock.current
+          ? clockTime(altClock.current, performance.now())
+          : null
+        : (video.current?.currentTime ?? null);
+      const text =
+        at === null ? null : (cueAt(cues, cueTime(at, timing, subtitleDelay))?.text ?? null);
       if (text !== last) {
         last = text;
         setCueText(text);
@@ -807,7 +880,7 @@ export function Player({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [cuesQ.data, activeSub, subtitleDelay, timing, syncing]);
+  }, [cuesQ.data, activeSub, subtitleDelay, timing, showAlt]);
 
   const chooseSubtitle = (id: string | null) => {
     setSubtitleChoice(id);
@@ -945,6 +1018,16 @@ export function Player({
   const onLoadedMetadata = () => {
     const el = video.current;
     if (!el) return;
+    // The debrid service answered with its short "can't open this" clip instead of the film.
+    if (
+      current &&
+      !isHlsUrl(src ?? '') &&
+      looksLikeErrorClip(el.duration, request.runtimeMin, current.href)
+    ) {
+      setNotice(t('player.sourceNotReady'));
+      fail(current.href, 'network');
+      return;
+    }
     setDuration(el.duration || 0);
     el.playbackRate = rate;
     el.volume = prefs.volume;
@@ -988,16 +1071,16 @@ export function Player({
     setTried(new Set());
   };
 
-  // ── What to show ───────────────────────────────────────────────────────────
-  const loadingStreams = streamsQ.isPending || serverQ.isPending || probing;
-  const noStreams = !loadingStreams && (streamsQ.isError || (streamsQ.data?.length ?? 0) === 0);
-  const onlyTorrentsNoServer =
-    !serverAvailable &&
-    Boolean(ranked?.length) &&
-    Boolean(ranked?.some((s) => s.kind === 'torrent')) &&
-    !ranked?.some(isPlayable);
-  const exhausted = Boolean(ranked) && !current && !noStreams;
+  // ── Alternative player (embedded, opened by the viewer) ────────────────────
+  const openAlt = () => {
+    const el = video.current;
+    el?.pause();
+    setMenu(null);
+    setAltAt(el?.currentTime ?? 0);
+    setEngine('alt');
+  };
 
+  // ── What to show ───────────────────────────────────────────────────────────
   const status = loadingStreams
     ? t('player.findingSource')
     : current?.kind === 'torrent' && !baseSrc
@@ -1088,8 +1171,12 @@ export function Player({
       {/* Subtitles */}
       {cueText && (
         <div
-          className={`pointer-events-none absolute inset-x-0 flex justify-center px-6 text-center transition-[bottom] ${
-            showControls ? 'bottom-28 sm:bottom-32' : 'bottom-10 sm:bottom-14'
+          className={`pointer-events-none absolute inset-x-0 z-[55] flex justify-center px-6 text-center transition-[bottom] ${
+            showAlt
+              ? 'bottom-20 sm:bottom-24'
+              : showControls
+                ? 'bottom-28 sm:bottom-32'
+                : 'bottom-10 sm:bottom-14'
           }`}
         >
           <p
@@ -1130,8 +1217,29 @@ export function Player({
         </button>
       )}
 
+      {showAlt && (
+        <AltPlayer
+          title={request.title}
+          request={{
+            kind: request.kind,
+            tmdbId: request.tmdbId,
+            season: ep?.season,
+            episode: ep?.episode,
+            // Its own subtitle search only when ours has nothing (no doubled subtitles).
+            lang: subtitleOptions.length ? undefined : (wantedLang ?? lang).split('-')[0],
+            startAt: altAt,
+          }}
+          auto={engine !== 'alt'}
+          onClose={() => {
+            setEngine('addons');
+            setAltDismissed(true);
+          }}
+          onSubtitles={() => setMenu(menu ? null : 'subtitles')}
+        />
+      )}
+
       {/* Problems */}
-      {(noStreams || exhausted || onlyTorrentsNoServer) && (
+      {noSourceLeft && !showAlt && (
         <div className="absolute inset-0 grid place-items-center overflow-y-auto p-6">
           <div className="flex w-full max-w-md flex-col gap-4 rounded-2xl bg-neutral-900/90 p-6 ring-1 ring-white/10">
             {onlyTorrentsNoServer ? (
@@ -1146,6 +1254,7 @@ export function Player({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {exhausted && <PillButton onClick={retryAll}>{t('common.retry')}</PillButton>}
+                  <PillButton onClick={openAlt}>{t('player.altTry')}</PillButton>
                   {exhausted && (
                     <PillButton onClick={() => setMenu('source')}>
                       {t('player.chooseSource')}
@@ -1308,8 +1417,9 @@ export function Player({
         </div>
       </div>
 
-      {menu && ranked && (
+      {menu && (ranked || showAlt) && (
         <SettingsMenu
+          floating={showAlt}
           page={menu}
           onPage={setMenu}
           subtitles={subtitleOptions}
@@ -1326,9 +1436,7 @@ export function Player({
           subtitleSpeed={activeSub ? subtitleSpeed : null}
           subtitleAutoSpeed={autoSpeedLabel}
           onSubtitleSpeed={(speed) => setSpeedPick({ url: activeSub, speed })}
-          audio={hlsInfo.audio}
-          audioId={hlsInfo.audioId}
-          onAudio={(id) => hlsRef.current && (hlsRef.current.audioTrack = Number(id))}
+          onAltPlayer={openAlt}
           qualities={hlsInfo.levels}
           qualityId={hlsInfo.levelId}
           onQuality={(id) => {
@@ -1338,7 +1446,7 @@ export function Player({
           }}
           rate={rate}
           onRate={(r) => video.current && (video.current.playbackRate = r)}
-          sources={ranked}
+          sources={ranked ?? []}
           currentHref={current?.href ?? null}
           onSource={(href) => {
             setSourceLocked(true);
@@ -1367,12 +1475,18 @@ export function Player({
       )}
       {subtitleStatus &&
         menu === null &&
-        (subtitleStatus === 'checking' || subtitleChoice !== undefined) && (
+        (subtitleStatus !== 'failed' || subtitleChoice !== undefined) && (
           <p className="absolute top-20 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
-            {subtitleStatus === 'checking' && (
+            {subtitleStatus !== 'failed' && (
               <span className="border-accent size-3 animate-spin rounded-full border-2 border-t-transparent" />
             )}
-            {t(subtitleStatus === 'checking' ? 'player.subtitleChecking' : 'player.subtitleNone')}
+            {t(
+              subtitleStatus === 'checking'
+                ? 'player.subtitleChecking'
+                : subtitleStatus === 'extracting'
+                  ? 'player.subtitleExtracting'
+                  : 'player.subtitleNone',
+            )}
           </p>
         )}
     </div>

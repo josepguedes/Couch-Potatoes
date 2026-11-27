@@ -12,6 +12,8 @@ export type PlayRequest = {
   seasons?: SeasonSummary[];
   season?: number;
   episode?: number;
+  /** TMDB's original_language ("en", "ja"…): the audio track to play. */
+  originalLanguage?: string;
   /** Seconds to resume from. */
   startAt?: number;
 };
