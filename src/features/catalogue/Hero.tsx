@@ -1,15 +1,35 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { LogoLoader } from '@/components/ui/LogoLoader';
+import { WatchlistButton } from '@/features/library/WatchlistButton';
 import { useI18n } from '@/i18n/i18n';
 import { heroImage } from '@/lib/tmdb/images';
 import { detailsPath, kindOf, titleOf, yearOf, type MediaSummary } from '@/lib/tmdb/types';
 import { Rating } from './PosterCard';
 
-export function Hero({ item }: { item: MediaSummary | undefined }) {
-  const { t } = useI18n();
+const SLIDE_MS = 8000;
 
-  if (!item) {
+/** The top of the home page: a few trending titles that change by themselves. */
+export function Hero({ items }: { items: MediaSummary[] }) {
+  const { t } = useI18n();
+  const [index, setIndex] = useState(0);
+  const [paused, setPaused] = useState(false);
+  const count = items.length;
+  const reduceMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+
+  // Moves on every few seconds; stops while the pointer or focus is on it, or the tab is hidden.
+  useEffect(() => {
+    if (count < 2 || paused || reduceMotion) return;
+    const id = setTimeout(() => {
+      if (!document.hidden) setIndex((i) => (i + 1) % count);
+    }, SLIDE_MS);
+    return () => clearTimeout(id);
+  }, [index, count, paused, reduceMotion]);
+
+  if (count === 0) {
     return (
       <div className="bg-surface -mx-4 -mt-6 grid h-[56vh] place-items-center lg:-mx-8">
         <LogoLoader />
@@ -17,22 +37,48 @@ export function Hero({ item }: { item: MediaSummary | undefined }) {
     );
   }
 
+  const item = items[index % count]!;
   const kind = kindOf(item, 'movie');
-  const image = heroImage(item);
   return (
-    <section className="relative -mx-4 -mt-6 overflow-hidden lg:-mx-8">
-      {image && (
-        <LoadingImage
-          {...image}
-          potato="size-16"
-          alt=""
-          fetchPriority="high"
-          className="absolute inset-0 size-full object-cover object-top"
-        />
-      )}
+    <section
+      className="relative -mx-4 -mt-6 overflow-hidden lg:-mx-8"
+      aria-roledescription="carousel"
+      aria-label={t('home.heroLabel')}
+      onMouseEnter={() => setPaused(true)}
+      onMouseLeave={() => setPaused(false)}
+      onFocus={() => setPaused(true)}
+      onBlur={() => setPaused(false)}
+    >
+      {items.map((m, i) => {
+        const image = heroImage(m);
+        return (
+          image && (
+            <div
+              key={m.id}
+              aria-hidden={i !== index}
+              className={`absolute inset-0 transition-opacity duration-1000 ${i === index ? 'opacity-100' : 'opacity-0'}`}
+            >
+              <LoadingImage
+                {...image}
+                potato="size-16"
+                alt=""
+                fetchPriority={i === 0 ? 'high' : 'low'}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                className={`size-full object-cover object-top transition-transform duration-[9000ms] ease-out ${
+                  i === index ? 'scale-110' : 'scale-100'
+                }`}
+              />
+            </div>
+          )
+        );
+      })}
       <div className="from-bg via-bg/60 to-bg/10 absolute inset-0 bg-gradient-to-t" />
       <div className="from-bg/90 via-bg/30 absolute inset-0 bg-gradient-to-r to-transparent" />
-      <div className="relative flex min-h-[56vh] max-w-2xl flex-col justify-end gap-3 px-4 pt-24 pb-10 lg:px-8">
+
+      <div
+        key={item.id}
+        className="relative flex min-h-[56vh] max-w-2xl animate-[cp-rise_.7s_ease-out] flex-col justify-end gap-3 px-4 pt-24 pb-14 lg:px-8"
+      >
         <p className="text-accent text-xs font-semibold tracking-widest uppercase">
           {t('home.heroLabel')}
         </p>
@@ -43,15 +89,50 @@ export function Hero({ item }: { item: MediaSummary | undefined }) {
           <span>{t(kind === 'movie' ? 'catalogue.movie' : 'catalogue.series')}</span>
         </div>
         <p className="text-text/90 line-clamp-3 text-sm sm:text-base">{item.overview}</p>
-        <div>
+        <div className="mt-2 flex flex-wrap gap-3">
           <Link
             to={detailsPath(kind, item.id)}
-            className="bg-accent text-bg hover:bg-accent-strong mt-2 inline-flex min-h-11 items-center rounded-lg px-5 font-semibold"
+            className="cp-shine bg-accent text-bg hover:bg-accent-strong inline-flex min-h-12 items-center rounded-lg px-6 font-semibold transition-transform active:scale-[0.97]"
           >
             {t('home.moreInfo')}
           </Link>
+          <WatchlistButton tmdbId={item.id} mediaType={kind} />
         </div>
       </div>
+
+      {count > 1 && (
+        <div className="absolute inset-x-0 bottom-4 flex justify-start gap-2 px-4 lg:px-8">
+          {items.map((m, i) => (
+            <button
+              key={m.id}
+              type="button"
+              onClick={() => setIndex(i)}
+              aria-label={titleOf(m)}
+              aria-current={i === index}
+              className="group h-5 w-10 py-2"
+            >
+              <span className="block h-1 overflow-hidden rounded-full bg-white/25 group-hover:bg-white/40">
+                <span
+                  key={i === index ? `on-${index}-${paused}` : 'off'}
+                  className={`block h-full rounded-full bg-white ${
+                    i < index ? 'w-full' : i === index ? '' : 'w-0'
+                  }`}
+                  style={
+                    i === index && !reduceMotion
+                      ? {
+                          width: paused ? '100%' : undefined,
+                          animation: paused ? undefined : `cp-fill ${SLIDE_MS}ms linear forwards`,
+                        }
+                      : i === index
+                        ? { width: '100%' }
+                        : undefined
+                  }
+                />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
     </section>
   );
 }

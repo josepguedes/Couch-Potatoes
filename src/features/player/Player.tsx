@@ -32,6 +32,7 @@ import { estimateBandwidth } from './device';
 import { Icon, type IconName } from './icons';
 import { loadPrefs, savePrefs, SUBTITLE_SIZES, type PlayerPrefs } from './prefs';
 import {
+  fingerprintOf,
   isPlayable,
   looksLikeErrorClip,
   raceGroup,
@@ -40,6 +41,7 @@ import {
   type RankedStream,
 } from './ranking';
 import { AltPlayer } from './AltPlayer';
+import { pickSubtitleOption } from './subtitlePref';
 import { originalAudioIndex } from './audioTrack';
 import { advanceClock, ALT_PLAYER_HOST, clockTime, parseAltEvent, type AltClock } from './altEmbed';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
@@ -617,11 +619,7 @@ export function Player({
 
   /** Chosen language: undefined = automatic (the saved preference), null = off. */
   const [subtitleChoice, setSubtitleChoice] = useState<string | null | undefined>(undefined);
-  const autoSubtitle = prefs.subtitleLang
-    ? (subtitleOptions.find(
-        (o) => o.id === prefs.subtitleLang || o.id.startsWith(`${prefs.subtitleLang}-`),
-      )?.id ?? null)
-    : null;
+  const autoSubtitle = pickSubtitleOption(subtitleOptions, prefs.subtitleLang, lang);
   const subtitleId = subtitleChoice === undefined ? autoSubtitle : subtitleChoice;
   const [subtitleDelay, setSubtitleDelay] = useState(0);
 
@@ -884,7 +882,8 @@ export function Player({
 
   const chooseSubtitle = (id: string | null) => {
     setSubtitleChoice(id);
-    setPrefs({ subtitleLang: id?.split('-')[0] ?? '' });
+    // The exact choice ('pt-BR'), kept for the next episodes.
+    setPrefs({ subtitleLang: id ?? '' });
   };
   /** "Out of sync? Try another": skip the file on screen and check the next one. */
   const nextSubtitle = () => {
@@ -986,7 +985,11 @@ export function Player({
     started.current = true;
     setHasStarted(true);
     setChosen(current.href);
-    setPreferred(titleKey, { href: current.href, bingeGroup: current.bingeGroup });
+    setPreferred(titleKey, {
+      href: current.href,
+      bingeGroup: current.bingeGroup,
+      fp: fingerprintOf(current, current.info),
+    });
   };
 
   const onWaiting = () => {

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useI18n } from '@/i18n/i18n';
 
@@ -23,6 +23,21 @@ export function SearchBox() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [text, setText] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+
+  // "/" jumps to the search box (unless you're typing somewhere already).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== '/' || e.ctrlKey || e.metaKey || e.altKey) return;
+      if ((e.target as HTMLElement | null)?.closest('input, textarea, select, [contenteditable]'))
+        return;
+      if (!input.current || input.current.offsetParent === null) return;
+      e.preventDefault();
+      input.current.focus();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // The search page has its own big box.
   if (pathname === '/search') return null;
@@ -43,6 +58,7 @@ export function SearchBox() {
       >
         <SearchIcon className="text-muted size-4 shrink-0" />
         <input
+          ref={input}
           type="search"
           value={text}
           onChange={(e) => setText(e.target.value)}

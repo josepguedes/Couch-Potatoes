@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
+import { SuccessMark } from '@/components/ui/SuccessMark';
 import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
@@ -51,13 +52,19 @@ export function LoginPage() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="cp-stagger flex flex-col gap-6">
       <div>
         <h1 className="text-2xl font-bold">{t('auth.login.title')}</h1>
         <p className="text-muted mt-1 text-sm">{t('auth.login.subtitle')}</p>
       </div>
 
-      <div role="tablist" className="bg-bg grid grid-cols-2 gap-1 rounded-lg p-1">
+      <div role="tablist" className="bg-bg relative grid grid-cols-2 gap-1 rounded-lg p-1">
+        <span
+          aria-hidden
+          className={`bg-surface-2 absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md shadow transition-transform duration-300 ease-out ${
+            mode === 'magic' ? 'translate-x-full' : ''
+          }`}
+        />
         {(['password', 'magic'] as const).map((m) => (
           <button
             key={m}
@@ -65,8 +72,8 @@ export function LoginPage() {
             role="tab"
             aria-selected={mode === m}
             onClick={() => switchMode(m)}
-            className={`min-h-10 rounded-md text-sm font-medium ${
-              mode === m ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
+            className={`relative min-h-10 rounded-md text-sm font-medium transition-colors ${
+              mode === m ? 'text-text' : 'text-muted hover:text-text'
             }`}
           >
             {t(m === 'password' ? 'auth.login.withPassword' : 'auth.login.withMagicLink')}
@@ -75,7 +82,7 @@ export function LoginPage() {
       </div>
 
       {status.kind === 'done' ? (
-        <Alert tone="success">{t('auth.login.magicLinkSent')}</Alert>
+        <SuccessMark title={t('auth.done')}>{t('auth.login.magicLinkSent')}</SuccessMark>
       ) : (
         <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate={false}>
           <TextField

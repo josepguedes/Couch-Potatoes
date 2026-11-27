@@ -32,6 +32,29 @@ export type StreamInfo = {
 };
 
 export type Candidate = AddonStream & { source: string };
+
+/** What identifies the kind of source that played well, to pick the same kind next time. */
+export type Fingerprint = { source: string; res: number; group: string | null };
+
+/**
+ * Addon + picture quality + release group (the "-GROUP" at the end of the name, or the
+ * tracker an addon like Torrentio names after ⚙️). Episodes of one series are usually
+ * released by the same group, so this finds "the same source" even without a bingeGroup.
+ */
+export function fingerprintOf(
+  s: Pick<Candidate, 'source' | 'title' | 'filename' | 'name'>,
+  info: Pick<StreamInfo, 'res'>,
+): Fingerprint {
+  const text = [s.title, s.filename].filter(Boolean).join('\n');
+  const first = (s.filename ?? s.title ?? '').split('\n')[0]!.trim();
+  const group = /-([A-Za-z0-9]{2,12})(?:\[[^\]]*\])?(?:\.\w{2,4})?$/.exec(first)?.[1];
+  const provider = /⚙️\s*([^\s\n]+)/u.exec(text)?.[1];
+  return {
+    source: s.source,
+    res: info.res,
+    group: (group ?? provider ?? null)?.toLowerCase() ?? null,
+  };
+}
 export type RankedStream = Candidate & { info: StreamInfo; score: number };
 
 export type RankContext = {
@@ -49,6 +72,8 @@ export type RankContext = {
   preferredHref?: string | null;
   /** bingeGroup of the stream used for the previous episode. */
   bingeGroup?: string | null;
+  /** The kind of source that played the previous episode (when it has no bingeGroup). */
+  fingerprint?: Fingerprint | null;
 };
 
 const has = (re: RegExp, text: string) => re.test(text);
@@ -155,6 +180,13 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
   if (info.cached) score += 250;
   if (ctx.preferredHref === s.href) score += 500;
   if (ctx.bingeGroup && s.bingeGroup === ctx.bingeGroup) score += 300;
+  else if (ctx.fingerprint) {
+    // Same kind of source as the last episode: the same addon at the same quality, even
+    // more so from the same release group.
+    const fp = fingerprintOf(s, info);
+    if (fp.source === ctx.fingerprint.source && fp.res === ctx.fingerprint.res)
+      score += fp.group && fp.group === ctx.fingerprint.group ? 260 : 140;
+  }
 
   // Picture: as good as the connection allows, no more.
   const maxRes = maxResolutionFor(ctx.bandwidthMbps);

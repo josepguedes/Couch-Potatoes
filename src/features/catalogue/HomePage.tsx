@@ -6,6 +6,7 @@ import { useImagesReady } from '@/lib/preload';
 import { HOME_ROWS, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
 import { heroImage, posterImage } from '@/lib/tmdb/images';
 import type { MediaSummary, Paged } from '@/lib/tmdb/types';
+import { GenreChips } from './GenreChips';
 import { Hero } from './Hero';
 import { MediaRow } from './MediaRow';
 
@@ -26,7 +27,10 @@ function Row({ row }: { row: RowDef }) {
 
 export function HomePage() {
   const trending = useTmdb<Paged<MediaSummary>>('trending/all/week');
-  const hero = trending.data?.results.find((m) => m.backdrop_path && m.media_type !== 'person');
+  const heroes = (trending.data?.results ?? [])
+    .filter((m) => m.backdrop_path && m.media_type !== 'person')
+    .slice(0, 5);
+  const hero = heroes[0];
 
   // Potato until the top of the page is ready: the hero picture and the first row's
   // posters (the same trending list). The rest renders underneath meanwhile, so its
@@ -41,7 +45,8 @@ export function HomePage() {
       <div
         className={`flex flex-col gap-10 ${ready ? 'animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
       >
-        <Hero item={hero} />
+        <Hero items={heroes} />
+        <GenreChips />
         <ContinueWatchingRow />
         <WatchlistRow />
         <AddonCatalogRows />
