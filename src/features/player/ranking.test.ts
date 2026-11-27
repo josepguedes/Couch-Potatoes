@@ -358,3 +358,32 @@ describe('keeping the same source across episodes', () => {
     expect(ranked[0]!.href).toBe(goodOther.href);
   });
 });
+
+describe('debrid links are never raced or probed', () => {
+  const rdLink = (n: number): Candidate => ({
+    href: `https://torrentio.strem.fun/resolve/torbox/KEY/${String(n).repeat(40).slice(0, 40)}/null/0/f${n}.mp4`,
+    kind: 'direct',
+    name: '[TB+] Torrentio\n1080p',
+    title: `Movie.2026.1080p.WEBRip.x264.AAC-GRP${n}\n👤 50`,
+    source: 'Torrentio',
+  });
+  const noServer: RankContext = {
+    bandwidthMbps: 30,
+    canPlayHevc: false,
+    canPlaySurround: false,
+    serverAvailable: false,
+    runtimeMin: 120,
+  };
+
+  it('races only the best one, so only one torrent is added to the account', () => {
+    const ranked = rankStreams([rdLink(1), rdLink(2), rdLink(3)], noServer);
+    expect(raceGroup(ranked, ranked[0]!)).toHaveLength(1);
+  });
+
+  it('still races ordinary direct links', () => {
+    const a = direct('1080p', 'Movie.2026.1080p.x264.AAC', 'a');
+    const b = direct('1080p', 'Movie.2026.1080p.x264.AAC', 'b');
+    const ranked = rankStreams([a, b], noServer);
+    expect(raceGroup(ranked, ranked[0]!).length).toBeGreaterThan(1);
+  });
+});

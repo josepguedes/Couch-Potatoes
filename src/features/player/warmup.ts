@@ -7,7 +7,7 @@ import { getFailed, getPreferred } from './cache';
 import { estimateBandwidth, mediaSupport } from './device';
 import {
   isPlayable,
-  isUncachedDebrid,
+  isDebridLink,
   raceGroup,
   rankStreams,
   type Candidate,
@@ -111,8 +111,10 @@ export async function pickReachable(
 ): Promise<{ pick: RankedStream; dead: string[] }> {
   const results: (boolean | undefined)[] = group.map(() => undefined);
   const probes = group.map((s, i) =>
-    // Asking an uncached debrid link makes the service start a download: don't probe it.
-    (isUncachedDebrid(s, s.info) ? Promise.resolve(true) : reachable(s.href, signal)).then((ok) => {
+    // Asking a debrid link makes the service add a torrent to the account, and the browser
+    // can't read its answer anyway (no CORS), which looked like a dead link. The video
+    // element plays it fine, and a bad one is caught when it fails to start.
+    (isDebridLink(s) ? Promise.resolve(true) : reachable(s.href, signal)).then((ok) => {
       results[i] = ok;
       return ok;
     }),
