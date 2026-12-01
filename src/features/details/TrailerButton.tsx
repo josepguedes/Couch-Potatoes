@@ -1,3 +1,5 @@
+import { heroButton } from '@/components/ui/heroButton';
+import { Icon } from '@/features/player/icons';
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '@/i18n/i18n';
 import type { Video } from '@/lib/tmdb/types';
@@ -17,12 +19,9 @@ export function TrailerButton({ video, title }: { video: Video; title: string })
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="bg-accent text-bg hover:bg-accent-strong inline-flex min-h-11 items-center gap-2 rounded-lg px-5 font-semibold"
-      >
-        <span aria-hidden>▶</span> {t('details.trailer')}
+      <button type="button" onClick={() => setOpen(true)} className={heroButton.glass}>
+        <Icon name="play" className="size-5" />
+        {t('details.trailer')}
       </button>
       <dialog
         ref={dialog}

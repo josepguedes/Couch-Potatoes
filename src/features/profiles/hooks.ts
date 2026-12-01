@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
+import { toast } from '@/components/toast/toast';
 import { useAuth } from '@/features/auth/auth-context';
 import { useI18n } from '@/i18n/i18n';
 import type { Language, Profile } from '@/lib/database.types';
@@ -49,25 +50,35 @@ export function useUpdateProfile() {
 
 export function useAvatarUpload() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const apply = useApplyProfile();
   return useMutation({
     mutationFn: async (file: File) => {
       const url = await uploadAvatar(user!.id, file);
       return updateProfile(user!.id, { avatar_url: url });
     },
-    onSuccess: apply,
+    onSuccess: (profile) => {
+      apply(profile);
+      toast.success(t('toast.avatarUpdated'));
+    },
+    onError: () => toast.error(t('toast.error')),
   });
 }
 
 export function useAvatarRemove() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const apply = useApplyProfile();
   return useMutation({
     mutationFn: async () => {
       await deleteAvatar(user!.id);
       return updateProfile(user!.id, { avatar_url: null });
     },
-    onSuccess: apply,
+    onSuccess: (profile) => {
+      apply(profile);
+      toast.info(t('toast.avatarRemoved'));
+    },
+    onError: () => toast.error(t('toast.error')),
   });
 }
 

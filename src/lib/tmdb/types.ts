@@ -18,6 +18,7 @@ export type MediaSummary = {
   first_air_date?: string; // tv
   vote_average: number;
   vote_count: number;
+  popularity?: number;
   genre_ids?: number[];
   original_language?: string;
 };
@@ -33,6 +34,17 @@ export type CastMember = {
   order: number;
 };
 
+export type CrewMember = {
+  id: number;
+  name: string;
+  job?: string; // movie credits
+  jobs?: { job: string }[]; // aggregate_credits
+  department?: string;
+  profile_path: string | null;
+};
+
+export type Company = { id: number; name: string; logo_path: string | null };
+
 export type Video = {
   key: string;
   site: string;
@@ -47,6 +59,10 @@ type DetailsExtras = {
   genres: Genre[];
   tagline?: string;
   status?: string;
+  homepage?: string | null;
+  spoken_languages?: { iso_639_1: string; english_name: string; name: string }[];
+  production_companies?: Company[];
+  production_countries?: { iso_3166_1: string; name: string }[];
   videos?: { results: Video[] };
   recommendations?: Paged<MediaSummary>;
   external_ids?: { imdb_id?: string | null };
@@ -56,7 +72,10 @@ export type MovieDetails = MediaSummary &
   DetailsExtras & {
     runtime: number | null;
     imdb_id?: string | null;
-    credits?: { cast: CastMember[] };
+    budget?: number;
+    revenue?: number;
+    belongs_to_collection?: { id: number; name: string } | null;
+    credits?: { cast: CastMember[]; crew?: CrewMember[] };
     release_dates?: {
       results: { iso_3166_1: string; release_dates: { certification: string; type: number }[] }[];
     };
@@ -79,9 +98,13 @@ export type TvDetails = MediaSummary &
     episode_run_time: number[];
     seasons: SeasonSummary[];
     networks?: { id: number; name: string; logo_path: string | null }[];
-    aggregate_credits?: { cast: CastMember[] };
+    aggregate_credits?: { cast: CastMember[]; crew?: CrewMember[] };
+    created_by?: { id: number; name: string }[];
+    last_air_date?: string | null;
+    type?: string;
     content_ratings?: { results: { iso_3166_1: string; rating: string }[] };
     next_episode_to_air?: Episode | null;
+    last_episode_to_air?: Episode | null;
   };
 
 export type Episode = {

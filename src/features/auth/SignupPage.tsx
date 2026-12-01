@@ -9,6 +9,7 @@ import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
 import { authErrorKey } from './errors';
 import { safeNext } from './redirect';
+import { markSignedIn } from './sessionPolicy';
 import { field, MIN_PASSWORD_LENGTH, useFormStatus } from './useFormStatus';
 
 export function SignupPage() {
@@ -42,8 +43,10 @@ export function SignupPage() {
       });
       if (error) throw error;
       // With email confirmation off we get a session immediately; otherwise ask them to check email.
-      if (data.session) navigate(next, { replace: true });
-      else done();
+      if (data.session) {
+        markSignedIn(true);
+        navigate(next, { replace: true });
+      } else done();
     } catch (err) {
       fail(authErrorKey(err));
     }
@@ -59,7 +62,7 @@ export function SignupPage() {
       {status.kind === 'done' ? (
         <SuccessMark title={t('auth.done')}>{t('auth.signup.checkEmail')}</SuccessMark>
       ) : (
-        <form onSubmit={onSubmit} className="flex flex-col gap-4">
+        <form onSubmit={onSubmit} className="cp-stagger flex flex-col gap-4">
           <TextField
             label={t('profile.displayName')}
             name="displayName"

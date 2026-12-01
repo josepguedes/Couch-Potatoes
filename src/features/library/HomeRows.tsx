@@ -170,7 +170,7 @@ export function WatchlistRow() {
   );
 }
 
-function WatchlistCard({ item }: { item: WatchlistItem }) {
+export function WatchlistCard({ item }: { item: WatchlistItem }) {
   const { data } = useTmdb<MediaSummary>(`${item.media_type}/${item.tmdb_id}`, {}, 24 * 3600_000);
   return data ? (
     <PosterCard item={{ ...data, media_type: item.media_type }} kind={item.media_type} />

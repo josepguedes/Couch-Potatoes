@@ -65,11 +65,23 @@ export function supports(
   return false;
 }
 
-/** Catalogs that can be shown as a plain row: movie/series and no required input. */
+/**
+ * Catalogs that show what is in someone's debrid account (a "TRB Watchlist", downloads,
+ * "my library"…): personal files with names like "Delete all files", not titles to browse.
+ */
+export const isAccountCatalog = (c: Pick<AddonCatalog, 'id' | 'name'>): boolean =>
+  /watch-?list|my[ _-]?(library|list|files|downloads)|\bdownloads?\b|\bhistory\b|\blibrary\b/i.test(
+    `${c.id} ${c.name ?? ''}`,
+  );
+
+/**
+ * Catalogs that can be shown as a plain row: movie/series, no required input, and not
+ * the contents of a debrid account.
+ */
 export function listableCatalogs(addon: Addon): AddonCatalog[] {
   if (!addon.resources.includes('catalog')) return [];
   return addon.catalogs.filter(
-    (c) => (c.type === 'movie' || c.type === 'series') && !c.extraRequired,
+    (c) => (c.type === 'movie' || c.type === 'series') && !c.extraRequired && !isAccountCatalog(c),
   );
 }
 

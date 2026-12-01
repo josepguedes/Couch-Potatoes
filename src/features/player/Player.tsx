@@ -43,6 +43,7 @@ import {
 import { AltPlayer } from './AltPlayer';
 import { pickSubtitleOption } from './subtitlePref';
 import { originalAudioIndex } from './audioTrack';
+import { AUDIO_CHECK_SECONDS, PREFLIGHT_MAX_MS, audioVerdict, subtitlesSettled } from './preflight';
 import { advanceClock, ALT_PLAYER_HOST, clockTime, parseAltEvent, type AltClock } from './altEmbed';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
 import { mergeSubtitleLists, useAddonSubtitles, useServerAvailable, useStreams } from './streams';
@@ -94,6 +95,19 @@ export function Player({
   /** The viewer came back from the embedded player: don't send them there again. */
   const [altDismissed, setAltDismissed] = useState(false);
   const [altAt, setAltAt] = useState(request.startAt ?? 0);
+
+  // Pre-flight: a source plays muted behind the loader until its sound and subtitles are
+  // checked; one that fails is swapped for the next, and only then does the viewer see it.
+  const [verified, setVerified] = useState(false);
+  const verifiedRef = useRef(false);
+  useEffect(() => {
+    verifiedRef.current = verified;
+  });
+  /** Source that has started playing, and source whose sound has been confirmed. */
+  const [startedFor, setStartedFor] = useState<string | null>(null);
+  const [audioOkFor, setAudioOkFor] = useState<string | null>(null);
+  /** Where to go back to when the viewer is shown the video (and when a source is swapped). */
+  const startAtRef = useRef(request.startAt ?? 0);
 
   const streamsQ = useStreams(request.kind, request.imdbId, ep);
   const serverQ = useServerAvailable();
@@ -223,7 +237,8 @@ export function Player({
       const { current: cur, baseSrc: base, src: playing } = latest.current;
       if (href !== cur?.href) return;
       const el = video.current;
-      if (el && el.currentTime > 1) pendingSeek.current = el.currentTime;
+      if (el && el.currentTime > 1)
+        pendingSeek.current = verifiedRef.current ? el.currentTime : startAtRef.current;
       // The browser can't decode it: let the streaming server convert it once.
       if (
         reason === 'media' &&
@@ -377,14 +392,15 @@ export function Player({
     return () => {
       cancelled = true;
       // Switching source (another server, or the converted version): carry on from here.
-      if (el.currentTime > 1 && !pendingSeek.current) pendingSeek.current = el.currentTime;
+      if (el.currentTime > 1 && !pendingSeek.current)
+        pendingSeek.current = verifiedRef.current ? el.currentTime : (request.startAt ?? 0);
       hls?.destroy();
       hlsRef.current = null;
       setHlsInfo(NO_HLS);
       el.removeAttribute('src');
       el.load();
     };
-  }, [src, currentHref, lang, t, request.originalLanguage]);
+  }, [src, currentHref, lang, t, request.originalLanguage, request.startAt]);
 
   // ── Playback state ─────────────────────────────────────────────────────────
   const [prefs, setPrefsState] = useState<PlayerPrefs>(() => loadPrefs(lang));
@@ -621,7 +637,11 @@ export function Player({
   const [subtitleChoice, setSubtitleChoice] = useState<string | null | undefined>(undefined);
   const autoSubtitle = pickSubtitleOption(subtitleOptions, prefs.subtitleLang, lang);
   const subtitleId = subtitleChoice === undefined ? autoSubtitle : subtitleChoice;
-  const [subtitleDelay, setSubtitleDelay] = useState(0);
+  /** Delay set by hand belongs to the file it was set for: another file starts at zero. */
+  const [delayPick, setDelayPick] = useState<{ url: string | null; delay: number }>({
+    url: null,
+    delay: 0,
+  });
 
   /** Files the viewer skipped with "try another" (out of sync, wrong version…). */
   const [skippedSubs, setSkippedSubs] = useState<ReadonlySet<string>>(new Set());
@@ -674,6 +694,11 @@ export function Player({
       prevQuery?.queryKey[1] === subtitleId ? prev : undefined,
   });
   const activeSub = subtitleId ? (pickQ.data?.url ?? null) : null;
+  const subtitleDelay = delayPick.url === activeSub ? delayPick.delay : 0;
+  const setSubtitleDelay = useCallback(
+    (delay: number) => setDelayPick({ url: activeSub, delay }),
+    [activeSub],
+  );
   useEffect(() => {
     if (activeSub) pickedSub.current = activeSub;
   }, [activeSub]);
@@ -835,7 +860,8 @@ export function Player({
     onSwitch: (href, url, fileName) => {
       // Carry on from the same moment on the new source.
       const el = video.current;
-      if (el && el.currentTime > 1) pendingSeek.current = el.currentTime;
+      if (el && el.currentTime > 1)
+        pendingSeek.current = verifiedRef.current ? el.currentTime : startAtRef.current;
       if (url) setTorrentUrls((m) => ({ ...m, [href]: url }));
       if (url && fileName) setTorrentFiles((m) => ({ ...m, [href]: fileName }));
       setChosen(href);
@@ -962,18 +988,56 @@ export function Player({
     const href = currentHref;
     const from = el.currentTime;
     const id = setInterval(() => {
-      if (el.paused || el.currentTime - from < 4) return;
+      if (el.paused || el.currentTime - from < AUDIO_CHECK_SECONDS) return;
       clearInterval(id);
       audioChecked.current = src;
-      const fileHasAudio = mediaQ.data ? mediaQ.data.audio.length > 0 : null;
-      const decoded = audioDecoded(el);
-      if (fileHasAudio === false || decoded === false) {
-        setNotice(t('player.noAudio'));
-        failRef.current(href, 'media');
+      const verdict = audioVerdict({
+        fileHasAudio: mediaQ.data ? mediaQ.data.audio.length > 0 : null,
+        decoded: audioDecoded(el),
+      });
+      if (verdict === 'ok') {
+        setAudioOkFor(src);
+        return;
       }
-    }, 1000);
+      setNotice(t('player.noAudio'));
+      // No audio track at all: converting can't help, so go straight to the next source.
+      failRef.current(href, verdict === 'none' ? 'network' : 'media');
+    }, 500);
     return () => clearInterval(id);
   }, [hasStarted, src, currentHref, mediaQ.data, t]);
+
+  // ── Pre-flight: show the video once it plays, has sound and its subtitles are settled ──
+  const subsSettled = subtitlesSettled({
+    wanted: Boolean(wantedLang) && Boolean(current),
+    synced: currentSynced,
+    exploring: explorer === 'exploring',
+    status: subtitleStatus,
+    hasActiveFile: Boolean(activeSub),
+    fileLoaded: Boolean(cuesQ.data),
+    fileFailed: cuesQ.isError,
+  });
+  const preflightDone =
+    startedFor !== null && startedFor === currentHref && audioOkFor === src && subsSettled;
+  // Once the checks pass (or there is nothing left to check), the video is shown for good.
+  if (!verified && (preflightDone || noSourceLeft)) setVerified(true);
+  const revealed = useRef(false);
+  useEffect(() => {
+    if (!verified || revealed.current) return;
+    revealed.current = true;
+    const el = video.current;
+    if (!el) return;
+    el.muted = prefs.muted;
+    // It played muted behind the loader: go back to where the viewer meant to start.
+    if (!hlsRef.current && el.currentTime > startAtRef.current + 1.5) {
+      el.currentTime = startAtRef.current;
+    }
+  }, [verified, prefs.muted]);
+  // Never hold the viewer for long: whatever is still unsettled finishes in the background.
+  useEffect(() => {
+    if (verified || !startedFor) return;
+    const id = setTimeout(() => setVerified(true), PREFLIGHT_MAX_MS);
+    return () => clearTimeout(id);
+  }, [verified, startedFor]);
 
   // ── Media element events ───────────────────────────────────────────────────
   const onPlaying = () => {
@@ -984,6 +1048,7 @@ export function Player({
     if (started.current || !current) return;
     started.current = true;
     setHasStarted(true);
+    setStartedFor(current.href);
     setChosen(current.href);
     setPreferred(titleKey, {
       href: current.href,
@@ -1034,7 +1099,7 @@ export function Player({
     setDuration(el.duration || 0);
     el.playbackRate = rate;
     el.volume = prefs.volume;
-    el.muted = prefs.muted;
+    el.muted = !verifiedRef.current || prefs.muted;
     if (pendingSeek.current > 0 && !hlsRef.current) {
       el.currentTime = pendingSeek.current;
       pendingSeek.current = 0;
@@ -1092,7 +1157,9 @@ export function Player({
         ? t('player.converting')
         : !hasStarted && !ready
           ? t('player.starting')
-          : null;
+          : !verified
+            ? t('player.preparing')
+            : null;
 
   // Peers and speed under the spinner while a torrent connects or buffers.
   const statsHash = current?.kind === 'torrent' ? current.torrent?.infoHash : undefined;
@@ -1136,6 +1203,7 @@ export function Player({
         ref={video}
         playsInline
         autoPlay
+        muted={!verified || prefs.muted}
         className="absolute inset-0 size-full bg-transparent object-contain"
         onClick={() => (menu ? setMenu(null) : togglePlay())}
         onDoubleClick={toggleFullscreen}
@@ -1159,8 +1227,9 @@ export function Player({
         onEnded={onEnded}
         onRateChange={() => setRate(video.current?.playbackRate ?? 1)}
         onVolumeChange={() => {
+          // Not while it is held muted behind the loader: that isn't the viewer's choice.
           const el = video.current;
-          if (el) setPrefs({ volume: el.volume, muted: el.muted });
+          if (el && verifiedRef.current) setPrefs({ volume: el.volume, muted: el.muted });
         }}
         onError={() => {
           // Ignore errors from a previous source still unloading.
@@ -1170,6 +1239,27 @@ export function Player({
           fail(currentHref, 'media');
         }}
       />
+
+      {/* Pre-flight: the video plays under this until its sound and subtitles are checked. */}
+      {!verified && hasStarted && !noSourceLeft && !showAlt && (
+        <div className="absolute inset-0 z-[70] bg-black">
+          {request.backdrop && (
+            <img
+              src={request.backdrop}
+              alt=""
+              className="absolute inset-0 size-full object-cover opacity-30"
+            />
+          )}
+          <button
+            type="button"
+            onClick={close}
+            aria-label={t('common.close')}
+            className="absolute top-4 left-4 grid size-11 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
+          >
+            <Icon name="back" className="size-6" />
+          </button>
+        </div>
+      )}
 
       {/* Subtitles */}
       {cueText && (
@@ -1202,7 +1292,7 @@ export function Player({
         !noStreams &&
         !exhausted &&
         !onlyTorrentsNoServer && (
-          <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <div className="pointer-events-none absolute inset-0 z-[71] grid place-items-center">
             <div className="flex flex-col items-center gap-2">
               <LogoLoader size={hasStarted ? 'md' : 'lg'} label={status} />
               {statsLine && <p className="text-xs text-white/60 tabular-nums">{statsLine}</p>}

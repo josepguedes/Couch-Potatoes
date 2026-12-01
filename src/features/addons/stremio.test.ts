@@ -64,6 +64,20 @@ describe('listableCatalogs', () => {
     expect(listableCatalogs(addon).map((c) => c.id)).toEqual(['a', 'b']);
     expect(listableCatalogs({ ...addon, resources: ['stream'] })).toEqual([]);
   });
+
+  it('leaves out catalogs that list the contents of a debrid account', () => {
+    const addon = {
+      resources: ['catalog'],
+      catalogs: [
+        { type: 'movie', id: 'torbox_watchlist_catalog', name: 'TRB Watchlist' },
+        { type: 'series', id: 'rd_watchlist', name: null },
+        { type: 'movie', id: 'mylib', name: 'My Library' },
+        { type: 'movie', id: 'popular', name: 'Popular Movies' },
+        { type: 'series', id: 'hdrezka', name: 'Trending series' },
+      ],
+    } as unknown as Addon;
+    expect(listableCatalogs(addon).map((c) => c.id)).toEqual(['popular', 'hdrezka']);
+  });
 });
 
 describe('parseMetas', () => {
