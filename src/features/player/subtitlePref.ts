@@ -1,5 +1,5 @@
 /** Which subtitle language to switch on by itself, from what the viewer chose before. */
-import { normalizeLang } from './subtitles';
+import { normalizeLang, priorityLanguages } from './subtitles';
 
 const base = (code: string) => normalizeLang(code).split('-')[0]!;
 
@@ -19,8 +19,7 @@ export function pickSubtitleOption(
   const chain = [
     want,
     ...ids.filter((id) => base(id) === base(want)),
-    ...(uiLang === 'pt' ? ['pt', 'pt-BR'] : [uiLang]),
-    'en',
+    ...priorityLanguages(uiLang),
   ];
   return chain.find((id) => ids.includes(id)) ?? null;
 }

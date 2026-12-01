@@ -74,6 +74,10 @@ describe('encoding and languages', () => {
     expect(normalizeLang('pob')).toBe('pt-BR');
     expect(languageRank('por', 'pt')).toBeLessThan(languageRank('pob', 'pt'));
     expect(languageRank('eng', 'en')).toBe(0);
+    // Portuguese and English always come before the other languages.
+    expect(languageRank('eng', 'pt')).toBeLessThan(languageRank('spa', 'pt'));
+    expect(languageRank('por', 'en')).toBeLessThan(languageRank('spa', 'en'));
+    expect(languageRank('eng', 'en')).toBeLessThan(languageRank('por', 'en'));
   });
 });
 
@@ -239,5 +243,47 @@ describe('embeddedTrackLang', () => {
   it('leaves a lone or other-language track alone', () => {
     expect(embeddedTrackLang(plain, [plain])).toBe('por');
     expect(embeddedTrackLang({ lang: 'eng', title: 'English' }, both)).toBe('eng');
+  });
+});
+
+describe('parseSubtitles robustness', () => {
+  it('keeps cues that are not separated by blank lines', () => {
+    const cues = parseSubtitles(
+      '1\n00:00:01,000 --> 00:00:02,000\nA\n2\n00:00:03,000 --> 00:00:04,000\nB\n',
+    );
+    expect(cues.map((c) => c.text)).toEqual(['A', 'B']);
+  });
+
+  it('keeps text after a stray blank line inside a cue', () => {
+    const cues = parseSubtitles(
+      '1\n00:00:01,000 --> 00:00:02,000\nLine one\n\nLine two\n\n2\n00:00:03,000 --> 00:00:04,000\nB\n',
+    );
+    expect(cues[0]!.text).toBe('Line one\nLine two');
+    expect(cues).toHaveLength(2);
+  });
+
+  it('decodes HTML entities', () => {
+    const [c] = parseSubtitles(
+      '1\n00:00:01,000 --> 00:00:02,000\nTom &amp; Jerry &#39;hi&#39;&nbsp;now\n',
+    );
+    expect(c!.text).toBe("Tom & Jerry 'hi' now");
+  });
+
+  it('reads UTF-16 files', () => {
+    const text = '1\n00:00:01,000 --> 00:00:02,000\nOlá\n';
+    const buf = new Uint16Array([0xfeff, ...[...text].map((ch) => ch.charCodeAt(0))]).buffer;
+    expect(parseSubtitles(decodeSubtitleBytes(buf))[0]!.text).toBe('Olá');
+  });
+});
+
+describe('pickWorkingSubtitle speed', () => {
+  it('does not wait for a slow file ranked below one that already works', async () => {
+    const never = new Promise<never>(() => undefined);
+    const load = (u: string) =>
+      u === 'slow'
+        ? never
+        : Promise.resolve({ cues: [{ start: 1, end: 5950, text: 'x' }], complete: true });
+    const pick = await pickWorkingSubtitle(['fast', 'slow'], load, 6000);
+    expect(pick.url).toBe('fast');
   });
 });

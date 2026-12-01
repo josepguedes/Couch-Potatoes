@@ -225,10 +225,11 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
     score -= 100;
   }
 
-  // Torrent health.
-  if (s.kind === 'torrent') {
-    if (info.seeders === 0) score -= 400;
-    else if (info.seeders !== null) score += Math.min(120, Math.log2(info.seeders + 1) * 15);
+  // Popularity: the source more people share is the one that starts fast and keeps going.
+  // Debrid addons list it too (👤), so it counts for direct links as well.
+  if (info.seeders !== null) {
+    if (info.seeders === 0 && s.kind === 'torrent') score -= 400;
+    else score += Math.min(160, Math.log2(info.seeders + 1) * 17);
   }
 
   return Math.round(score);

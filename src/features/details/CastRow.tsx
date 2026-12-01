@@ -1,43 +1,67 @@
+import { useState } from 'react';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { useI18n } from '@/i18n/i18n';
 import { tmdbImage } from '@/lib/tmdb/images';
 import type { CastMember } from '@/lib/tmdb/types';
 import { initials } from '@/lib/avatar';
 
+function Face({ p, className }: { p: CastMember; className: string }) {
+  const img = tmdbImage(p.profile_path, 'w185');
+  return img ? (
+    <LoadingImage src={img} alt="" loading="lazy" className={`${className} object-cover`} />
+  ) : (
+    <div className={`${className} bg-surface-2 text-muted grid place-items-center font-semibold`}>
+      {initials(p.name)}
+    </div>
+  );
+}
+
+const PREVIEW = 10;
+
+/** A tidy two-column grid of chips (photo, name, character) that fills the side column. */
 export function CastRow({ cast }: { cast: CastMember[] | undefined }) {
   const { t } = useI18n();
-  const people = (cast ?? []).slice(0, 18);
+  const [all, setAll] = useState(false);
+  const people = (cast ?? []).slice(0, 24);
   if (!people.length) return null;
+  const shown = all ? people : people.slice(0, PREVIEW);
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="text-lg font-semibold sm:text-xl">{t('details.cast')}</h2>
-      <ul className="flex [scrollbar-width:none] gap-3 overflow-x-auto pb-2 [&::-webkit-scrollbar]:hidden">
-        {people.map((p) => {
+    <section className="w-full min-w-0 self-start">
+      <h2 className="mb-3 flex items-baseline gap-2 text-lg font-semibold sm:text-xl">
+        {t('details.cast')}
+        <span className="text-muted text-sm font-medium tabular-nums">{people.length}</span>
+      </h2>
+      <ul className="grid grid-cols-1 gap-2 min-[480px]:grid-cols-2">
+        {shown.map((p) => {
           const role = p.character ?? p.roles?.[0]?.character;
-          const img = tmdbImage(p.profile_path, 'w185');
           return (
-            <li key={p.id} className="w-28 shrink-0 sm:w-32">
-              <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl">
-                {img ? (
-                  <LoadingImage
-                    src={img}
-                    alt=""
-                    loading="lazy"
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <div className="text-muted grid size-full place-items-center text-2xl font-semibold">
-                    {initials(p.name)}
-                  </div>
-                )}
+            <li
+              key={p.id}
+              className="group hover:border-accent/40 flex min-w-0 items-center gap-3 rounded-2xl border border-white/5 bg-white/[0.04] p-2 pr-3 transition-[background-color,border-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-white/[0.08]"
+            >
+              <Face
+                p={p}
+                className="group-hover:ring-accent/60 size-11 shrink-0 overflow-hidden rounded-full text-sm ring-2 ring-white/10 transition-shadow"
+              />
+              <div className="min-w-0 leading-tight">
+                <p className="truncate text-sm font-semibold">{p.name}</p>
+                {role && <p className="text-muted mt-0.5 truncate text-xs">{role}</p>}
               </div>
-              <p className="mt-2 line-clamp-1 text-sm font-medium">{p.name}</p>
-              {role && <p className="text-muted line-clamp-2 text-xs">{role}</p>}
             </li>
           );
         })}
       </ul>
+      {people.length > PREVIEW && (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          aria-expanded={all}
+          className="hover:border-accent/50 hover:text-accent mt-3 inline-flex min-h-9 w-full items-center justify-center gap-1.5 rounded-xl border border-white/10 text-sm font-semibold text-white/80 transition-colors"
+        >
+          {all ? t('details.hideCast') : `${t('details.showCast')} (${people.length})`}
+        </button>
+      )}
     </section>
   );
 }

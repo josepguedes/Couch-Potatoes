@@ -2,7 +2,11 @@
  * Getting playback going before and right after Play is pressed: the ranking context,
  * warming the chosen server up on hover, and checking which direct links answer.
  */
+import type { QueryClient } from '@tanstack/react-query';
 import { raceTorrents } from '@/features/addons/streamingServer';
+import { fetchSubtitles, languageRank, normalizeLang, priorityLanguages } from './subtitles';
+import { scoreSubtitle } from './subtitleMatch';
+import type { StreamSubtitle } from '@/features/addons/stremio';
 import { getFailed, getPreferred } from './cache';
 import { estimateBandwidth, mediaSupport } from './device';
 import {
@@ -67,6 +71,50 @@ export function warmUp(opts: {
     } catch {
       // not a URL we can preconnect to
     }
+  }
+}
+
+/**
+ * Downloads the subtitle files most likely to be wanted (the viewer's language, best match
+ * for the chosen source first) into the query cache the player reads, so they show with no
+ * wait once the video starts. Failures are ignored: the player looks again by itself.
+ */
+export function preloadSubtitleFiles(
+  queryClient: QueryClient,
+  subs: StreamSubtitle[] | undefined,
+  opts: {
+    uiLang: string;
+    preferredLang: string;
+    fileName?: string | null;
+    serverUrl: string | null;
+  },
+  count = 3,
+): void {
+  if (!subs?.length || opts.preferredLang === '') return;
+  const want = normalizeLang(opts.preferredLang || opts.uiLang);
+  const inLang = (l: string) => (s: StreamSubtitle) =>
+    normalizeLang(s.lang) === l || normalizeLang(s.lang).startsWith(`${l}-`);
+  // The wanted language; when the title has none, Portuguese and English, in that order.
+  const pool =
+    [want, ...priorityLanguages(opts.uiLang)]
+      .map((l) => subs.filter(inLang(l)))
+      .find((list) => list.length > 0) ?? [];
+  const best = pool
+    .map((s) => ({ s, m: scoreSubtitle(s, { fileName: opts.fileName }) }))
+    .sort(
+      (a, b) =>
+        b.m.score - a.m.score ||
+        languageRank(a.s.lang, opts.uiLang) - languageRank(b.s.lang, opts.uiLang),
+    )
+    .slice(0, count);
+  for (const { s } of best) {
+    void queryClient
+      .prefetchQuery({
+        queryKey: ['subtitle-file', s.url],
+        queryFn: ({ signal }) => fetchSubtitles(s.url, opts.serverUrl, signal),
+        staleTime: Infinity,
+      })
+      .catch(() => undefined);
   }
 }
 

@@ -1,7 +1,12 @@
 import { useTitleProgress } from '@/features/library/hooks';
 import { canResume, firstEpisode, type EpisodeRef } from '@/features/library/progress';
 import { findImdbId } from '@/features/addons/cinemeta';
-import { useQuery } from '@tanstack/react-query';
+import { stremioType, videoId, type StreamSubtitle } from '@/features/addons/stremio';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect } from 'react';
+import { useEnabledAddons } from '@/features/addons/hooks';
+import { useI18n } from '@/i18n/i18n';
+import { loadPrefs } from './prefs';
 import { tmdbImage } from '@/lib/tmdb/images';
 import { isUnreleased } from '@/features/upcoming/release';
 import {
@@ -14,8 +19,14 @@ import {
 } from '@/lib/tmdb/types';
 import { usePlayer } from './context';
 import { getServerUrl } from '@/features/addons/streamingServer';
-import { useHasStreamAddons, useServerAvailable, useStreams } from './streams';
-import { titleKeyOf, warmUp } from './warmup';
+import {
+  prefetchSubtitles,
+  subtitlesQueryKey,
+  useHasStreamAddons,
+  useServerAvailable,
+  useStreams,
+} from './streams';
+import { preloadSubtitleFiles, titleKeyOf, warmUp } from './warmup';
 
 /** Everything the details page needs to start playback of a movie or series. */
 export function usePlayTitle(
@@ -58,8 +69,30 @@ export function usePlayTitle(
   const serverQ = useServerAvailable();
   const runtimeMin = movie?.runtime ?? tv?.episode_run_time?.[0] ?? null;
 
+  // Subtitles are listed while the page is open, so they are known by the time Play is pressed.
+  const queryClient = useQueryClient();
+  const { data: addons } = useEnabledAddons();
+  const { lang } = useI18n();
+  const subsKey = canPlay && prefetch && imdbId && addons ? imdbId : null;
+  useEffect(() => {
+    if (subsKey && addons)
+      void prefetchSubtitles(queryClient, addons, kind, subsKey, target).catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by title and episode only
+  }, [subsKey, addons, kind, target?.season, target?.episode]);
+
   /** Hover / focus on Play: open the best server now so playback starts at once. */
-  const warm = () =>
+  const warm = () => {
+    if (imdbId && addons) {
+      const type = stremioType(kind);
+      const id = videoId(imdbId, target ?? undefined);
+      const subs = queryClient.getQueryData<StreamSubtitle[]>(subtitlesQueryKey(type, id, addons));
+      preloadSubtitleFiles(queryClient, subs, {
+        uiLang: lang,
+        preferredLang: loadPrefs(lang).subtitleLang,
+        fileName: streamsQ.data?.[0]?.filename,
+        serverUrl: serverQ.data === true ? getServerUrl() : null,
+      });
+    }
     warmUp({
       titleKey: titleKeyOf(kind, details.id),
       runtimeMin,
@@ -67,6 +100,7 @@ export function usePlayTitle(
       serverUrl: getServerUrl(),
       serverAvailable: serverQ.data === true,
     });
+  };
 
   const start = (ep: EpisodeRef | null, startAt = 0) => {
     if (!imdbId) return;

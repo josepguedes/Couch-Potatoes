@@ -5,6 +5,7 @@ import { useI18n } from '@/i18n/i18n';
 const TABS: { to: string; key: MessageKey; end?: boolean }[] = [
   { to: '/admin', key: 'admin.tabs.members', end: true },
   { to: '/admin/addons', key: 'admin.tabs.addons' },
+  { to: '/admin/themes', key: 'admin.tabs.themes' },
   { to: '/admin/diagnose', key: 'admin.tabs.diagnose' },
 ];
 
