@@ -1,4 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from '@/components/toast/toast';
+import { useI18n } from '@/i18n/i18n';
 import type { Addon } from '@/lib/database.types';
 import {
   fetchAddons,
@@ -60,6 +62,7 @@ export function usePreviewManifest() {
 
 export function useInstallAddon() {
   const invalidate = useInvalidateAddons();
+  const { t } = useI18n();
   return useMutation({
     mutationFn: ({
       url,
@@ -70,15 +73,21 @@ export function useInstallAddon() {
       manifest: ParsedManifest;
       position: number;
     }) => installAddon(url, manifest, position),
+    onSuccess: (_d, { manifest }) =>
+      toast.success(t('toast.addonInstalled'), { detail: manifest.name }),
+    onError: () => toast.error(t('toast.error')),
     onSettled: invalidate,
   });
 }
 
 export function useRefreshAddon() {
   const invalidate = useInvalidateAddons();
+  const { t } = useI18n();
   return useMutation({
     mutationFn: async (addon: Addon) =>
       updateAddonManifest(addon.id, await fetchManifest(addon.manifest_url)),
+    onSuccess: () => toast.success(t('toast.addonUpdated')),
+    onError: () => toast.error(t('toast.error')),
     onSettled: invalidate,
   });
 }
@@ -111,5 +120,11 @@ export function useReorderAddons() {
 
 export function useRemoveAddon() {
   const invalidate = useInvalidateAddons();
-  return useMutation({ mutationFn: removeAddon, onSettled: invalidate });
+  const { t } = useI18n();
+  return useMutation({
+    mutationFn: removeAddon,
+    onSuccess: () => toast.info(t('toast.addonRemoved')),
+    onError: () => toast.error(t('toast.error')),
+    onSettled: invalidate,
+  });
 }

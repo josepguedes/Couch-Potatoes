@@ -12,5 +12,6 @@ export const env = {
   supabaseUrl: raw.VITE_SUPABASE_URL ?? '',
   supabaseAnonKey: raw.VITE_SUPABASE_ANON_KEY ?? '',
   jellyfinUrl: import.meta.env.VITE_JELLYFIN_URL || undefined,
+  contactEmail: import.meta.env.VITE_CONTACT_EMAIL || undefined,
   streamingServerUrl: import.meta.env.VITE_STREAMING_SERVER_URL || undefined,
 } as const;

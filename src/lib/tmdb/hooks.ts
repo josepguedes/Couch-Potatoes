@@ -15,14 +15,25 @@ import type {
 
 const HOUR = 60 * 60 * 1000;
 
+/** How often what is "new" is looked at again while the page stays open. */
+export const LIVE_MS = 30 * 60 * 1000;
+
 /** Single TMDB resource, cached per language. */
-export function useTmdb<T>(path: string | null, params: Params = {}, staleTime = HOUR) {
+export function useTmdb<T>(
+  path: string | null,
+  params: Params = {},
+  staleTime = HOUR,
+  /** Ask again every so often (and when the tab is opened again), for lists that change. */
+  refreshMs?: number,
+) {
   const { lang } = useI18n();
   return useQuery({
     queryKey: ['tmdb', lang, path, params],
     queryFn: ({ signal }) => tmdbGet<T>(path!, lang, params, signal),
     enabled: path !== null,
-    staleTime,
+    staleTime: refreshMs ? Math.min(staleTime, refreshMs) : staleTime,
+    refetchInterval: refreshMs,
+    refetchOnWindowFocus: refreshMs ? true : undefined,
   });
 }
 
@@ -69,11 +80,16 @@ export function useMovie(id: number) {
   });
 }
 
-export function useTv(id: number) {
-  return useTmdb<TvDetails>(`tv/${id}`, {
-    append_to_response: 'aggregate_credits,videos,recommendations,content_ratings,external_ids',
-    include_video_language: 'pt,en,null',
-  });
+export function useTv(id: number, refreshMs?: number) {
+  return useTmdb<TvDetails>(
+    `tv/${id}`,
+    {
+      append_to_response: 'aggregate_credits,videos,recommendations,content_ratings,external_ids',
+      include_video_language: 'pt,en,null',
+    },
+    HOUR,
+    refreshMs,
+  );
 }
 
 export function useSeason(tvId: number, season: number | null) {
@@ -114,6 +130,8 @@ export type RowDef = {
     | 'home.popularSeries'
     | 'home.onTheAir'
     | 'home.anime'
+    | 'anime.newSeasons'
+    | 'anime.films'
     | 'home.topRated';
 };
 
@@ -142,6 +160,24 @@ export const HOME_ROWS: RowDef[] = [
     params: { ...animeParams(), sort_by: 'popularity.desc' },
     kind: 'tv',
     titleKey: 'home.anime',
+  },
+  {
+    id: 'animeNew',
+    path: 'discover/tv',
+    params: {
+      ...animeParams(),
+      'first_air_date.gte': `${new Date().getFullYear() - 1}-01-01`,
+      sort_by: 'popularity.desc',
+    },
+    kind: 'tv',
+    titleKey: 'anime.newSeasons',
+  },
+  {
+    id: 'animeFilms',
+    path: 'discover/movie',
+    params: { ...animeParams(), sort_by: 'popularity.desc', 'vote_count.gte': 100 },
+    kind: 'movie',
+    titleKey: 'anime.films',
   },
   { id: 'top', path: 'movie/top_rated', kind: 'movie', titleKey: 'home.topRated' },
 ];

@@ -108,6 +108,15 @@ export type Addon = {
   updated_at: string;
 };
 
+export type ThemeMode = 'auto' | 'on' | 'off';
+
+export type SiteTheme = {
+  id: string;
+  mode: ThemeMode;
+  snow: boolean;
+  updated_at: string;
+};
+
 type AddonFields = Omit<
   Addon,
   'id' | 'enabled' | 'position' | 'added_by' | 'created_at' | 'updated_at'
@@ -152,6 +161,7 @@ export type Database = {
         AddonFields & Partial<Pick<Addon, 'enabled' | 'position'>>,
         Partial<AddonFields & Pick<Addon, 'enabled' | 'position'>>
       >;
+      site_themes: Table<SiteTheme, never, Partial<Pick<SiteTheme, 'mode' | 'snow'>>>;
     };
     Views: Record<never, never>;
     Functions: {

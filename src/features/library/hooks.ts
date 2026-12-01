@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from '@/components/toast/toast';
 import { useUser } from '@/features/auth/auth-context';
+import { useI18n } from '@/i18n/i18n';
 import type { MediaType, WatchlistItem, WatchProgress } from '@/lib/database.types';
 import {
   addToWatchlist,
@@ -36,7 +38,8 @@ export function useToggleWatchlist() {
   const user = useUser();
   const queryClient = useQueryClient();
   const key = libraryKeys.watchlist(user.id);
-  return useMutation({
+  const { t } = useI18n();
+  const mutation = useMutation({
     mutationFn: ({
       tmdbId,
       mediaType,
@@ -66,9 +69,27 @@ export function useToggleWatchlist() {
       );
       return { previous };
     },
-    onError: (_e, _v, ctx) => ctx?.previous && queryClient.setQueryData(key, ctx.previous),
+    onError: (_e, _v, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(key, ctx.previous);
+      toast.error(t('toast.error'));
+    },
+    onSuccess: (_d, { tmdbId, mediaType, add }) => {
+      if (add) {
+        toast.success(t('toast.addedLater'), {
+          action: { label: t('toast.viewLibrary'), href: '/library' },
+        });
+      } else {
+        toast.info(t('toast.removedLater'), {
+          action: {
+            label: t('toast.undo'),
+            onClick: () => mutation.mutate({ tmdbId, mediaType, add: true }),
+          },
+        });
+      }
+    },
     onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
   });
+  return mutation;
 }
 
 // ─── Continue watching ────────────────────────────────────────────────────────
@@ -118,8 +139,11 @@ export function useProgressWriter() {
 
 export function useRemoveProgress() {
   const writer = useProgressWriter();
+  const { t } = useI18n();
   return useMutation({
     mutationFn: ({ tmdbId, mediaType }: { tmdbId: number; mediaType: MediaType }) =>
       writer.remove(tmdbId, mediaType),
+    onSuccess: () => toast.info(t('toast.progressRemoved')),
+    onError: () => toast.error(t('toast.error')),
   });
 }

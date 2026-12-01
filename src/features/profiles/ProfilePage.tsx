@@ -1,5 +1,11 @@
-import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import {
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Avatar } from '@/components/Avatar';
 import { RoleBadge } from '@/components/RoleBadge';
 import { isAdminRole } from '@/features/admin/permissions';
@@ -8,6 +14,7 @@ import { Button } from '@/components/ui/Button';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
+import { toast } from '@/components/toast/toast';
 import { useUser } from '@/features/auth/auth-context';
 import { authErrorKey } from '@/features/auth/errors';
 import { field, MIN_PASSWORD_LENGTH, useFormStatus } from '@/features/auth/useFormStatus';
@@ -67,42 +74,153 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto grid max-w-5xl gap-6 lg:grid-cols-[1fr_20rem]">
-      <div className="cp-stagger flex flex-col gap-6">
-        <h1 className="text-3xl font-bold">{t('nav.profile')}</h1>
-        {isAdminRole(profile.role) && (
-          <Link
-            to="/admin"
-            className="border-accent/40 bg-accent/10 hover:bg-accent/15 flex items-center justify-between rounded-2xl border p-5"
-          >
-            <span>
-              <span className="text-accent block font-semibold">{t('nav.admin')}</span>
-              <span className="text-muted text-sm">{t('admin.subtitle')}</span>
-            </span>
-            <span aria-hidden className="text-accent text-2xl">
-              →
-            </span>
-          </Link>
-        )}
-        <AvatarCard name={profile.display_name} url={profile.avatar_url} role={profile.role} />
-        <StatsRow />
-        <PlaybackCard />
-        <DetailsCard
-          key={profile.updated_at}
-          displayName={profile.display_name}
-          language={profile.preferred_language}
-        />
-        <PasswordCard />
-        <SignOutCard />
-      </div>
-      <FamilyCard />
+    <div className="mx-auto flex max-w-5xl flex-col gap-6">
+      <ProfileHeader name={profile.display_name} url={profile.avatar_url} role={profile.role} />
+      <ProfileSections
+        panels={{
+          overview: (
+            <div className="flex flex-col gap-6">
+              {isAdminRole(profile.role) && (
+                <Link
+                  to="/admin"
+                  className="border-accent/40 bg-accent/10 hover:bg-accent/15 flex items-center justify-between rounded-2xl border p-5"
+                >
+                  <span>
+                    <span className="text-accent block font-semibold">{t('nav.admin')}</span>
+                    <span className="text-muted text-sm">{t('admin.subtitle')}</span>
+                  </span>
+                  <span aria-hidden className="text-accent text-2xl">
+                    →
+                  </span>
+                </Link>
+              )}
+              <StatsRow />
+              <FamilyCard />
+            </div>
+          ),
+          profile: (
+            <div className="flex flex-col gap-6">
+              <AvatarCard
+                name={profile.display_name}
+                url={profile.avatar_url}
+                role={profile.role}
+              />
+              <DetailsCard
+                key={profile.updated_at}
+                displayName={profile.display_name}
+                language={profile.preferred_language}
+              />
+            </div>
+          ),
+          playback: <PlaybackCard />,
+          security: (
+            <div className="flex flex-col gap-6">
+              <PasswordCard />
+              <SignOutCard />
+            </div>
+          ),
+        }}
+      />
     </div>
   );
 }
 
-function AvatarCard({ name, url, role }: { name: string; url: string | null; role: AppRole }) {
-  const { t } = useI18n();
+const SECTIONS = [
+  { id: 'overview', label: 'profile.tabs.overview' },
+  { id: 'profile', label: 'profile.tabs.profile' },
+  { id: 'playback', label: 'profile.tabs.playback' },
+  { id: 'security', label: 'profile.tabs.security' },
+] as const satisfies readonly { id: string; label: MessageKey }[];
+type SectionId = (typeof SECTIONS)[number]['id'];
+
+/** Who you are, always visible: picture, name, role and e-mail. */
+function ProfileHeader({ name, url, role }: { name: string; url: string | null; role: AppRole }) {
   const user = useUser();
+  return (
+    <header className="border-border bg-surface flex items-center gap-4 rounded-2xl border p-4 sm:gap-5 sm:p-5">
+      <Avatar name={name} url={url} size="lg" />
+      <div className="min-w-0">
+        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold sm:text-3xl">
+          <span className="truncate">{name}</span> <RoleBadge role={role} />
+        </h1>
+        <p className="text-muted truncate text-sm">{user.email}</p>
+      </div>
+    </header>
+  );
+}
+
+/** The sections of the profile, one at a time; the one open is kept in the address (?tab=). */
+function ProfileSections({ panels }: { panels: Record<SectionId, ReactNode> }) {
+  const { t } = useI18n();
+  const [params, setParams] = useSearchParams();
+  const asked = params.get('tab');
+  const active: SectionId = SECTIONS.some((x) => x.id === asked)
+    ? (asked as SectionId)
+    : 'overview';
+  const open = (id: SectionId) =>
+    setParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+
+  // Arrow keys move between sections, as in any tab list.
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const step =
+      e.key === 'ArrowRight' || e.key === 'ArrowDown'
+        ? 1
+        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+          ? -1
+          : 0;
+    if (!step) return;
+    e.preventDefault();
+    const i = SECTIONS.findIndex((x) => x.id === active);
+    const next = SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]!;
+    open(next.id);
+    document.getElementById(`profile-tab-${next.id}`)?.focus();
+  };
+
+  return (
+    <div className="grid gap-6 lg:grid-cols-[13rem_1fr]">
+      <div
+        role="tablist"
+        aria-label={t('nav.profile')}
+        aria-orientation="vertical"
+        onKeyDown={onKeyDown}
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:px-0"
+      >
+        {SECTIONS.map((x) => {
+          const on = x.id === active;
+          return (
+            <button
+              key={x.id}
+              id={`profile-tab-${x.id}`}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-controls={`profile-panel-${x.id}`}
+              tabIndex={on ? 0 : -1}
+              onClick={() => open(x.id)}
+              className={`min-h-11 shrink-0 rounded-full px-5 text-left text-sm font-semibold whitespace-nowrap transition-colors lg:rounded-xl ${
+                on ? 'bg-accent text-bg' : 'text-muted hover:bg-surface hover:text-text'
+              }`}
+            >
+              {t(x.label)}
+            </button>
+          );
+        })}
+      </div>
+      <div
+        key={active}
+        id={`profile-panel-${active}`}
+        role="tabpanel"
+        aria-labelledby={`profile-tab-${active}`}
+        className="max-w-2xl min-w-0 animate-[cp-appear_.3s_ease-out]"
+      >
+        {panels[active]}
+      </div>
+    </div>
+  );
+}
+
+function AvatarCard({ name, url }: { name: string; url: string | null; role: AppRole }) {
+  const { t } = useI18n();
   const upload = useAvatarUpload();
   const remove = useAvatarRemove();
   const error = upload.error ?? remove.error;
@@ -122,10 +240,7 @@ function AvatarCard({ name, url, role }: { name: string; url: string | null; rol
       <div className="flex flex-col items-center gap-5 sm:flex-row">
         <Avatar name={name} url={url} size="xl" />
         <div className="flex flex-1 flex-col items-center gap-3 sm:items-start">
-          <p className="flex items-center gap-2 text-xl font-semibold">
-            {name} <RoleBadge role={role} />
-          </p>
-          <p className="text-muted text-sm">{user.email}</p>
+          <p className="text-muted text-sm">{t('profile.avatar.hint')}</p>
           <div className="flex flex-wrap gap-2">
             {/* A <label> opens the picker natively (more reliable than input.click()). */}
             <label
@@ -173,8 +288,11 @@ function DetailsCard({ displayName, language }: { displayName: string; language:
     if (!name || name === displayName) return;
     setSaved(false);
     await update.mutateAsync({ display_name: name }).then(
-      () => setSaved(true),
-      () => {},
+      () => {
+        setSaved(true);
+        toast.success(t('toast.profileUpdated'));
+      },
+      () => toast.error(t('toast.error')),
     );
   }
 
@@ -294,28 +412,26 @@ function FamilyCard() {
   const { data: family, isPending, isError } = useFamily();
 
   return (
-    <aside className="lg:pt-14">
-      <Card title={t('profile.family')}>
-        {isPending ? (
-          <Spinner className="text-accent size-6" />
-        ) : isError ? (
-          <Alert tone="error">{t('error.generic')}</Alert>
-        ) : (
-          <ul className="flex flex-col gap-3">
-            {family.map((member) => (
-              <li key={member.id} className="flex items-center gap-3">
-                <Avatar name={member.display_name} url={member.avatar_url} />
-                <span className="truncate font-medium">{member.display_name}</span>
-                {member.id === user.id && (
-                  <span className="bg-surface-2 text-muted ml-auto rounded-full px-2 py-0.5 text-xs">
-                    {t('profile.you')}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
-      </Card>
-    </aside>
+    <Card title={t('profile.family')}>
+      {isPending ? (
+        <Spinner className="text-accent size-6" />
+      ) : isError ? (
+        <Alert tone="error">{t('error.generic')}</Alert>
+      ) : (
+        <ul className="flex flex-col gap-3">
+          {family.map((member) => (
+            <li key={member.id} className="flex items-center gap-3">
+              <Avatar name={member.display_name} url={member.avatar_url} />
+              <span className="truncate font-medium">{member.display_name}</span>
+              {member.id === user.id && (
+                <span className="bg-surface-2 text-muted ml-auto rounded-full px-2 py-0.5 text-xs">
+                  {t('profile.you')}
+                </span>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
   );
 }

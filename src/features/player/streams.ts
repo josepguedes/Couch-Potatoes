@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query';
+import { OPENSUBTITLES_MANIFEST, searchSubtitles, type FileMatch } from './subtitleSearch';
+import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useEnabledAddons } from '@/features/addons/hooks';
 import {
   addonGet,
   parseStreams,
-  parseSubtitleList,
   resourceUrl,
   stremioType,
   supports,
@@ -12,6 +12,7 @@ import {
   type StreamSubtitle,
 } from '@/features/addons/stremio';
 import { checkServer, getServerUrl } from '@/features/addons/streamingServer';
+import { isTorrentio, strictTorrentioUrl } from '@/features/addons/torrentio';
 import type { Addon } from '@/lib/database.types';
 import type { MediaKind } from '@/lib/tmdb/types';
 import { getCachedStreams, setCachedStreams } from './cache';
@@ -22,9 +23,10 @@ export type EpisodeRef = { season: number; episode: number };
 export const videoKeyOf = (kind: MediaKind, imdbId: string, ep?: EpisodeRef | null) =>
   `${stremioType(kind)}:${videoId(imdbId, ep ?? undefined)}`;
 
-const addonsVersion = (addons: Addon[]) => addons.map((a) => `${a.id}@${a.updated_at}`).join(',');
+export const addonsVersion = (addons: Addon[]) =>
+  addons.map((a) => `${a.id}@${a.updated_at}`).join(',');
 
-async function fetchAllStreams(
+export async function fetchAllStreams(
   addons: Addon[],
   kind: MediaKind,
   imdbId: string,
@@ -35,11 +37,19 @@ async function fetchAllStreams(
   const id = videoId(imdbId, ep ?? undefined);
   const sources = addons.filter((a) => supports(a.manifest, 'stream', type, id));
   const results = await Promise.allSettled(
-    sources.map(async (addon) =>
-      parseStreams(await addonGet(resourceUrl(addon.manifest_url, 'stream', type, id), signal)).map(
-        (s): Candidate => ({ ...s, source: addon.name }),
-      ),
-    ),
+    sources.map(async (addon) => {
+      const ask = async (manifestUrl: string) =>
+        parseStreams(await addonGet(resourceUrl(manifestUrl, 'stream', type, id), signal));
+      let found: ReturnType<typeof parseStreams> = [];
+      if (isTorrentio(addon)) {
+        // Most-seeded first, without the releases that fail in a browser (remux, HDR, cam…).
+        // If that leaves nothing, the viewer's own settings are asked instead.
+        const strict = strictTorrentioUrl(addon.manifest_url);
+        if (strict !== addon.manifest_url) found = await ask(strict).catch(() => []);
+      }
+      if (found.length === 0) found = await ask(addon.manifest_url);
+      return found.map((s): Candidate => ({ ...s, source: addon.name }));
+    }),
   );
   const streams = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
   if (streams.length === 0 && results.some((r) => r.status === 'rejected')) {
@@ -94,14 +104,8 @@ export function useServerAvailable() {
   });
 }
 
-/**
- * Public OpenSubtitles addon, always asked so there are subtitles even when the family
- * hasn't installed a subtitles addon (skipped when it is installed already).
- */
-export const OPENSUBTITLES_MANIFEST = 'https://opensubtitles-v3.strem.io/manifest.json';
-
-/** What subtitle addons can match a file by (sent as `videoHash`, `videoSize`, `filename`). */
-export type FileMatch = { hash?: string | null; size?: number | null; filename?: string | null };
+export { OPENSUBTITLES_MANIFEST };
+export type { FileMatch };
 
 /** Manifest URLs of the subtitle addons for this video, plus OpenSubtitles. */
 export function subtitleAddonUrls(addons: Addon[], type: string, id: string): string[] {
@@ -112,7 +116,7 @@ export function subtitleAddonUrls(addons: Addon[], type: string, id: string): st
   return urls;
 }
 
-/** Every addon's subtitle list for one video (failing addons are skipped). */
+/** Every addon's subtitle list for one video (failing addons are skipped, after a retry). */
 export async function fetchSubtitleList(
   urls: string[],
   type: string,
@@ -120,24 +124,7 @@ export async function fetchSubtitleList(
   match: FileMatch | null,
   signal?: AbortSignal,
 ): Promise<StreamSubtitle[]> {
-  const extra = match
-    ? { videoHash: match.hash, videoSize: match.size, filename: match.filename }
-    : undefined;
-  const results = await Promise.allSettled(
-    urls.map(async (u) =>
-      parseSubtitleList(
-        (
-          (await addonGet(resourceUrl(u, 'subtitles', type, id, extra), signal)) as {
-            subtitles?: unknown;
-          }
-        )?.subtitles,
-      ),
-    ),
-  );
-  const seen = new Set<string>();
-  return results
-    .flatMap((r) => (r.status === 'fulfilled' ? r.value : []))
-    .filter((s) => !seen.has(s.url) && seen.add(s.url));
+  return (await searchSubtitles(urls, type, id, match, { signal })).subs;
 }
 
 /**
@@ -159,6 +146,31 @@ export function mergeSubtitleLists(
  * With `match` (the file's hash / size / name) the addons mark the ones made for that
  * exact file; without it the list comes faster but says nothing about sync.
  */
+export const subtitlesQueryKey = (
+  type: string,
+  id: string,
+  addons: Addon[],
+  match: FileMatch | null = null,
+) => ['subtitles', type, id, addonsVersion(addons), match] as const;
+
+/** Starts loading a title's subtitle list (and shares it with the player's own request). */
+export function prefetchSubtitles(
+  queryClient: QueryClient,
+  addons: Addon[],
+  kind: MediaKind,
+  imdbId: string,
+  ep: EpisodeRef | null,
+) {
+  const type = stremioType(kind);
+  const id = videoId(imdbId, ep ?? undefined);
+  const urls = subtitleAddonUrls(addons, type, id);
+  return queryClient.fetchQuery({
+    queryKey: subtitlesQueryKey(type, id, addons),
+    queryFn: ({ signal }) => fetchSubtitleList(urls, type, id, null, signal),
+    staleTime: 60 * 60 * 1000,
+  });
+}
+
 export function useAddonSubtitles(
   kind: MediaKind,
   imdbId: string,
@@ -172,7 +184,7 @@ export function useAddonSubtitles(
   const urls = subtitleAddonUrls(addons, type, id);
 
   return useQuery({
-    queryKey: ['subtitles', type, id, addonsVersion(addons), match],
+    queryKey: subtitlesQueryKey(type, id, addons, match),
     queryFn: ({ signal }) => fetchSubtitleList(urls, type, id, match, signal),
     enabled: !isPending && enabled,
     staleTime: 60 * 60 * 1000,

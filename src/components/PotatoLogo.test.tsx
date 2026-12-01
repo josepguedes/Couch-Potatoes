@@ -13,6 +13,6 @@ describe('PotatoLogo', () => {
   });
 
   it('is the potato inside posters while they load', () => {
-    expect(renderToStaticMarkup(<MiniPotato />)).toContain('class="cp-eyes"');
+    expect(renderToStaticMarkup(<MiniPotato />)).toContain('class="cp-shades"');
   });
 });

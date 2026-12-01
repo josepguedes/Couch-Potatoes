@@ -1,19 +1,24 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { LogoLoader } from '@/components/ui/LogoLoader';
+import { heroButton } from '@/components/ui/heroButton';
+import { Icon } from '@/features/player/icons';
 import { WatchlistButton } from '@/features/library/WatchlistButton';
 import { PlayButton } from '@/features/player/PlayButton';
 import { useI18n } from '@/i18n/i18n';
 import { useMovie, useTv } from '@/lib/tmdb/hooks';
 import { heroImage } from '@/lib/tmdb/images';
-import { detailsPath, kindOf, titleOf, yearOf, type MediaSummary } from '@/lib/tmdb/types';
+import { kindOf, titleOf, yearOf, type MediaSummary } from '@/lib/tmdb/types';
+import { InfoDialog } from './InfoDialog';
 import { Rating } from './PosterCard';
 
 const SLIDE_MS = 5000;
 
 const WatchSkeleton = () => (
-  <span aria-hidden className="inline-block h-12 w-32 animate-pulse rounded-lg bg-white/15" />
+  <span
+    aria-hidden
+    className="col-span-2 h-12 w-36 animate-pulse rounded-full bg-white/15 sm:col-auto"
+  />
 );
 
 /** "Watch" for the title on screen: the same button as on its page, once its details are in. */
@@ -31,6 +36,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
   const { t } = useI18n();
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
+  const [infoOpen, setInfoOpen] = useState(false);
   const count = items.length;
   const reduceMotion =
     typeof window !== 'undefined' &&
@@ -38,16 +44,16 @@ export function Hero({ items }: { items: MediaSummary[] }) {
 
   // Moves on every few seconds; stops while the pointer or focus is on it, or the tab is hidden.
   useEffect(() => {
-    if (count < 2 || paused || reduceMotion) return;
+    if (count < 2 || paused || infoOpen || reduceMotion) return;
     const id = setTimeout(() => {
       if (!document.hidden) setIndex((i) => (i + 1) % count);
     }, SLIDE_MS);
     return () => clearTimeout(id);
-  }, [index, count, paused, reduceMotion]);
+  }, [index, count, paused, infoOpen, reduceMotion]);
 
   if (count === 0) {
     return (
-      <div className="bg-surface -mx-4 -mt-6 grid h-[56vh] place-items-center lg:-mx-8">
+      <div className="bg-surface -mx-4 -mt-6 grid h-[62svh] place-items-center lg:-mx-8">
         <LogoLoader />
       </div>
     );
@@ -80,7 +86,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
                 alt=""
                 fetchPriority={i === 0 ? 'high' : 'low'}
                 loading={i === 0 ? 'eager' : 'lazy'}
-                className={`size-full object-cover object-top transition-transform duration-[6000ms] ease-out ${
+                className={`size-full object-cover object-[65%_center] transition-transform duration-[6000ms] ease-out sm:object-top ${
                   i === index ? 'scale-110' : 'scale-100'
                 }`}
               />
@@ -89,33 +95,37 @@ export function Hero({ items }: { items: MediaSummary[] }) {
         );
       })}
       <div className="from-bg via-bg/60 to-bg/10 absolute inset-0 bg-gradient-to-t" />
-      <div className="from-bg/90 via-bg/30 absolute inset-0 bg-gradient-to-r to-transparent" />
+      <div className="from-bg/90 via-bg/30 max-sm:from-bg/50 absolute inset-0 bg-gradient-to-r to-transparent" />
 
       <div
         key={item.id}
-        className="relative flex min-h-[56vh] max-w-2xl animate-[cp-rise_.7s_ease-out] flex-col justify-end gap-3 px-4 pt-24 pb-14 lg:px-8"
+        className="relative flex min-h-[62svh] max-w-3xl animate-[cp-rise_.7s_ease-out] flex-col justify-end gap-3 px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 2xl:max-w-4xl"
       >
         <p className="text-accent text-xs font-semibold tracking-widest uppercase">
           {t('home.heroLabel')}
         </p>
-        <h1 className="text-3xl font-extrabold drop-shadow sm:text-5xl">{titleOf(item)}</h1>
-        <div className="text-muted flex items-center gap-3 text-sm">
+        <h1 className="text-3xl leading-tight font-extrabold drop-shadow sm:text-5xl lg:text-6xl 2xl:text-7xl">
+          {titleOf(item)}
+        </h1>
+        <div className="text-muted flex flex-wrap items-center gap-3 text-sm sm:text-base">
           <Rating value={item.vote_average} />
           <span>{yearOf(item)}</span>
           <span>{t(kind === 'movie' ? 'catalogue.movie' : 'catalogue.series')}</span>
         </div>
-        <p className="text-text/90 line-clamp-3 text-sm sm:text-base">{item.overview}</p>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
+        <p className="text-text/90 line-clamp-3 max-w-2xl text-sm sm:text-base lg:line-clamp-4 lg:text-lg">
+          {item.overview}
+        </p>
+        <div className="mt-3 grid max-w-md grid-cols-2 gap-3 sm:flex sm:max-w-none sm:flex-wrap sm:items-center">
           {kind === 'movie' ? <MovieWatch id={item.id} /> : <TvWatch id={item.id} />}
-          <Link
-            to={detailsPath(kind, item.id)}
-            className="inline-flex min-h-12 items-center rounded-lg bg-white/15 px-6 font-semibold text-white backdrop-blur transition-[background-color,transform] hover:bg-white/25 active:scale-[0.97]"
-          >
+          <button type="button" onClick={() => setInfoOpen(true)} className={heroButton.glass}>
+            <Icon name="info" className="size-5" />
             {t('home.moreInfo')}
-          </Link>
+          </button>
           <WatchlistButton tmdbId={item.id} mediaType={kind} />
         </div>
       </div>
+
+      {infoOpen && <InfoDialog item={item} onClose={() => setInfoOpen(false)} />}
 
       {count > 1 && (
         <div className="absolute inset-x-0 bottom-4 flex justify-start gap-2 px-4 lg:px-8">

@@ -20,6 +20,7 @@ import {
   type TvDetails,
 } from '@/lib/tmdb/types';
 import { CastRow } from './CastRow';
+import { Facts } from './Facts';
 import { certification, formatRuntime, pickTrailer } from './pick';
 import { Seasons } from './Seasons';
 import { TrailerButton } from './TrailerButton';
@@ -138,7 +139,7 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <PlayButton details={details} kind={kind} />
               {trailer && <TrailerButton video={trailer} title={title} />}
               <WatchlistButton tmdbId={details.id} mediaType={kind} />
@@ -148,13 +149,18 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
       </header>
 
       <div className="flex min-w-0 flex-col gap-8">
-        <section>
-          <h2 className="mb-2 text-lg font-semibold sm:text-xl">{t('details.synopsis')}</h2>
-          <p className="text-text/90 max-w-3xl leading-relaxed">
-            {details.overview || t('details.noOverview')}
-          </p>
-        </section>
-        <CastRow cast={movie?.credits?.cast ?? tv?.aggregate_credits?.cast} />
+        <div className="grid items-start gap-8 lg:grid-cols-[1fr_27rem] lg:gap-10">
+          <div className="flex min-w-0 flex-col gap-6">
+            <section>
+              <h2 className="mb-2 text-lg font-semibold sm:text-xl">{t('details.synopsis')}</h2>
+              <p className="text-text/90 max-w-3xl leading-relaxed">
+                {details.overview || t('details.noOverview')}
+              </p>
+            </section>
+            <Facts details={details} kind={kind} />
+          </div>
+          <CastRow cast={movie?.credits?.cast ?? tv?.aggregate_credits?.cast} />
+        </div>
         {tv && <TvSeasons tv={tv} />}
       </div>
 

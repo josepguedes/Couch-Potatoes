@@ -63,23 +63,75 @@ export function parseSubtitles(raw: string): Cue[] {
     return parseAss(text).sort((x, y) => x.start - y.start);
   }
   const cues: Cue[] = [];
-  for (const block of text.split(/\n{2,}/)) {
-    const lines = block.split('\n').filter((l) => l.trim() !== '');
-    const timingIdx = lines.findIndex((l) => l.includes('-->'));
-    if (timingIdx < 0) continue;
-    const [a, b] = lines[timingIdx]!.split('-->');
-    const start = toSeconds(a ?? '');
-    const end = toSeconds(b ?? '');
-    if (start === null || end === null || end <= start) continue;
-    const body = lines
-      .slice(timingIdx + 1)
-      .join('\n')
-      .replace(/<[^>]+>/g, '') // <i>, <b>, <font …>, VTT voice tags
-      .replace(/\{\\[^}]*\}/g, '') // {\an8} style codes
-      .trim();
-    if (body) cues.push({ start, end, text: body });
+  // Cues start at a timing line. Blank lines normally end one, but badly made files leave
+  // them out (or put one inside a cue), so a cue also ends where the next one begins, and
+  // the counter line ("12") in front of that next timing line is not part of its text.
+  const lines = text.split('\n');
+  let cur: { start: number; end: number; body: string[] } | null = null;
+  const flush = () => {
+    if (cur) {
+      const body = cleanText(cur.body.join('\n'));
+      if (body) cues.push({ start: cur.start, end: cur.end, text: body });
+    }
+    cur = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (line.includes('-->')) {
+      flush();
+      const [a, b] = line.split('-->');
+      const start = toSeconds(a ?? '');
+      const end = toSeconds(b ?? '');
+      if (start !== null && end !== null && end > start) cur = { start, end, body: [] };
+    } else if (cur) {
+      if (line.trim() === '') {
+        // A blank line ends the cue unless more text follows before the next timing line.
+        let j = i + 1;
+        while (j < lines.length && lines[j]!.trim() === '') j++;
+        const next = lines[j] ?? '';
+        const nextStartsCue =
+          j >= lines.length ||
+          next.includes('-->') ||
+          /^\d+$/.test(next.trim()) ||
+          /^(NOTE|STYLE|REGION)\b/.test(next) ||
+          lines[j + 1]?.includes('-->');
+        if (nextStartsCue) flush();
+      } else if (/^\d+$/.test(line.trim()) && lines[i + 1]?.includes('-->')) {
+        flush();
+      } else {
+        cur.body.push(line);
+      }
+    }
   }
+  flush();
   return cues.sort((x, y) => x.start - y.start);
+}
+
+const ENTITIES: Record<string, string> = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: ' ',
+  lrm: '',
+  rlm: '',
+};
+
+/** Formatting tags, style codes and HTML entities out of a cue's text. */
+function cleanText(raw: string): string {
+  return raw
+    .replace(/<[^>]+>/g, '') // <i>, <b>, <font …>, VTT voice tags
+    .replace(/\{\\[^}]*\}/g, '') // {\an8} style codes
+    .replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+      if (e[0] === '#') {
+        const n = e[1]!.toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+        return Number.isFinite(n) && n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+      }
+      return ENTITIES[e.toLowerCase()] ?? m;
+    })
+    .replace(/[ \t]+\n/g, '\n')
+    .trim();
 }
 
 /** Cue showing at `time` (binary search; cues are sorted). */
@@ -108,6 +160,10 @@ export function cueAt(cues: Cue[], time: number): Cue | null {
 
 /** UTF-8 when valid, else Windows-1252 (common for Portuguese .srt files). */
 export function decodeSubtitleBytes(buf: ArrayBuffer): string {
+  // UTF-16 files (some tools save them that way) start with a byte-order mark.
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
+  if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
+  if (head[0] === 0xfe && head[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(buf);
   } catch {
@@ -126,11 +182,12 @@ export async function fetchSubtitles(
   serverUrl: string | null,
   signal?: AbortSignal,
 ): Promise<SubtitleFile> {
-  const get = async (u: string): Promise<SubtitleFile> => {
+  const get = async (u: string, ms: number, outer?: AbortSignal): Promise<SubtitleFile> => {
     // A host that never answers must not stall the whole list. Tracks inside the video are
     // read by our own server, which can take a while on a torrent: those get longer.
-    const limit = AbortSignal.timeout(isEmbeddedSubtitleUrl(u) ? 120_000 : 10_000);
-    const res = await fetch(u, { signal: signal ? AbortSignal.any([signal, limit]) : limit });
+    const limit = AbortSignal.timeout(isEmbeddedSubtitleUrl(u) ? 120_000 : ms);
+    const signals = [limit, signal, outer].filter((x): x is AbortSignal => Boolean(x));
+    const res = await fetch(u, { signal: AbortSignal.any(signals) });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const cues = parseSubtitles(decodeSubtitleBytes(await res.arrayBuffer()));
     const complete = res.headers.get('X-Subtitle-Complete') !== '0';
@@ -138,13 +195,34 @@ export async function fetchSubtitles(
     if (!cues.length && complete) throw new Error('No subtitles in the file');
     return { cues, complete };
   };
+  if (!serverUrl || isEmbeddedSubtitleUrl(url)) return get(url, 8_000);
+
+  // Straight from the host, but a blocked (CORS) or slow one must not cost seconds: the
+  // streaming server is asked too as soon as the first try fails, or hasn't answered in
+  // 1.5 s, and whichever returns a file first wins.
+  const loser = new AbortController();
+  const direct = get(url, 8_000, loser.signal);
+  const viaServer = () => get(subtitleProxyUrl(serverUrl, url), 8_000, loser.signal);
+  const hedge = new Promise<SubtitleFile>((resolve, reject) => {
+    const start = () => viaServer().then(resolve, reject);
+    const timer = setTimeout(start, 1_500);
+    direct.catch((err: unknown) => {
+      clearTimeout(timer);
+      if (err instanceof Error && err.message === 'No subtitles in the file') reject(err);
+      else start();
+    });
+  });
   try {
-    return await get(url);
+    return await Promise.any([direct, hedge]);
   } catch (err) {
-    // Blocked by CORS or odd encoding: let the streaming server fetch and convert it.
-    if (!serverUrl || signal?.aborted || isEmbeddedSubtitleUrl(url)) throw err;
-    if (err instanceof Error && err.message === 'No subtitles in the file') throw err;
-    return get(subtitleProxyUrl(serverUrl, url));
+    const errors = (err as AggregateError).errors ?? [];
+    throw (
+      errors.find((e: unknown) => e instanceof Error && e.message === 'No subtitles in the file') ??
+      errors[0] ??
+      err
+    );
+  } finally {
+    loser.abort();
   }
 }
 
@@ -175,32 +253,45 @@ export async function pickWorkingSubtitle(
   load: (url: string) => Promise<SubtitleFile>,
   duration: number,
   signal?: AbortSignal,
-  batch = 3,
+  ahead = 4,
 ): Promise<SubtitlePick> {
   let loose: SubtitlePick | null = null;
   let partial: SubtitlePick | null = null;
   let pending: SubtitlePick | null = null;
   const list = urls.slice(0, MAX_SUBTITLE_TRIES);
-  for (let i = 0; i < list.length; i += batch) {
-    const group = list.slice(i, i + batch);
-    const results = await Promise.allSettled(group.map(load));
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    for (const [j, r] of results.entries()) {
-      if (r.status !== 'fulfilled') continue;
-      const pick = { url: group[j]!, file: r.value };
-      if (!r.value.cues.length) {
-        pending ??= pick;
-        continue;
-      }
-      // A track still being extracted (a torrent is read as it downloads) only covers the
-      // start of the film: a complete file that fits beats it, so keep looking.
-      if (!r.value.complete) {
-        partial ??= pick;
-        continue;
-      }
-      if (fitsDuration(r.value.cues, duration)) return pick;
-      loose ??= pick;
+  // Several files download at once, but they are judged in order, so the best-ranked one
+  // that works is taken the moment it (and the ones ranked above it) have answered, without
+  // waiting for the slowest of a batch.
+  const jobs = new Map<number, Promise<PromiseSettledResult<SubtitleFile>>>();
+  const start = (i: number) => {
+    if (i < list.length && !jobs.has(i)) {
+      jobs.set(
+        i,
+        load(list[i]!).then(
+          (value) => ({ status: 'fulfilled' as const, value }),
+          (reason: unknown) => ({ status: 'rejected' as const, reason }),
+        ),
+      );
     }
+  };
+  for (let i = 0; i < list.length; i++) {
+    for (let k = i; k < i + ahead; k++) start(k);
+    const r = await jobs.get(i)!;
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    if (r.status !== 'fulfilled') continue;
+    const pick = { url: list[i]!, file: r.value };
+    if (!r.value.cues.length) {
+      pending ??= pick;
+      continue;
+    }
+    // A track still being extracted (a torrent is read as it downloads) only covers the
+    // start of the film: a complete file that fits beats it, so keep looking.
+    if (!r.value.complete) {
+      partial ??= pick;
+      continue;
+    }
+    if (fitsDuration(r.value.cues, duration)) return pick;
+    loose ??= pick;
   }
   const best = loose ?? partial ?? pending;
   if (!best) throw new Error('No working subtitles');
@@ -456,15 +547,12 @@ export function languageName(code: string, uiLang: string): string {
   }
 }
 
-/** Order: the app language first (pt-PT before pt-BR), then English, then the rest. */
+/** The languages looked for first, in the order they are tried: the app's, then the other. */
+export const priorityLanguages = (uiLang: string): string[] =>
+  uiLang === 'pt' ? ['pt', 'pt-BR', 'en'] : ['en', 'pt', 'pt-BR'];
+
+/** Order: Portuguese (pt-PT before pt-BR) and English first, the app's language leading. */
 export function languageRank(code: string, uiLang: string): number {
-  const n = normalizeLang(code);
-  if (uiLang === 'pt') {
-    if (n === 'pt') return 0;
-    if (n === 'pt-BR') return 1;
-    if (n === 'en') return 2;
-  } else if (n === 'en') {
-    return 0;
-  }
-  return 10;
+  const i = priorityLanguages(uiLang).indexOf(normalizeLang(code));
+  return i < 0 ? 10 : i;
 }

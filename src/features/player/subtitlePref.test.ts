@@ -19,6 +19,11 @@ describe('pickSubtitleOption', () => {
     expect(pickSubtitleOption(opts('en', 'es'), 'fr', 'pt')).toBe('en');
   });
 
+  it('falls back to Portuguese or English, never straight to another language', () => {
+    expect(pickSubtitleOption(opts('es', 'pt-BR', 'en'), 'fr', 'en')).toBe('en');
+    expect(pickSubtitleOption(opts('es', 'pt'), 'fr', 'en')).toBe('pt');
+  });
+
   it('is off when the viewer turned subtitles off, and when nothing fits', () => {
     expect(pickSubtitleOption(opts('en', 'pt'), '', 'pt')).toBeNull();
     expect(pickSubtitleOption(opts('es'), 'fr', 'pt')).toBeNull();

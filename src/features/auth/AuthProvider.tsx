@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import type { Session } from '@supabase/supabase-js';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { supabase } from '@/lib/supabase';
+import { clearSignedIn, storedSessionExpired } from './sessionPolicy';
 import { AuthContext, type AuthState } from './auth-context';
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -12,9 +13,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
-      setSession(data.session);
+      // A stored login older than 7 days (or a "don't remember me" one from a closed browser) ends.
+      if (data.session && storedSessionExpired()) {
+        await supabase.auth.signOut();
+        if (!active) return;
+        setSession(null);
+      } else {
+        setSession(data.session);
+      }
       setLoading(false);
     });
 
@@ -24,7 +32,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next);
       setLoading(false);
-      if (event === 'SIGNED_OUT') queryClient.clear();
+      if (event === 'SIGNED_OUT') {
+        clearSignedIn();
+        queryClient.clear();
+      }
     });
 
     return () => {

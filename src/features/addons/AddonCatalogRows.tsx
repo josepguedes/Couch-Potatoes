@@ -8,7 +8,13 @@ import { useAddonCatalog, useEnabledAddons } from './hooks';
 import { imdbIdOf, listableCatalogs, type MetaPreview, type StremioType } from './stremio';
 
 /** One row per catalog of every enabled addon, shown to the whole family. */
-export function AddonCatalogRows({ type }: { type?: StremioType }) {
+export function AddonCatalogRows({
+  type,
+  headingLevel,
+}: {
+  type?: StremioType;
+  headingLevel?: 2 | 3;
+}) {
   const { data: addons } = useEnabledAddons();
   if (!addons?.length) return null;
 
@@ -22,6 +28,7 @@ export function AddonCatalogRows({ type }: { type?: StremioType }) {
               key={`${addon.id}:${catalog.type}:${catalog.id}`}
               addon={addon}
               catalog={catalog}
+              headingLevel={headingLevel}
             />
           )),
       )}
@@ -29,7 +36,15 @@ export function AddonCatalogRows({ type }: { type?: StremioType }) {
   );
 }
 
-function AddonCatalogRow({ addon, catalog }: { addon: Addon; catalog: AddonCatalog }) {
+function AddonCatalogRow({
+  addon,
+  catalog,
+  headingLevel,
+}: {
+  addon: Addon;
+  catalog: AddonCatalog;
+  headingLevel?: 2 | 3;
+}) {
   const { t } = useI18n();
   const { data, isPending, isError } = useAddonCatalog(addon, catalog.type, catalog.id);
 
@@ -40,6 +55,7 @@ function AddonCatalogRow({ addon, catalog }: { addon: Addon; catalog: AddonCatal
     <ScrollRow
       title={catalog.name ?? kindLabel}
       subtitle={t('addons.fromAddon', { name: addon.name })}
+      headingLevel={headingLevel}
     >
       {isPending
         ? Array.from({ length: 8 }, (_, i) => (

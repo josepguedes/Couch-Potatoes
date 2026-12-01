@@ -1,3 +1,5 @@
+import { heroButton } from '@/components/ui/heroButton';
+import { Icon } from '@/features/player/icons';
 import { useI18n } from '@/i18n/i18n';
 import type { MediaType } from '@/lib/database.types';
 import { useInWatchlist, useToggleWatchlist } from './hooks';
@@ -13,15 +15,9 @@ export function WatchlistButton({ tmdbId, mediaType }: { tmdbId: number; mediaTy
       type="button"
       aria-pressed={saved}
       onClick={() => toggle.mutate({ tmdbId, mediaType, add: !saved })}
-      className={`inline-flex min-h-12 items-center gap-2 rounded-lg px-5 font-semibold backdrop-blur transition-colors ${
-        saved
-          ? 'border-accent text-accent border bg-black/30 hover:bg-black/50'
-          : 'border border-white/25 bg-black/30 text-white hover:border-white/60'
-      }`}
+      className={saved ? heroButton.glassOn : heroButton.glass}
     >
-      <span aria-hidden className="text-lg leading-none">
-        {saved ? '✓' : '+'}
-      </span>
+      <Icon name={saved ? 'check' : 'plus'} className="size-5" />
       {t(saved ? 'watchlist.saved' : 'watchlist.add')}
     </button>
   );

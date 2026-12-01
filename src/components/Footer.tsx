@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { PotatoLogo } from '@/components/PotatoLogo';
+import { useChristmas, useSnow, useSnowAllowed } from '@/features/christmas/christmas';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 
@@ -9,6 +10,7 @@ const EXPLORE: { to: string; key: MessageKey }[] = [
   { to: '/series', key: 'nav.series' },
   { to: '/anime', key: 'nav.anime' },
   { to: '/coming-soon', key: 'nav.comingSoon' },
+  { to: '/news', key: 'nav.news' },
   { to: '/search', key: 'nav.search' },
 ];
 
@@ -31,25 +33,35 @@ function Kbd({ children }: { children: string }) {
   );
 }
 
+const ACCOUNT: { to: string; key: MessageKey }[] = [
+  { to: '/profile', key: 'nav.profile' },
+  { to: '/library', key: 'nav.library' },
+  { to: '/library#later', key: 'home.myList' },
+  { to: '/help', key: 'nav.help' },
+];
+
+const heading = 'text-xs font-semibold tracking-[0.2em] text-white/50 uppercase';
+
 export function Footer() {
   const { t } = useI18n();
+  const christmas = useChristmas();
+  const [snow, setSnow] = useSnow();
+  const snowAllowed = useSnowAllowed();
 
   return (
-    <footer className="border-border/60 from-surface/60 border-t bg-gradient-to-b to-transparent pb-24 md:pb-0">
-      <div className="mx-auto grid max-w-screen-2xl gap-10 px-4 py-10 md:grid-cols-[1.4fr_1fr_1.2fr] lg:px-8">
-        <section className="flex max-w-sm flex-col gap-3">
-          <Link to="/" className="flex w-fit items-center gap-2.5">
-            <PotatoLogo className="size-10 drop-shadow-[0_4px_12px_rgba(245,181,68,0.3)]" />
-            <span className="text-lg font-bold">{t('app.name')}</span>
+    <footer className="border-border/60 bg-surface/40 border-t pb-24 md:pb-0">
+      <div className="mx-auto grid max-w-screen-2xl gap-10 px-4 py-12 sm:grid-cols-2 md:grid-cols-[1.6fr_1fr_1fr_1.3fr] lg:px-8">
+        <section className="flex max-w-sm flex-col gap-4 sm:col-span-2 md:col-span-1">
+          <Link to="/" className="flex w-fit items-center gap-3">
+            <PotatoLogo className="size-11" />
+            <span className="text-xl font-extrabold tracking-tight">{t('app.name')}</span>
           </Link>
           <p className="text-muted text-sm leading-relaxed">{t('footer.about')}</p>
         </section>
 
-        <nav aria-label={t('footer.explore')} className="flex flex-col gap-2.5">
-          <h2 className="text-xs font-semibold tracking-widest text-white/60 uppercase">
-            {t('footer.explore')}
-          </h2>
-          <ul className="grid grid-cols-2 gap-x-8 gap-y-2.5">
+        <nav aria-label={t('footer.explore')} className="flex flex-col gap-3">
+          <h2 className={heading}>{t('footer.explore')}</h2>
+          <ul className="flex flex-col gap-2.5">
             {EXPLORE.map((l) => (
               <li key={l.to}>
                 <Link to={l.to} className={linkClass}>
@@ -57,19 +69,25 @@ export function Footer() {
                 </Link>
               </li>
             ))}
-            <li>
-              <Link to="/profile" className={linkClass}>
-                {t('nav.profile')}
-              </Link>
-            </li>
           </ul>
         </nav>
 
-        <section className="hidden flex-col gap-2.5 md:flex">
-          <h2 className="text-xs font-semibold tracking-widest text-white/60 uppercase">
-            {t('footer.tips')}
-          </h2>
-          <ul className="flex flex-col gap-2">
+        <nav aria-label={t('footer.account')} className="flex flex-col gap-3">
+          <h2 className={heading}>{t('footer.account')}</h2>
+          <ul className="flex flex-col gap-2.5">
+            {ACCOUNT.map((l) => (
+              <li key={l.to}>
+                <Link to={l.to} className={linkClass}>
+                  {t(l.key)}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </nav>
+
+        <section className="hidden flex-col gap-3 md:flex">
+          <h2 className={heading}>{t('footer.tips')}</h2>
+          <ul className="flex flex-col gap-2.5">
             {TIPS.map((tip) => (
               <li key={tip.label} className="flex items-center gap-3 text-sm">
                 <span className="flex w-20 shrink-0 gap-1">
@@ -84,29 +102,34 @@ export function Footer() {
         </section>
       </div>
 
-      <div className="border-border/60 border-t">
-        <div className="text-muted mx-auto flex max-w-screen-2xl flex-col gap-3 px-4 py-5 text-xs md:flex-row md:items-center md:justify-between lg:px-8">
-          <div className="flex flex-col gap-1">
-            <p>
-              <a
-                href="https://www.themoviedb.org/"
-                target="_blank"
-                rel="noreferrer"
-                className="text-text font-semibold underline-offset-2 hover:underline"
+      {christmas && (
+        <div className="border-border/60 border-t bg-gradient-to-r from-[#7a1d1d]/30 via-transparent to-[#1d5a33]/30">
+          <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm lg:px-8">
+            <p className="font-semibold">🎄 {t('xmas.footer')}</p>
+            {snowAllowed && (
+              <button
+                type="button"
+                aria-pressed={snow}
+                onClick={() => setSnow(!snow)}
+                className="border-border hover:border-accent flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors"
               >
-                TMDB
-              </a>{' '}
-              — {t('footer.tmdb')}
-            </p>
-            <p>
-              © {new Date().getFullYear()} {t('app.name')} · {t('footer.private')} ·{' '}
-              {t('footer.made')}
-            </p>
+                <span aria-hidden>❄</span>
+                {t(snow ? 'xmas.snowOff' : 'xmas.snowOn')}
+              </button>
+            )}
           </div>
+        </div>
+      )}
+
+      <div className="border-border/60 border-t">
+        <div className="text-muted mx-auto flex max-w-screen-2xl items-center justify-between gap-4 px-4 py-4 text-xs lg:px-8">
+          <p>
+            © {new Date().getFullYear()} {t('app.name')} · {t('footer.private')}
+          </p>
           <button
             type="button"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
-            className="border-border hover:border-accent hover:text-text flex w-fit items-center gap-2 rounded-full border px-4 py-2 font-medium transition-colors"
+            className="border-border hover:border-accent hover:text-text flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 font-medium transition-colors"
           >
             <span aria-hidden>↑</span>
             {t('footer.top')}

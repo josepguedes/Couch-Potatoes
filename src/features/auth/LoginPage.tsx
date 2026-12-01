@@ -8,6 +8,7 @@ import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
 import { authErrorKey } from './errors';
 import { safeNext } from './redirect';
+import { markSignedIn } from './sessionPolicy';
 import { field, useFormStatus } from './useFormStatus';
 
 type Mode = 'password' | 'magic';
@@ -32,6 +33,7 @@ export function LoginPage() {
           password: field(form, 'password'),
         });
         if (error) throw error;
+        markSignedIn(form.get('remember') === 'on');
         navigate(next, { replace: true });
       } else {
         const { error } = await supabase.auth.signInWithOtp({
@@ -84,7 +86,7 @@ export function LoginPage() {
       {status.kind === 'done' ? (
         <SuccessMark title={t('auth.done')}>{t('auth.login.magicLinkSent')}</SuccessMark>
       ) : (
-        <form onSubmit={onSubmit} className="flex flex-col gap-4" noValidate={false}>
+        <form onSubmit={onSubmit} className="cp-stagger flex flex-col gap-4" noValidate={false}>
           <TextField
             label={t('auth.email')}
             name="email"
@@ -102,6 +104,18 @@ export function LoginPage() {
               autoComplete="current-password"
               required
             />
+          )}
+
+          {mode === 'password' && (
+            <label className="text-muted flex cursor-pointer items-center gap-2 text-sm select-none">
+              <input
+                type="checkbox"
+                name="remember"
+                defaultChecked
+                className="accent-accent size-4 cursor-pointer"
+              />
+              {t('auth.login.remember')}
+            </label>
           )}
 
           {status.kind === 'error' && <Alert tone="error">{t(status.key)}</Alert>}
