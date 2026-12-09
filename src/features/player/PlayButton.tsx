@@ -19,22 +19,28 @@ export function PlayButton({
   label?: string;
 }) {
   const { t, lang } = useI18n();
-  const { canPlay, target, resumeAt, start, warm, releaseDate, unreleased, hasSource } =
-    usePlayTitle(details, kind);
+  const { canPlay, target, resumeAt, start, warm, releaseDate, unreleased } = usePlayTitle(
+    details,
+    kind,
+  );
 
-  // Coming soon: only titles that aren't out yet and that no addon has a source for.
-  // Anything already released keeps its Play button, even if the sources are slow.
-  if (unreleased && !hasSource) {
+  // Coming soon: nothing plays before release day, even if an addon lists a "source" for it
+  // (those are fakes). Anything already out keeps its Play button, even if sources are slow.
+  if (unreleased) {
     return (
       <div
-        title={t('comingSoon.noSource')}
+        title={t('comingSoon.locked')}
         className="border-accent flex w-full flex-col gap-3 border-l-2 py-1 pl-4 sm:w-auto"
       >
-        <p className="text-accent text-xs font-bold tracking-[0.2em] uppercase">
-          {t('comingSoon.releases', { date: formatRelease(releaseDate, lang) })}
-        </p>
-        <Countdown date={releaseDate} tiles />
-        <p className="text-muted text-xs">{t('comingSoon.noSource')}</p>
+        {releaseDate && (
+          <>
+            <p className="text-accent text-xs font-bold tracking-[0.2em] uppercase">
+              {t('comingSoon.releases', { date: formatRelease(releaseDate, lang) })}
+            </p>
+            <Countdown date={releaseDate} tiles />
+          </>
+        )}
+        <p className="text-muted text-xs">{t('comingSoon.locked')}</p>
       </div>
     );
   }

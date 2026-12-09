@@ -179,14 +179,14 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
         アニメ
       </span>
 
-      <div className="relative flex min-h-[64svh] items-end px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20">
+      <div className="relative flex min-h-[64svh] items-end px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 [@media(max-height:500px)]:pt-8 [@media(max-height:500px)]:pb-12">
         <div key={item.id} className="flex max-w-2xl animate-[cp-rise_.7s_ease-out] flex-col gap-3">
           <p className="text-accent flex items-center gap-2 text-xs font-bold tracking-[0.25em] uppercase">
             <span aria-hidden className="bg-accent h-px w-8" />
             ANIME
           </p>
           <h1
-            className={`${titleSize(titleOf(item))} line-clamp-3 leading-[1.08] font-extrabold tracking-tight text-balance break-words drop-shadow`}
+            className={`${titleSize(titleOf(item))} line-clamp-3 leading-[1.08] font-extrabold tracking-tight text-balance break-words drop-shadow [@media(max-height:500px)]:line-clamp-2 [@media(max-height:500px)]:text-3xl!`}
           >
             {titleOf(item)}
           </h1>
@@ -194,7 +194,9 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
             <Rating value={item.vote_average} />
             <span>{yearOf(item)}</span>
           </div>
-          <p className="text-text/90 line-clamp-3 max-w-xl text-sm sm:text-base">{item.overview}</p>
+          <p className="text-text/90 line-clamp-3 max-w-xl text-sm sm:text-base [@media(max-height:500px)]:hidden">
+            {item.overview}
+          </p>
           <EpisodeStatus id={item.id} />
           <div className="mt-2 flex flex-wrap items-center gap-3">
             <Watch id={item.id} />

@@ -44,3 +44,28 @@ export function timeUntil(date: string, now = new Date()) {
     done: ms === 0,
   };
 }
+
+/**
+ * Has this episode aired? Sources that appear before it has are fakes. An episode with no
+ * date among dated ones isn't scheduled yet; when no episode has a date at all (old or
+ * obscure shows) nothing can be told, so it isn't blocked.
+ */
+export function episodeAired(
+  episodes: { episode_number: number; air_date: string | null }[],
+  number: number,
+  now = new Date(),
+): boolean {
+  const date = episodes.find((e) => e.episode_number === number)?.air_date;
+  if (date) return !isUnreleased(date, now);
+  return !episodes.some((e) => e.air_date);
+}
+
+/** Is a movie still to come? Without a date, TMDB's status says whether it exists yet. */
+export function movieNotOut(
+  releaseDate: string | null | undefined,
+  status: string | null | undefined,
+  now = new Date(),
+): boolean {
+  if (releaseDate) return isUnreleased(releaseDate, now);
+  return Boolean(status) && status !== 'Released';
+}

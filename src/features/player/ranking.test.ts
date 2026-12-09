@@ -161,6 +161,40 @@ describe('rankStreams', () => {
   });
 });
 
+describe('the most used source', () => {
+  const ctx = {
+    bandwidthMbps: 30,
+    canPlayHevc: false,
+    canPlaySurround: false,
+    serverAvailable: true,
+  };
+  const t = (hash: string, title: string): Candidate => ({
+    href: `magnet:?xt=urn:btih:${hash.repeat(40)}`,
+    kind: 'torrent',
+    name: 'Torrentio',
+    title,
+    source: 'Torrentio',
+    torrent: { infoHash: hash.repeat(40), fileIdx: 0, trackers: [] },
+  });
+  const order = (list: Candidate[]) => rankStreams(list, ctx).map((s) => s.torrent!.infoHash[0]);
+
+  it('wins among those that play well at the same quality', () => {
+    expect(
+      order([t('a', '1080p x264 AAC MP4 👤 60 💾 2 GB'), t('b', '1080p x264 👤 900 💾 3 GB')]),
+    ).toEqual(['b', 'a']);
+  });
+
+  it('does not win when it would play badly', () => {
+    expect(
+      order([
+        t('a', '1080p x264 DTS 👤 900'),
+        t('b', '1080p CAM 👤 999'),
+        t('c', '1080p x264 👤 20'),
+      ]),
+    ).toEqual(['c', 'a', 'b']);
+  });
+});
+
 describe('raceGroup', () => {
   const ctx = {
     bandwidthMbps: 30,

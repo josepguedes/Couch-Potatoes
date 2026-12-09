@@ -63,6 +63,10 @@ import {
   pickWorkingSubtitle,
   type Cue,
 } from './subtitles';
+import { makeAlternatives } from '@/features/addons/videoIds';
+import { episodeAired } from '@/features/upcoming/release';
+import { useSeason } from '@/lib/tmdb/hooks';
+import { alongPlayer, goFullscreen, tapSeek, useMobilePlayer } from './mobile';
 import { directFileName, embeddedLangs, useSubtitleExplorer } from './subtitleExplorer';
 import { fpsScale, scoreSubtitle, sourceHasSynced, type SubtitleSource } from './subtitleMatch';
 import { pickReachable, rankContextFor, titleKeyOf, toTorrentCandidate } from './warmup';
@@ -109,9 +113,28 @@ export function Player({
   /** Where to go back to when the viewer is shown the video (and when a source is swapped). */
   const startAtRef = useRef(request.startAt ?? 0);
 
-  const streamsQ = useStreams(request.kind, request.imdbId, ep);
+  // The other ids Stremio may know the video by (see addons/videoIds.ts).
+  const alternatives = useMemo(
+    () =>
+      request.names
+        ? makeAlternatives(
+            {
+              kind: request.kind,
+              imdbId: request.imdbId,
+              tmdbId: request.tmdbId,
+              names: request.names,
+              year: request.year ?? null,
+            },
+            ep,
+            lang,
+          )
+        : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by title and episode only
+    [request.kind, request.imdbId, request.tmdbId, ep?.season, ep?.episode, lang],
+  );
+  const streamsQ = useStreams(request.kind, request.imdbId, ep, alternatives);
   const serverQ = useServerAvailable();
-  const subsQ = useAddonSubtitles(request.kind, request.imdbId, ep);
+  const subsQ = useAddonSubtitles(request.kind, request.imdbId, ep, null, true, alternatives);
   const writer = useProgressWriter();
   const serverAvailable = serverQ.data === true;
 
@@ -423,7 +446,15 @@ export function Player({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [countdown, setCountdown] = useState<number | null>(null);
 
-  const next = ep && request.seasons ? nextEpisode(request.seasons, ep) : null;
+  // Only an episode that has aired is offered as the next one.
+  const following = ep && request.seasons ? nextEpisode(request.seasons, ep) : null;
+  const followingSeason = useSeason(request.tmdbId, following?.season ?? null);
+  const next =
+    following &&
+    followingSeason.data &&
+    episodeAired(followingSeason.data.episodes, following.episode)
+      ? following
+      : null;
 
   // ── Progress ───────────────────────────────────────────────────────────────
   const finish = useCallback(() => {
@@ -485,8 +516,9 @@ export function Player({
   );
 
   // ── Fullscreen, keyboard, idle controls ────────────────────────────────────
+  const mobile = useMobilePlayer();
   useEffect(() => {
-    void container.current?.requestFullscreen?.().catch(() => {});
+    void goFullscreen(container.current, window.matchMedia?.('(pointer: coarse)').matches);
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onChange);
     return () => {
@@ -516,8 +548,37 @@ export function Player({
   }, []);
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else void container.current?.requestFullscreen?.().catch(() => {});
+    else void goFullscreen(container.current, window.matchMedia?.('(pointer: coarse)').matches);
   }, []);
+  // Taps like a phone video app: one shows or hides the controls, two on a side skip 10 s.
+  const wasVisible = useRef(false);
+  const lastTap = useRef(0);
+  const onTouch = () => {
+    wasVisible.current = showControls;
+    poke();
+  };
+  const onTap = (e: React.MouseEvent) => {
+    if (menu) return setMenu(null);
+    if (!mobile.touch) return togglePlay();
+    const box = container.current?.getBoundingClientRect();
+    const side = box ? tapSeek(alongPlayer(e, box, mobile.rotated)) : 0;
+    const double = Date.now() - lastTap.current < 300;
+    lastTap.current = Date.now();
+    if (double && side) return seekBy(side);
+    if (wasVisible.current) {
+      clearTimeout(hideTimer.current);
+      setControlsVisible(false);
+    }
+  };
+  /** Dragging a finger along the seek bar (works turned too, unlike the native slider). */
+  const scrub = (e: React.PointerEvent<HTMLElement>) => {
+    const el = video.current;
+    if (!el || !duration) return;
+    const at = alongPlayer(e, e.currentTarget.getBoundingClientRect(), mobile.rotated) * duration;
+    el.currentTime = at;
+    setTime(at);
+    poke();
+  };
   const close = useCallback(() => onClose(), [onClose]);
   const goNext = useCallback(() => {
     if (!next) return;
@@ -568,6 +629,7 @@ export function Player({
     ep,
     fileMatch,
     Boolean(fileMatch),
+    alternatives,
   );
   /**
    * Addon subtitles: the matched list (files marked as made for this one) merged with
@@ -1188,8 +1250,20 @@ export function Player({
       aria-modal="true"
       aria-label={request.title}
       onMouseMove={poke}
-      onTouchStart={poke}
-      className={`fixed inset-0 z-[100] bg-black text-white select-none ${showControls ? '' : 'cursor-none'}`}
+      onTouchStart={onTouch}
+      style={
+        mobile.rotated
+          ? {
+              top: 0,
+              left: '100vw',
+              width: '100dvh',
+              height: '100dvw',
+              transformOrigin: 'top left',
+              transform: 'rotate(90deg)',
+            }
+          : { inset: 0 }
+      }
+      className={`fixed z-[100] touch-manipulation overflow-hidden bg-black text-white select-none ${showControls ? '' : 'cursor-none'}`}
     >
       {request.backdrop && !hasStarted && (
         <img
@@ -1205,8 +1279,8 @@ export function Player({
         autoPlay
         muted={!verified || prefs.muted}
         className="absolute inset-0 size-full bg-transparent object-contain"
-        onClick={() => (menu ? setMenu(null) : togglePlay())}
-        onDoubleClick={toggleFullscreen}
+        onClick={onTap}
+        onDoubleClick={mobile.touch ? undefined : toggleFullscreen}
         onPlaying={onPlaying}
         onPlay={() => setPlaying(true)}
         onPause={() => {
@@ -1299,16 +1373,38 @@ export function Player({
             </div>
           </div>
         )}
-      {(hasStarted || ready) && !playing && !buffering && menu === null && countdown === null && (
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-label={t('player.play')}
-          className="absolute top-1/2 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
+      {/* Phones: big back / play / forward in the middle, under the thumbs. */}
+      {mobile.touch && hasStarted && verified && !buffering && menu === null && !showAlt && (
+        <div
+          className={`pointer-events-none absolute inset-0 z-[56] flex items-center justify-center gap-10 transition-opacity ${
+            showControls && countdown === null ? 'opacity-100' : 'invisible opacity-0'
+          }`}
         >
-          <Icon name="play" className="size-10" />
-        </button>
+          <CenterButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
+          <CenterButton
+            big
+            icon={playing ? 'pause' : 'play'}
+            label={t(playing ? 'player.pause' : 'player.play')}
+            onClick={togglePlay}
+          />
+          <CenterButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
+        </div>
       )}
+      {!mobile.touch &&
+        (hasStarted || ready) &&
+        !playing &&
+        !buffering &&
+        menu === null &&
+        countdown === null && (
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={t('player.play')}
+            className="absolute top-1/2 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
+          >
+            <Icon name="play" className="size-10" />
+          </button>
+        )}
 
       {showAlt && (
         <AltPlayer
@@ -1394,7 +1490,7 @@ export function Player({
 
       {/* Top bar */}
       <div
-        className={`absolute inset-x-0 top-0 flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-4 transition-opacity sm:p-6 ${
+        className={`absolute inset-x-0 top-0 z-[57] flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:p-6 ${
           showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
@@ -1408,11 +1504,28 @@ export function Player({
       {/* Bottom controls */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-3 pt-16 pb-3 transition-opacity sm:px-6 sm:pb-5 ${
+        className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-16 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:px-6 sm:pb-5 pointer-coarse:pt-6 ${
           showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
-        <div className="group relative flex h-5 items-center">
+        <div
+          className="group relative flex h-5 items-center pointer-coarse:h-9 pointer-coarse:touch-none"
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse') return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            scrub(e);
+          }}
+          onPointerMove={(e) => {
+            if (e.pointerType !== 'mouse' && e.currentTarget.hasPointerCapture(e.pointerId))
+              scrub(e);
+          }}
+        >
+          {/* The handle a finger drags. */}
+          <span
+            aria-hidden
+            className="bg-accent absolute z-10 hidden size-4 -translate-x-1/2 rounded-full shadow pointer-coarse:block"
+            style={{ left: pct(time) }}
+          />
           <div className="absolute inset-x-0 h-1 rounded-full bg-white/20 group-hover:h-1.5">
             <div
               className="absolute inset-y-0 left-0 rounded-full bg-white/35"
@@ -1435,19 +1548,22 @@ export function Player({
               setTime(Number(e.target.value));
             }}
             aria-label={t('player.seek')}
-            className="relative h-5 w-full cursor-pointer appearance-none bg-transparent opacity-0 group-hover:opacity-100 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+            className="relative h-5 w-full cursor-pointer appearance-none bg-transparent opacity-0 group-hover:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-hover:opacity-0 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
           />
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2">
-          <CtrlButton
-            icon={playing ? 'pause' : 'play'}
-            label={t(playing ? 'player.pause' : 'player.play')}
-            onClick={togglePlay}
-          />
-          <CtrlButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
-          <CtrlButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
-          <div className="group/vol flex items-center">
+          {/* On touch screens these are in the middle; the phone has its own volume. */}
+          <div className="contents pointer-coarse:hidden">
+            <CtrlButton
+              icon={playing ? 'pause' : 'play'}
+              label={t(playing ? 'player.pause' : 'player.play')}
+              onClick={togglePlay}
+            />
+            <CtrlButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
+            <CtrlButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
+          </div>
+          <div className="group/vol flex items-center pointer-coarse:hidden">
             <CtrlButton
               icon={prefs.muted || prefs.volume === 0 ? 'mute' : 'volume'}
               label={t('player.mute')}
@@ -1491,7 +1607,7 @@ export function Player({
             label={t('player.settings')}
             onClick={() => setMenu(menu ? null : 'main')}
           />
-          {'pictureInPictureEnabled' in document && (
+          {!mobile.phone && 'pictureInPictureEnabled' in document && (
             <CtrlButton
               icon="pip"
               label={t('player.pip')}
@@ -1502,11 +1618,16 @@ export function Player({
               }
             />
           )}
-          <CtrlButton
-            icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
-            label={t('player.fullscreen')}
-            onClick={toggleFullscreen}
-          />
+          {mobile.canTurn && (
+            <CtrlButton icon="restart" label={t('player.rotate')} onClick={mobile.toggleTurn} />
+          )}
+          {document.fullscreenEnabled && (
+            <CtrlButton
+              icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
+              label={t('player.fullscreen')}
+              onClick={toggleFullscreen}
+            />
+          )}
         </div>
       </div>
 
@@ -1624,6 +1745,31 @@ function CtrlButton({
       }`}
     >
       <Icon name={icon} className="size-6 sm:size-7" />
+    </button>
+  );
+}
+
+function CenterButton({
+  icon,
+  label,
+  onClick,
+  big,
+}: {
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+  big?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={`pointer-events-auto grid place-items-center rounded-full bg-black/50 backdrop-blur active:scale-90 ${
+        big ? 'size-18' : 'size-14'
+      }`}
+    >
+      <Icon name={icon} className="size-8" />
     </button>
   );
 }

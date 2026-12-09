@@ -14,6 +14,12 @@ export type PlayRequest = {
   episode?: number;
   /** TMDB's original_language ("en", "ja"…): the audio track to play. */
   originalLanguage?: string;
+  /** Movies: nothing plays before this day (see ReleaseGate). */
+  releaseDate?: string;
+  status?: string;
+  /** The title's names and year: to find the id Stremio uses when no source turns up. */
+  names?: string[];
+  year?: number | null;
   /** Seconds to resume from. */
   startAt?: number;
 };

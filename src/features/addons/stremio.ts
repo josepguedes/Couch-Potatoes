@@ -258,8 +258,12 @@ export function videoId(imdbId: string, episode?: { season: number; episode: num
 
 // ─── Fetch ────────────────────────────────────────────────────────────────────
 
-export async function addonGet(url: string, signal?: AbortSignal): Promise<unknown> {
-  const timeout = AbortSignal.timeout(12_000);
+export async function addonGet(
+  url: string,
+  signal?: AbortSignal,
+  timeoutMs = 12_000,
+): Promise<unknown> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   const res = await fetch(url, {
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: { Accept: 'application/json' },
