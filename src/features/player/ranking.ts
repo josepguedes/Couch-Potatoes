@@ -235,13 +235,73 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
   return Math.round(score);
 }
 
+/**
+ * Does it play well here as it is: right picture for the connection, sound and video the
+ * browser can handle, original audio, not a cam or a download still to be made. Popularity
+ * only chooses among these, so a much-shared file that would play badly never wins.
+ */
+export function playsWell(s: Candidate, info: StreamInfo, ctx: RankContext): boolean {
+  if (info.lowQualitySource || info.dubbed || info.remux || info.hdr || info.av1) return false;
+  if (info.undecodableAudio || (info.surroundAudio && !ctx.canPlaySurround)) return false;
+  if (info.hevc && !ctx.canPlayHevc) return false;
+  if (s.notWebReady && !ctx.serverAvailable) return false;
+  if (isUncachedDebrid(s, info)) return false;
+  if (s.kind === 'torrent' && info.seeders === 0) return false;
+  // Not tiny just because many share it, nor more than the connection can carry.
+  if (info.res === 480 || info.res > maxResolutionFor(ctx.bandwidthMbps)) return false;
+  if (info.sizeGB && ctx.runtimeMin) {
+    const mbps = (info.sizeGB * 8 * 1024) / (ctx.runtimeMin * 60);
+    if (mbps > ctx.bandwidthMbps * 0.8) return false;
+  }
+  return true;
+}
+
+/** The same source as before: the file that worked, or the last episode's kind. */
+function continuity(s: Candidate, info: StreamInfo, ctx: RankContext): number {
+  if (ctx.preferredHref === s.href) return 4;
+  if (ctx.bingeGroup && s.bingeGroup === ctx.bingeGroup) return 3;
+  if (!ctx.fingerprint) return 0;
+  const fp = fingerprintOf(s, info);
+  if (fp.source !== ctx.fingerprint.source || fp.res !== ctx.fingerprint.res) return 0;
+  return fp.group && fp.group === ctx.fingerprint.group ? 2 : 1;
+}
+
+/**
+ * Best first. Among sources that play well: the one used before, then ready-made links
+ * before torrents, then the best picture, then the one most people are using (👤). The rest
+ * follow by score.
+ */
 export function rankStreams(streams: Candidate[], ctx: RankContext): RankedStream[] {
   return streams
     .map((s) => {
       const info = parseStreamInfo(s);
-      return { ...s, info, score: scoreStream(s, info, ctx) };
+      const score = scoreStream(s, info, ctx);
+      const good = score > EXCLUDED && playsWell(s, info, ctx);
+      return {
+        stream: { ...s, info, score },
+        order: good
+          ? [
+              1,
+              continuity(s, info, ctx),
+              s.kind === 'direct' ? 1 : 0,
+              info.cached ? 1 : 0,
+              // Popularity never costs picture quality (unnamed counts as 720p). Full HD and
+              // 4K count the same: past 1080p what people use matters more.
+              Math.min(info.res || 720, 1080),
+              info.seeders ?? -1,
+              score,
+            ]
+          : [0, score],
+      };
     })
-    .sort((a, b) => b.score - a.score);
+    .sort((a, b) => {
+      for (let i = 0; i < Math.max(a.order.length, b.order.length); i++) {
+        const d = (b.order[i] ?? 0) - (a.order[i] ?? 0);
+        if (d) return d;
+      }
+      return 0;
+    })
+    .map((x) => x.stream);
 }
 
 export const isPlayable = (s: RankedStream) => s.score > EXCLUDED;

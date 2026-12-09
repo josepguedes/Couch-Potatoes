@@ -55,7 +55,7 @@ export function SettingsMenu(p: SettingsProps) {
     <div
       role="menu"
       onClick={(e) => e.stopPropagation()}
-      className={`absolute right-3 z-[60] ${p.floating ? 'top-14' : 'bottom-24'} max-h-[min(70vh,32rem)] w-[min(92vw,22rem)] overflow-y-auto rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur`}
+      className={`absolute right-3 z-[60] ${p.floating ? 'top-14' : 'bottom-24'} max-h-[min(calc(100%-7rem),32rem)] w-[min(92vw,22rem)] overflow-y-auto overscroll-contain rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur`}
     >
       {p.page === 'main' && (
         <>

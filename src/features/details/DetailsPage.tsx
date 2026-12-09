@@ -2,7 +2,6 @@ import { Link, useParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { PageLoader } from '@/components/ui/LogoLoader';
-import { useImagesReady } from '@/lib/preload';
 import { WatchlistButton } from '@/features/library/WatchlistButton';
 import { PlayButton } from '@/features/player/PlayButton';
 import { usePlayTitle } from '@/features/player/usePlayTitle';
@@ -23,6 +22,7 @@ import { CastRow } from './CastRow';
 import { Facts } from './Facts';
 import { certification, formatRuntime, pickTrailer } from './pick';
 import { Seasons } from './Seasons';
+import { useDetailsReady } from './useDetailsReady';
 import { TrailerButton } from './TrailerButton';
 
 export function DetailsPage({ kind }: { kind: MediaKind }) {
@@ -85,8 +85,8 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
         sizes: '(min-width: 640px) 224px, 160px',
       }
     : null;
-  // Potato until the backdrop and poster are in, so the page appears whole.
-  const imagesReady = useImagesReady([backdrop, poster]);
+  // Potato until everything the page opens with is in, so it appears whole.
+  const ready = useDetailsReady(details, kind, [backdrop, poster]);
 
   const facts = [
     yearOf(details),
@@ -95,7 +95,7 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
     cert,
   ].filter(Boolean);
 
-  if (!imagesReady) return <PageLoader />;
+  if (!ready) return <PageLoader />;
 
   return (
     <article className="flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">

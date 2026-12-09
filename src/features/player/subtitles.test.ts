@@ -69,6 +69,15 @@ describe('encoding and languages', () => {
     expect(decodeSubtitleBytes(new TextEncoder().encode('Não').buffer as ArrayBuffer)).toBe('Não');
   });
 
+  it('reads the many ways addons write Portuguese and English', () => {
+    for (const x of ['por', 'pt', 'Portuguese', 'Português', 'portugues (portugal)'])
+      expect(normalizeLang(x)).toBe('pt');
+    for (const x of ['pob', 'pt-BR', 'pt_br', 'ptbr', 'Português (Brasil)', 'Brazilian'])
+      expect(normalizeLang(x)).toBe('pt-BR');
+    for (const x of ['eng', 'en-US', 'English', 'Inglês', 'English (UK)'])
+      expect(normalizeLang(x)).toBe('en');
+  });
+
   it('normalises and ranks languages', () => {
     expect(normalizeLang('por')).toBe('pt');
     expect(normalizeLang('pob')).toBe('pt-BR');
