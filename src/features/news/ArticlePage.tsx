@@ -2,6 +2,8 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { useI18n } from '@/i18n/i18n';
+import { PageLoader } from '@/components/ui/LogoLoader';
+import { useImagesReady, usePageReady } from '@/lib/preload';
 import { useAgo } from './format';
 import { CATEGORY_KEY } from './categories';
 import { Meta, NewsCover, Thumb } from './parts';
@@ -205,6 +207,10 @@ export function ArticlePage() {
     .filter((i) => i.url !== url && i.category === item?.category)
     .slice(0, 5);
 
+  // The whole story at once: its text and main picture.
+  const heroReady = useImagesReady([hero.src]);
+  const ready = usePageReady(!article.isPending && heroReady, url ?? '', 10_000);
+
   if (!url || feed === null || (article.isError && !fromList)) {
     return (
       <div className="mx-auto max-w-2xl py-16 text-center">
@@ -215,6 +221,8 @@ export function ArticlePage() {
       </div>
     );
   }
+
+  if (!ready) return <PageLoader />;
 
   const date = item
     ? new Intl.DateTimeFormat(lang, { dateStyle: 'long', timeStyle: 'short' }).format(

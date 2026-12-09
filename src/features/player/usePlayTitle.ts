@@ -1,14 +1,15 @@
 import { useTitleProgress } from '@/features/library/hooks';
 import { canResume, firstEpisode, type EpisodeRef } from '@/features/library/progress';
 import { findImdbId } from '@/features/addons/cinemeta';
+import { makeAlternatives } from '@/features/addons/videoIds';
 import { stremioType, videoId, type StreamSubtitle } from '@/features/addons/stremio';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useEnabledAddons } from '@/features/addons/hooks';
 import { useI18n } from '@/i18n/i18n';
 import { loadPrefs } from './prefs';
 import { tmdbImage } from '@/lib/tmdb/images';
-import { isUnreleased } from '@/features/upcoming/release';
+import { isUnreleased, movieNotOut } from '@/features/upcoming/release';
 import {
   dateOf,
   titleOf,
@@ -65,18 +66,38 @@ export function usePlayTitle(
       : 0;
 
   // Warm the caches so pressing Play starts straight away.
-  const streamsQ = useStreams(kind, canPlay && prefetch ? imdbId : null, target);
+  /** Not out yet: nothing is looked up or played, whatever the addons would list. */
+  const releaseDate = dateOf(details);
+  const unreleased = movie ? movieNotOut(releaseDate, movie.status) : isUnreleased(releaseDate);
+
+  const { lang } = useI18n();
+  // The other ids Stremio may know this video by, asked when the first finds nothing.
+  const alternatives = useMemo(
+    () =>
+      imdbId
+        ? makeAlternatives({ kind, imdbId, tmdbId: details.id, names, year }, target, lang)
+        : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by title and episode only
+    [kind, imdbId, details.id, year, target?.season, target?.episode, lang],
+  );
+  const streamsQ = useStreams(
+    kind,
+    canPlay && prefetch && !unreleased ? imdbId : null,
+    target,
+    alternatives,
+  );
   const serverQ = useServerAvailable();
   const runtimeMin = movie?.runtime ?? tv?.episode_run_time?.[0] ?? null;
 
   // Subtitles are listed while the page is open, so they are known by the time Play is pressed.
   const queryClient = useQueryClient();
   const { data: addons } = useEnabledAddons();
-  const { lang } = useI18n();
   const subsKey = canPlay && prefetch && imdbId && addons ? imdbId : null;
   useEffect(() => {
     if (subsKey && addons)
-      void prefetchSubtitles(queryClient, addons, kind, subsKey, target).catch(() => undefined);
+      void prefetchSubtitles(queryClient, addons, kind, subsKey, target, alternatives).catch(
+        () => undefined,
+      );
     // eslint-disable-next-line react-hooks/exhaustive-deps -- by title and episode only
   }, [subsKey, addons, kind, target?.season, target?.episode]);
 
@@ -103,7 +124,7 @@ export function usePlayTitle(
   };
 
   const start = (ep: EpisodeRef | null, startAt = 0) => {
-    if (!imdbId) return;
+    if (!imdbId || unreleased) return;
     play({
       tmdbId: details.id,
       kind,
@@ -112,6 +133,10 @@ export function usePlayTitle(
       backdrop: tmdbImage(details.backdrop_path, 'w1280') ?? null,
       runtimeMin,
       originalLanguage: details.original_language,
+      names,
+      year,
+      releaseDate,
+      status: details.status,
       seasons: tv?.seasons,
       season: ep?.season,
       episode: ep?.episode,
@@ -119,9 +144,6 @@ export function usePlayTitle(
     });
   };
 
-  /** Not out yet (no date counts as out). */
-  const releaseDate = dateOf(details);
-  const unreleased = isUnreleased(releaseDate);
   /** Every addon answered and none has a source (only known when prefetching). */
   const noSource = canPlay && prefetch && streamsQ.isSuccess && streamsQ.data.length === 0;
   const hasSource = (streamsQ.data?.length ?? 0) > 0;

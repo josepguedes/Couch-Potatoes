@@ -497,6 +497,19 @@ const ISO3_TO_2: Record<string, string> = {
   portuguese: 'pt',
   'portuguese (brazil)': 'pt-BR',
   'brazilian portuguese': 'pt-BR',
+  'portuguese (portugal)': 'pt',
+  'portuguese (br)': 'pt-BR',
+  'portuguese - brazil': 'pt-BR',
+  portugues: 'pt',
+  'portugues (brasil)': 'pt-BR',
+  'portugues (portugal)': 'pt',
+  'portugues brasileiro': 'pt-BR',
+  brasileiro: 'pt-BR',
+  brazilian: 'pt-BR',
+  ingles: 'en',
+  'english (us)': 'en',
+  'english (uk)': 'en',
+  espanol: 'es',
   'portuguese-br': 'pt-BR',
   spanish: 'es',
   french: 'fr',
@@ -505,8 +518,8 @@ const ISO3_TO_2: Record<string, string> = {
 };
 
 export function normalizeLang(code: string): string {
-  const c = code.trim().toLowerCase().replace('_', '-');
-  if (c === 'pt-br' || c === 'pb') return 'pt-BR';
+  const c = code.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/_/g, '-');
+  if (c === 'pt-br' || c === 'pb' || c === 'ptbr' || c === 'por-br') return 'pt-BR';
   if (c === 'pt-pt') return 'pt';
   if (!c) return 'und';
   return ISO3_TO_2[c] ?? ISO3_TO_2[c.split('-')[0]!] ?? c.split('-')[0] ?? c;

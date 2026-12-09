@@ -103,7 +103,15 @@ export function Footer() {
       </div>
 
       {christmas && (
-        <div className="border-border/60 border-t bg-gradient-to-r from-[#7a1d1d]/30 via-transparent to-[#1d5a33]/30">
+        <div className="border-border/60 relative border-t bg-gradient-to-r from-[#7a1d1d]/30 via-transparent to-[#1d5a33]/30">
+          <svg
+            aria-hidden
+            viewBox="0 0 1200 24"
+            preserveAspectRatio="none"
+            className="pointer-events-none absolute inset-x-0 bottom-full h-4 w-full fill-white/20"
+          >
+            <path d="M0 24V14Q60 4 130 14T290 12Q360 22 450 11T640 15Q720 3 810 13T990 12Q1070 22 1130 10T1200 13V24Z" />
+          </svg>
           <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm lg:px-8">
             <p className="font-semibold">🎄 {t('xmas.footer')}</p>
             {snowAllowed && (

@@ -99,12 +99,12 @@ export function Hero({ items }: { items: MediaSummary[] }) {
 
       <div
         key={item.id}
-        className="relative flex min-h-[62svh] max-w-3xl animate-[cp-rise_.7s_ease-out] flex-col justify-end gap-3 px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 2xl:max-w-4xl"
+        className="relative flex min-h-[62svh] max-w-3xl animate-[cp-rise_.7s_ease-out] flex-col justify-end gap-3 px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 2xl:max-w-4xl [@media(max-height:500px)]:pt-8 [@media(max-height:500px)]:pb-12"
       >
         <p className="text-accent text-xs font-semibold tracking-widest uppercase">
           {t('home.heroLabel')}
         </p>
-        <h1 className="text-3xl leading-tight font-extrabold drop-shadow sm:text-5xl lg:text-6xl 2xl:text-7xl">
+        <h1 className="text-3xl leading-tight font-extrabold drop-shadow sm:text-5xl lg:text-6xl 2xl:text-7xl [@media(max-height:500px)]:line-clamp-2 [@media(max-height:500px)]:text-3xl!">
           {titleOf(item)}
         </h1>
         <div className="text-muted flex flex-wrap items-center gap-3 text-sm sm:text-base">
@@ -112,7 +112,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
           <span>{yearOf(item)}</span>
           <span>{t(kind === 'movie' ? 'catalogue.movie' : 'catalogue.series')}</span>
         </div>
-        <p className="text-text/90 line-clamp-3 max-w-2xl text-sm sm:text-base lg:line-clamp-4 lg:text-lg">
+        <p className="text-text/90 line-clamp-3 max-w-2xl text-sm sm:text-base lg:line-clamp-4 lg:text-lg [@media(max-height:500px)]:hidden">
           {item.overview}
         </p>
         <div className="mt-3 grid max-w-md grid-cols-2 gap-3 sm:flex sm:max-w-none sm:flex-wrap sm:items-center">

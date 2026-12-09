@@ -10,6 +10,7 @@
     "dev": "vite",
     "dev:full": "vercel dev",
     "stream": "npm --prefix streaming-server start",
+    "sources": "node --import ./scripts/register-alias.mjs scripts/source-search.ts",
     "subs": "node --import ./scripts/register-alias.mjs scripts/subtitle-deep-search.ts",
     "stream:install": "npm --prefix streaming-server install",
     "build": "tsc -b && vite build",
