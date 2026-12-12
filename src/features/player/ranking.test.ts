@@ -3,6 +3,7 @@ import {
   fingerprintOf,
   isPlayable,
   looksLikeErrorClip,
+  EXCLUDED,
   maxResolutionFor,
   parseStreamInfo,
   scoreStream,
@@ -158,6 +159,119 @@ describe('rankStreams', () => {
         parseStreamInfo({ kind: 'direct', href: '', name: '1080p x264', title: '💾 2 GB ⚡' }),
       ),
     ).toBe('1080p · H.264 · 2.0 GB · ⚡');
+  });
+});
+
+describe('the most used source', () => {
+  const ctx = {
+    bandwidthMbps: 30,
+    canPlayHevc: false,
+    canPlaySurround: false,
+    serverAvailable: true,
+  };
+  const t = (hash: string, title: string): Candidate => ({
+    href: `magnet:?xt=urn:btih:${hash.repeat(40)}`,
+    kind: 'torrent',
+    name: 'Torrentio',
+    title,
+    source: 'Torrentio',
+    torrent: { infoHash: hash.repeat(40), fileIdx: 0, trackers: [] },
+  });
+  const order = (list: Candidate[]) => rankStreams(list, ctx).map((s) => s.torrent!.infoHash[0]);
+
+  it('wins among those that play well at the same quality', () => {
+    expect(
+      order([t('a', '1080p x264 AAC MP4 👤 60 💾 2 GB'), t('b', '1080p x264 👤 900 💾 3 GB')]),
+    ).toEqual(['b', 'a']);
+  });
+
+  it('does not win when it would play badly', () => {
+    expect(
+      order([
+        t('a', '1080p x264 DTS 👤 900'),
+        t('b', '1080p CAM 👤 999'),
+        t('c', '1080p x264 👤 20'),
+      ]),
+    ).toEqual(['c', 'a', 'b']);
+  });
+});
+
+describe('a source for this viewer and this film', () => {
+  const ctx = {
+    bandwidthMbps: 30,
+    canPlayHevc: false,
+    canPlaySurround: false,
+    serverAvailable: true,
+  };
+  const t = (hash: string, title: string, extra: Partial<Candidate> = {}): Candidate => ({
+    href: `magnet:?xt=urn:btih:${hash.repeat(40)}`,
+    kind: 'torrent',
+    name: 'Torrentio',
+    title,
+    source: 'Torrentio',
+    torrent: { infoHash: hash.repeat(40), fileIdx: 0, trackers: [] },
+    ...extra,
+  });
+  const first = (list: Candidate[], over = {}) =>
+    rankStreams(list, { ...ctx, ...over })[0]!.torrent!.infoHash[0];
+
+  it('prefers the release that has subtitles in the viewer language, even if less shared', () => {
+    const subs = [{ url: 'u', lang: 'por', fileName: 'Movie.2020.1080p.WEB-DL.x264-NTb.srt' }];
+    const list = [
+      t('a', 'Movie.2020.1080p.WEB-DL.x264-GRP\n👤 900'),
+      t('b', 'Movie.2020.1080p.WEB-DL.x264-NTb\n👤 40'),
+    ];
+    expect(first(list)).toBe('a');
+    expect(first(list, { wantedLang: 'pt', subtitles: subs })).toBe('b');
+  });
+
+  it('prefers a source that sends the subtitles itself', () => {
+    const own = t('b', 'Movie.2020.1080p.WEB-DL.x264-GRP\n👤 10', {
+      subtitles: [{ url: 'x', lang: 'por' }],
+    });
+    const popular = t('a', 'Movie.2020.1080p.WEB-DL.x264-NTb\n👤 500');
+    expect(first([popular, own], { wantedLang: 'pt-BR' })).toBe('b');
+  });
+
+  it('never trades picture quality for subtitles', () => {
+    const subs = [{ url: 'u', lang: 'por', fileName: 'Movie.2020.720p.WEB-DL.x264-NTb.srt' }];
+    const list = [
+      t('a', 'Movie.2020.1080p.WEB-DL.x264-GRP\n👤 10'),
+      t('b', 'Movie.2020.720p.WEB-DL.x264-NTb\n👤 10'),
+    ];
+    expect(first(list, { wantedLang: 'pt', subtitles: subs })).toBe('a');
+  });
+
+  it("leaves out another film's release but keeps a film named like a year", () => {
+    const list = [
+      t('a', 'Inception.2014.1080p.WEB-DL.x264\n👤 900'),
+      t('b', 'Inception.2010.1080p.WEB-DL.x264\n👤 20'),
+    ];
+    expect(first(list, { year: 2010, names: ['Inception'] })).toBe('b');
+    const nineteen = [t('c', '1917.1080p.WEB-DL.x264\n👤 50')];
+    const ranked = rankStreams(nineteen, { ...ctx, year: 2019, names: ['1917'] });
+    expect(ranked[0]!.score).toBeGreaterThan(EXCLUDED);
+    expect(first([...list, ...nineteen], { year: 2019, names: ['1917'] })).toBe('c');
+  });
+
+  it('ranks five hundred sources in well under a tenth of a second', () => {
+    const many = Array.from({ length: 500 }, (_, i) =>
+      t(
+        String.fromCharCode(97 + (i % 26)),
+        `Movie.2020.${i % 2 ? 1080 : 720}p.WEB-DL.x264-G${i}\n👤 ${i}`,
+        {
+          href: `magnet:?xt=${i}`,
+        },
+      ),
+    );
+    const subs = Array.from({ length: 80 }, (_, i) => ({
+      url: `u${i}`,
+      lang: 'por',
+      fileName: `Movie.2020.1080p.WEB-DL.x264-G${i}.srt`,
+    }));
+    const started = performance.now();
+    rankStreams(many, { ...ctx, wantedLang: 'pt', subtitles: subs, year: 2020, names: ['Movie'] });
+    expect(performance.now() - started).toBeLessThan(100);
   });
 });
 

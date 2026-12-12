@@ -57,6 +57,18 @@
     border-radius: 0.5rem;
   }
 
+  /* Phones: nothing slides sideways, and typing doesn't zoom the page (iPhone does under 16px). */
+  body {
+    overflow-x: clip;
+  }
+  @media (pointer: coarse) {
+    input,
+    select,
+    textarea {
+      font-size: max(16px, 1em);
+    }
+  }
+
   /* 10-foot UI: scale up on large screens (TVs are usually ≥ 1920 CSS px wide). */
   @media (min-width: 1800px) {
     html {
@@ -327,13 +339,13 @@
     opacity: 1;
   }
   50% {
-    opacity: 0.25;
+    opacity: 0.55;
   }
 }
 @keyframes cp-twinkle-b {
   0%,
   100% {
-    opacity: 0.25;
+    opacity: 0.55;
   }
   50% {
     opacity: 1;
@@ -341,20 +353,13 @@
 }
 .cp-lights {
   background-repeat: repeat-x;
-  background-size: 72px 20px;
-  filter: drop-shadow(0 0 3px rgba(255, 255, 255, 0.35));
+  background-size: 120px 26px;
 }
 .cp-lights-a {
-  background-image:
-    radial-gradient(circle at 12px 9px, #ff4d4d 0 3.6px, transparent 4.2px),
-    radial-gradient(circle at 48px 9px, #3ddc84 0 3.6px, transparent 4.2px);
-  animation: cp-twinkle-a 1.8s ease-in-out infinite;
+  animation: cp-twinkle-a 2.4s ease-in-out infinite;
 }
 .cp-lights-b {
-  background-image:
-    radial-gradient(circle at 30px 9px, #ffd34d 0 3.6px, transparent 4.2px),
-    radial-gradient(circle at 66px 9px, #4da3ff 0 3.6px, transparent 4.2px);
-  animation: cp-twinkle-b 1.8s ease-in-out infinite;
+  animation: cp-twinkle-b 2.4s ease-in-out infinite;
 }
 @keyframes cp-hat {
   0%,

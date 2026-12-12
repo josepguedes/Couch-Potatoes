@@ -19,6 +19,22 @@ export function inSeason(d: Date): boolean {
   return month === 11 || (month === 0 && d.getDate() <= 6);
 }
 
+/**
+ * Time left until Christmas Day. Null once it is here (25 December) and for the days of
+ * the season that follow, when there is nothing to count down to.
+ */
+export function untilChristmas(now: Date): { days: number; hours: number; minutes: number } | null {
+  if (now.getMonth() === 0 && now.getDate() <= 6) return null;
+  if (now.getMonth() === 11 && now.getDate() >= 25) return null;
+  const left = new Date(now.getFullYear(), 11, 25).getTime() - now.getTime();
+  const minutes = Math.floor(left / 60_000);
+  return {
+    days: Math.floor(minutes / 1440),
+    hours: Math.floor(minutes / 60) % 24,
+    minutes: minutes % 60,
+  };
+}
+
 /** This browser's preview choice wins, then the back office's, then the calendar. */
 export function resolveChristmas(d: Date, local: Override, server: ThemeMode = 'auto'): boolean {
   if (local) return local === 'on';

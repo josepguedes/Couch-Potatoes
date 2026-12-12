@@ -10,6 +10,7 @@ import { useSeason } from '@/lib/tmdb/hooks';
 import { tmdbImage } from '@/lib/tmdb/images';
 import type { SeasonSummary } from '@/lib/tmdb/types';
 import { Countdown } from '@/features/upcoming/Countdown';
+import { episodeAired } from '@/features/upcoming/release';
 import { formatRuntime } from './pick';
 
 const PAGE = 24;
@@ -136,7 +137,7 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
         <ol className="grid gap-3 xl:grid-cols-2">
           {visible.map((ep) => {
             const still = tmdbImage(ep.still_path, 'w300');
-            const unreleased = Boolean(ep.air_date && ep.air_date > today);
+            const unreleased = !episodeAired(episodes, ep.episode_number);
             const isCurrent =
               progress?.season === ep.season_number && progress?.episode === ep.episode_number;
             const resume =

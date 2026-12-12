@@ -2,17 +2,9 @@ import { OPENSUBTITLES_MANIFEST, searchSubtitles, type FileMatch } from './subti
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useEnabledAddons } from '@/features/addons/hooks';
-import {
-  addonGet,
-  parseStreams,
-  resourceUrl,
-  stremioType,
-  supports,
-  videoId,
-  type StreamSubtitle,
-} from '@/features/addons/stremio';
+import { stremioType, supports, videoId, type StreamSubtitle } from '@/features/addons/stremio';
 import { checkServer, getServerUrl } from '@/features/addons/streamingServer';
-import { isTorrentio, strictTorrentioUrl } from '@/features/addons/torrentio';
+import { searchSources } from './sourceSearch';
 import type { Addon } from '@/lib/database.types';
 import type { MediaKind } from '@/lib/tmdb/types';
 import { getCachedStreams, setCachedStreams } from './cache';
@@ -26,6 +18,39 @@ export const videoKeyOf = (kind: MediaKind, imdbId: string, ep?: EpisodeRef | nu
 export const addonsVersion = (addons: Addon[]) =>
   addons.map((a) => `${a.id}@${a.updated_at}`).join(',');
 
+async function findStreams(
+  addons: Addon[],
+  kind: MediaKind,
+  id: string,
+  signal: AbortSignal,
+  filtered = true,
+): Promise<{ streams: Candidate[]; complete: boolean }> {
+  const { streams, reports } = await searchSources(addons, stremioType(kind), id, {
+    signal,
+    filtered,
+  });
+  const failed = reports.some((r) => r.error);
+  if (streams.length === 0 && failed) throw new Error('All addons failed');
+  return { streams, complete: !failed };
+}
+
+/** Sources of one more id (see `Alternatives`): what a report adds when the first id was wrong. */
+export async function fetchStreamsForId(
+  addons: Addon[],
+  kind: MediaKind,
+  id: string,
+  signal: AbortSignal,
+): Promise<Candidate[]> {
+  return (await findStreams(addons, kind, id, signal).catch(() => null))?.streams ?? [];
+}
+
+/** Other ids to try for a video (see addons/videoIds.ts): asked only when the first finds nothing. */
+export type Alternatives = (signal: AbortSignal) => Promise<string[]>;
+
+/**
+ * Every source of one title, for checks that only need to know whether there is one: one
+ * request per addon, so looking through a list of titles doesn't flood them.
+ */
 export async function fetchAllStreams(
   addons: Addon[],
   kind: MediaKind,
@@ -33,39 +58,20 @@ export async function fetchAllStreams(
   ep: EpisodeRef | null,
   signal: AbortSignal,
 ): Promise<Candidate[]> {
-  const type = stremioType(kind);
-  const id = videoId(imdbId, ep ?? undefined);
-  const sources = addons.filter((a) => supports(a.manifest, 'stream', type, id));
-  const results = await Promise.allSettled(
-    sources.map(async (addon) => {
-      const ask = async (manifestUrl: string) =>
-        parseStreams(await addonGet(resourceUrl(manifestUrl, 'stream', type, id), signal));
-      let found: ReturnType<typeof parseStreams> = [];
-      if (isTorrentio(addon)) {
-        // Most-seeded first, without the releases that fail in a browser (remux, HDR, cam…).
-        // If that leaves nothing, the viewer's own settings are asked instead.
-        const strict = strictTorrentioUrl(addon.manifest_url);
-        if (strict !== addon.manifest_url) found = await ask(strict).catch(() => []);
-      }
-      if (found.length === 0) found = await ask(addon.manifest_url);
-      return found.map((s): Candidate => ({ ...s, source: addon.name }));
-    }),
-  );
-  const streams = results.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
-  if (streams.length === 0 && results.some((r) => r.status === 'rejected')) {
-    throw new Error('All addons failed');
-  }
-  return streams;
+  return (await findStreams(addons, kind, videoId(imdbId, ep ?? undefined), signal, false)).streams;
 }
 
 /**
  * Every stream for a movie / episode from all enabled addons. Seeded from the local
  * cache so Play starts at once; refreshed in the background when older than 30 min.
+ * `alternatives` are the other ids Stremio may know the video by (Cinemeta's IMDb id, its
+ * episode numbering), tried one after another when the first finds nothing.
  */
 export function useStreams(
   kind: MediaKind,
   imdbId: string | null | undefined,
   ep: EpisodeRef | null,
+  alternatives?: Alternatives,
 ) {
   const { data: addons = [], isPending: addonsPending } = useEnabledAddons();
   const key = imdbId ? videoKeyOf(kind, imdbId, ep) : null;
@@ -74,14 +80,23 @@ export function useStreams(
   return useQuery({
     queryKey: ['streams', key, addonsVersion(addons)],
     queryFn: async ({ signal }) => {
-      const streams = await fetchAllStreams(addons, kind, imdbId!, ep, signal);
-      if (streams.length) setCachedStreams(key!, streams);
-      return streams;
+      let found = await findStreams(addons, kind, videoId(imdbId!, ep ?? undefined), signal);
+      if (found.streams.length === 0 && alternatives) {
+        const others = (await alternatives(signal).catch(() => [])).slice(0, 4);
+        for (const id of others) {
+          found = await findStreams(addons, kind, id, signal).catch(() => found);
+          if (found.streams.length) break;
+        }
+      }
+      // A list with an addon missing isn't kept for next time.
+      if (found.streams.length && found.complete) setCachedStreams(key!, found.streams);
+      return found.streams;
     },
     enabled: Boolean(key) && !addonsPending,
     initialData: cached?.streams,
     initialDataUpdatedAt: cached?.at,
-    staleTime: 30 * 60 * 1000,
+    // "No source" is asked again next time; a good list is good for half an hour.
+    staleTime: (q) => (q.state.data?.length ? 30 * 60 * 1000 : 0),
     retry: 1,
   });
 }
@@ -153,6 +168,39 @@ export const subtitlesQueryKey = (
   match: FileMatch | null = null,
 ) => ['subtitles', type, id, addonsVersion(addons), match] as const;
 
+/**
+ * Subtitles for the video under its main id and under the others Stremio may know it by:
+ * the main id is asked at once; the others (found in the background, never waited for
+ * longer than a few seconds) add what only they have.
+ */
+async function subtitlesAcrossIds(
+  addons: Addon[],
+  type: string,
+  id: string,
+  match: FileMatch | null,
+  signal: AbortSignal,
+  alternatives?: Alternatives,
+): Promise<StreamSubtitle[]> {
+  const main = fetchSubtitleList(subtitleAddonUrls(addons, type, id), type, id, match, signal);
+  if (!alternatives) return main;
+  const others = Promise.race([
+    alternatives(signal).catch(() => []),
+    new Promise<string[]>((r) => setTimeout(() => r([]), 6_000)),
+  ]).then((ids) =>
+    Promise.all(
+      ids
+        .slice(0, 3)
+        .map((alt) =>
+          fetchSubtitleList(subtitleAddonUrls(addons, type, alt), type, alt, null, signal).catch(
+            () => [],
+          ),
+        ),
+    ),
+  );
+  const [first, rest] = await Promise.all([main, others]);
+  return mergeSubtitleLists(first, rest.flat()) ?? first;
+}
+
 /** Starts loading a title's subtitle list (and shares it with the player's own request). */
 export function prefetchSubtitles(
   queryClient: QueryClient,
@@ -160,14 +208,14 @@ export function prefetchSubtitles(
   kind: MediaKind,
   imdbId: string,
   ep: EpisodeRef | null,
+  alternatives?: Alternatives,
 ) {
   const type = stremioType(kind);
   const id = videoId(imdbId, ep ?? undefined);
-  const urls = subtitleAddonUrls(addons, type, id);
   return queryClient.fetchQuery({
     queryKey: subtitlesQueryKey(type, id, addons),
-    queryFn: ({ signal }) => fetchSubtitleList(urls, type, id, null, signal),
-    staleTime: 60 * 60 * 1000,
+    queryFn: ({ signal }) => subtitlesAcrossIds(addons, type, id, null, signal, alternatives),
+    staleTime: (q) => (q.state.data?.length ? 60 * 60 * 1000 : 0),
   });
 }
 
@@ -177,17 +225,18 @@ export function useAddonSubtitles(
   ep: EpisodeRef | null,
   match: FileMatch | null = null,
   enabled = true,
+  alternatives?: Alternatives,
 ) {
   const { data: addons = [], isPending } = useEnabledAddons();
   const type = stremioType(kind);
   const id = videoId(imdbId, ep ?? undefined);
-  const urls = subtitleAddonUrls(addons, type, id);
 
   return useQuery({
     queryKey: subtitlesQueryKey(type, id, addons, match),
-    queryFn: ({ signal }) => fetchSubtitleList(urls, type, id, match, signal),
+    queryFn: ({ signal }) => subtitlesAcrossIds(addons, type, id, match, signal, alternatives),
     enabled: !isPending && enabled,
-    staleTime: 60 * 60 * 1000,
+    // No subtitles is asked again next time; a list is good for an hour.
+    staleTime: (q) => (q.state.data?.length ? 60 * 60 * 1000 : 0),
     retry: 1,
   });
 }

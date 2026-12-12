@@ -5,9 +5,9 @@ import { PageLoader } from '@/components/ui/LogoLoader';
 import { isoDay } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
-import { useImagesReady } from '@/lib/preload';
+import { useImagesReady, usePageReady } from '@/lib/preload';
 import { useNow } from '@/lib/clock';
-import { animeParams, LIVE_MS, useGenres, useTmdb } from '@/lib/tmdb/hooks';
+import { animeParams, LIVE_MS, useGenres, useTmdb, useTv } from '@/lib/tmdb/hooks';
 import { heroImage } from '@/lib/tmdb/images';
 import type { Params } from '@/lib/tmdb/client';
 import { type MediaKind, type MediaSummary, type Paged } from '@/lib/tmdb/types';
@@ -191,7 +191,15 @@ function AnimeLanding() {
     .slice(0, 6)
     .map((m) => ({ ...m, media_type: 'tv' as const }));
   const imagesReady = useImagesReady([heroImage(heroes[0])]);
-  const ready = (airing.isError || Boolean(airing.data)) && imagesReady;
+  // The first slide shows its episodes and Watch button, which come with its details.
+  const first = useTv(heroes[0]?.id ?? null, LIVE_MS);
+  const ready = usePageReady(
+    (airing.isError || Boolean(airing.data)) &&
+      imagesReady &&
+      (!heroes[0] || first.isError || Boolean(first.data)),
+    'anime',
+    10_000,
+  );
 
   return (
     <>

@@ -26,7 +26,20 @@ import {
   nextEpisode,
 } from '@/features/library/progress';
 import { useI18n } from '@/i18n/i18n';
-import { addFailed, clearFailed, getFailed, setMeasuredBandwidth, setPreferred } from './cache';
+import {
+  addBanned,
+  addBannedSub,
+  addFailed,
+  clearFailed,
+  getBanned,
+  getBannedSubs,
+  getFailed,
+  getGoodSub,
+  setGoodSub,
+  setMeasuredBandwidth,
+  setPreferred,
+} from './cache';
+import { planFix, shouldTryAnother, type Problem } from './report';
 import type { PlayRequest } from './context';
 import { estimateBandwidth } from './device';
 import { Icon, type IconName } from './icons';
@@ -38,6 +51,7 @@ import {
   raceGroup,
   rankStreams,
   streamLabel,
+  type Candidate,
   type RankedStream,
 } from './ranking';
 import { AltPlayer } from './AltPlayer';
@@ -46,7 +60,16 @@ import { originalAudioIndex } from './audioTrack';
 import { AUDIO_CHECK_SECONDS, PREFLIGHT_MAX_MS, audioVerdict, subtitlesSettled } from './preflight';
 import { advanceClock, ALT_PLAYER_HOST, clockTime, parseAltEvent, type AltClock } from './altEmbed';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
-import { mergeSubtitleLists, useAddonSubtitles, useServerAvailable, useStreams } from './streams';
+import {
+  fetchStreamsForId,
+  mergeSubtitleLists,
+  prefetchSubtitles,
+  useAddonSubtitles,
+  useServerAvailable,
+  useStreams,
+  videoKeyOf,
+} from './streams';
+import { sourceKey } from './sourceSearch';
 import {
   alignTiming,
   cueAt,
@@ -63,9 +86,21 @@ import {
   pickWorkingSubtitle,
   type Cue,
 } from './subtitles';
+import { makeAlternatives } from '@/features/addons/videoIds';
+import { useEnabledAddons } from '@/features/addons/hooks';
+import type { StreamSubtitle } from '@/features/addons/stremio';
+import { episodeAired } from '@/features/upcoming/release';
+import { useSeason } from '@/lib/tmdb/hooks';
+import { alongPlayer, goFullscreen, tapSeek, useMobilePlayer } from './mobile';
 import { directFileName, embeddedLangs, useSubtitleExplorer } from './subtitleExplorer';
 import { fpsScale, scoreSubtitle, sourceHasSynced, type SubtitleSource } from './subtitleMatch';
-import { pickReachable, rankContextFor, titleKeyOf, toTorrentCandidate } from './warmup';
+import {
+  pickReachable,
+  preloadSubtitleFiles,
+  rankContextFor,
+  titleKeyOf,
+  toTorrentCandidate,
+} from './warmup';
 
 type FailReason = 'media' | 'network' | 'timeout';
 type HlsInfo = { audio: Option[]; audioId: string | null; levels: Option[]; levelId: string };
@@ -83,6 +118,7 @@ export function Player({
 }) {
   const { t, lang } = useI18n();
   const queryClient = useQueryClient();
+  const { data: addons = [] } = useEnabledAddons();
   const ep = useMemo(
     () =>
       request.kind === 'tv' ? { season: request.season ?? 1, episode: request.episode ?? 1 } : null,
@@ -109,21 +145,83 @@ export function Player({
   /** Where to go back to when the viewer is shown the video (and when a source is swapped). */
   const startAtRef = useRef(request.startAt ?? 0);
 
-  const streamsQ = useStreams(request.kind, request.imdbId, ep);
+  // The other ids Stremio may know the video by (see addons/videoIds.ts).
+  const alternatives = useMemo(
+    () =>
+      request.names
+        ? makeAlternatives(
+            {
+              kind: request.kind,
+              imdbId: request.imdbId,
+              tmdbId: request.tmdbId,
+              names: request.names,
+              year: request.year ?? null,
+            },
+            ep,
+            lang,
+          )
+        : undefined,
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- by title and episode only
+    [request.kind, request.imdbId, request.tmdbId, ep?.season, ep?.episode, lang],
+  );
+  const streamsQ = useStreams(request.kind, request.imdbId, ep, alternatives);
   const serverQ = useServerAvailable();
-  const subsQ = useAddonSubtitles(request.kind, request.imdbId, ep);
+  const subsQ = useAddonSubtitles(request.kind, request.imdbId, ep, null, true, alternatives);
   const writer = useProgressWriter();
   const serverAvailable = serverQ.data === true;
 
   // ── Choosing the stream ────────────────────────────────────────────────────
   const [rankCtx] = useState(() => rankContextFor(titleKey, request.runtimeMin));
-  const [failedBefore, setFailedBefore] = useState(getFailed);
+  // What failed lately, and what the viewer reported as wrong for this title (kept longer).
+  const [failedBefore, setFailedBefore] = useState(
+    () => new Set([...getFailed(), ...getBanned(titleKey)]),
+  );
+
+  // The source is chosen for this viewer: it should come with their subtitle language. The
+  // addons' subtitle lists are usually in already (they load while the title page is open);
+  // if not, they are waited for a moment, never long, and then the choice is fixed so the
+  // video is never swapped under the viewer because a list arrived late.
+  const [wantedLangForRank] = useState(() => loadPrefs(lang).subtitleLang || null);
+  const [waitedForSubs, setWaitedForSubs] = useState(false);
+  const haveStreams = Boolean(streamsQ.data);
+  useEffect(() => {
+    if (!haveStreams) return;
+    const id = setTimeout(() => setWaitedForSubs(true), 1200);
+    return () => clearTimeout(id);
+  }, [haveStreams]);
+  const [rankSubs, setRankSubs] = useState<StreamSubtitle[] | null>(null);
+  if (
+    haveStreams &&
+    rankSubs === null &&
+    (!wantedLangForRank || !subsQ.isPending || waitedForSubs)
+  ) {
+    setRankSubs(subsQ.data ?? []);
+  }
   const ranked = useMemo(
     () =>
-      streamsQ.data && !serverQ.isPending
-        ? rankStreams(streamsQ.data, { ...rankCtx, serverAvailable, failed: failedBefore })
+      streamsQ.data && !serverQ.isPending && rankSubs !== null
+        ? rankStreams(streamsQ.data, {
+            ...rankCtx,
+            serverAvailable,
+            failed: failedBefore,
+            wantedLang: wantedLangForRank,
+            subtitles: rankSubs,
+            year: request.kind === 'movie' ? (request.year ?? null) : null,
+            names: request.names,
+          })
         : null,
-    [streamsQ.data, serverQ.isPending, serverAvailable, rankCtx, failedBefore],
+    [
+      streamsQ.data,
+      serverQ.isPending,
+      serverAvailable,
+      rankCtx,
+      failedBefore,
+      rankSubs,
+      wantedLangForRank,
+      request.kind,
+      request.year,
+      request.names,
+    ],
   );
 
   const [tried, setTried] = useState<ReadonlySet<string>>(new Set());
@@ -423,7 +521,30 @@ export function Player({
   const [controlsVisible, setControlsVisible] = useState(true);
   const [countdown, setCountdown] = useState<number | null>(null);
 
-  const next = ep && request.seasons ? nextEpisode(request.seasons, ep) : null;
+  // Only an episode that has aired is offered as the next one.
+  const following = ep && request.seasons ? nextEpisode(request.seasons, ep) : null;
+  const followingSeason = useSeason(request.tmdbId, following?.season ?? null);
+  const next =
+    following &&
+    followingSeason.data &&
+    episodeAired(followingSeason.data.episodes, following.episode)
+      ? following
+      : null;
+  // Half way through, the next episode's subtitles are fetched, so they are there when it starts.
+  const halfway = duration > 0 && time > duration * 0.5;
+  useEffect(() => {
+    if (!halfway || !next) return;
+    void prefetchSubtitles(queryClient, addons, request.kind, request.imdbId, next)
+      .then((subs) =>
+        preloadSubtitleFiles(queryClient, subs, {
+          uiLang: lang,
+          preferredLang: loadPrefs(lang).subtitleLang,
+          serverUrl: null,
+        }),
+      )
+      .catch(() => undefined);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per next episode
+  }, [halfway, next?.season, next?.episode]);
 
   // ── Progress ───────────────────────────────────────────────────────────────
   const finish = useCallback(() => {
@@ -485,8 +606,9 @@ export function Player({
   );
 
   // ── Fullscreen, keyboard, idle controls ────────────────────────────────────
+  const mobile = useMobilePlayer();
   useEffect(() => {
-    void container.current?.requestFullscreen?.().catch(() => {});
+    void goFullscreen(container.current, window.matchMedia?.('(pointer: coarse)').matches);
     const onChange = () => setFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener('fullscreenchange', onChange);
     return () => {
@@ -516,8 +638,37 @@ export function Player({
   }, []);
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen().catch(() => {});
-    else void container.current?.requestFullscreen?.().catch(() => {});
+    else void goFullscreen(container.current, window.matchMedia?.('(pointer: coarse)').matches);
   }, []);
+  // Taps like a phone video app: one shows or hides the controls, two on a side skip 10 s.
+  const wasVisible = useRef(false);
+  const lastTap = useRef(0);
+  const onTouch = () => {
+    wasVisible.current = showControls;
+    poke();
+  };
+  const onTap = (e: React.MouseEvent) => {
+    if (menu) return setMenu(null);
+    if (!mobile.touch) return togglePlay();
+    const box = container.current?.getBoundingClientRect();
+    const side = box ? tapSeek(alongPlayer(e, box, mobile.rotated)) : 0;
+    const double = Date.now() - lastTap.current < 300;
+    lastTap.current = Date.now();
+    if (double && side) return seekBy(side);
+    if (wasVisible.current) {
+      clearTimeout(hideTimer.current);
+      setControlsVisible(false);
+    }
+  };
+  /** Dragging a finger along the seek bar (works turned too, unlike the native slider). */
+  const scrub = (e: React.PointerEvent<HTMLElement>) => {
+    const el = video.current;
+    if (!el || !duration) return;
+    const at = alongPlayer(e, e.currentTarget.getBoundingClientRect(), mobile.rotated) * duration;
+    el.currentTime = at;
+    setTime(at);
+    poke();
+  };
   const close = useCallback(() => onClose(), [onClose]);
   const goNext = useCallback(() => {
     if (!next) return;
@@ -568,6 +719,7 @@ export function Player({
     ep,
     fileMatch,
     Boolean(fileMatch),
+    alternatives,
   );
   /**
    * Addon subtitles: the matched list (files marked as made for this one) merged with
@@ -644,7 +796,9 @@ export function Player({
   });
 
   /** Files the viewer skipped with "try another" (out of sync, wrong version…). */
-  const [skippedSubs, setSkippedSubs] = useState<ReadonlySet<string>>(new Set());
+  const [skippedSubs, setSkippedSubs] = useState<ReadonlySet<string>>(() =>
+    getBannedSubs(titleKey),
+  );
   const subtitleUrls = useMemo(
     () => (subtitleId ? (subtitleLangs.urls.get(subtitleId) ?? []) : []),
     [subtitleId, subtitleLangs],
@@ -665,6 +819,9 @@ export function Player({
   );
   /** The file on screen: kept when the list changes (new addon results, another source). */
   const pickedSub = useRef<string | null>(null);
+  const goodKey = subtitleId
+    ? `${titleKey}${ep ? `:${ep.season}:${ep.episode}` : ''}:${subtitleId}`
+    : null;
   const pickQ = useQuery({
     // Checked again once the length is known, so a file for another cut is swapped out.
     queryKey: [
@@ -674,7 +831,8 @@ export function Player({
       duration > 0 ? Math.round(duration / 60) : 0,
     ],
     queryFn: ({ signal }) => {
-      const keep = pickedSub.current;
+      // The one on screen, else the one that worked here last time: it is tried first.
+      const keep = pickedSub.current ?? (goodKey ? getGoodSub(goodKey) : null);
       const order =
         keep && subtitleCandidates.includes(keep)
           ? [keep, ...subtitleCandidates.filter((u) => u !== keep)]
@@ -702,6 +860,12 @@ export function Player({
   useEffect(() => {
     if (activeSub) pickedSub.current = activeSub;
   }, [activeSub]);
+  // Still on screen after a while: it is a good one, so next time it is tried first.
+  useEffect(() => {
+    if (!activeSub || !goodKey || isEmbeddedSubtitleUrl(activeSub)) return;
+    const id = setTimeout(() => setGoodSub(goodKey, activeSub), 20_000);
+    return () => clearTimeout(id);
+  }, [activeSub, goodKey]);
   const cuesQ = useQuery({
     ...subtitleFile(activeSub ?? ''),
     enabled: Boolean(activeSub),
@@ -738,18 +902,22 @@ export function Player({
     const id = setTimeout(() => setSettledSub(activeSub), 2500);
     return () => clearTimeout(id);
   }, [activeSub]);
+  // The audio is only analysed when it is needed: a subtitle known to be made for this very
+  // file or release (a hash match, the stream's own, the same release) is already in sync, and
+  // so is one from inside the video. The viewer can still ask for it with the sync button.
+  const knownInSync = Boolean(activeSub && subtitleLangs.meta.get(activeSub)?.synced);
   const canSync =
-    activeSub === settledSub &&
     serverAvailable &&
     Boolean(baseSrc) &&
     !isHlsUrl(baseSrc ?? '') &&
     Boolean(activeSub) &&
     !activeInFile &&
     (syncCues?.length ?? 0) >= 10;
+  const autoSync = canSync && activeSub === settledSub && !knownInSync;
   const syncQ = useQuery({
     queryKey: ['subtitle-sync', serverUrl, baseSrc, activeSub],
     queryFn: ({ signal }) => syncToAudio(serverUrl, baseSrc!, syncCues!, signal),
-    enabled: canSync,
+    enabled: autoSync,
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
@@ -763,8 +931,8 @@ export function Player({
         : null,
     [syncData],
   );
-  const syncing = canSync && syncQ.isPending;
-  const syncFailed = canSync && !syncQ.isPending && !audioTiming;
+  const syncing = autoSync && syncQ.isPending;
+  const syncFailed = autoSync && !syncQ.isPending && !audioTiming;
 
   const autoTiming: Timing = useMemo(() => {
     const cues = cuesQ.data?.cues;
@@ -841,8 +1009,6 @@ export function Player({
             subs: addonSubs,
             video: videoFile,
           });
-  /** The viewer chose the source in the menu: don't switch it for them. */
-  const [sourceLocked, setSourceLocked] = useState(false);
   const explorer = useSubtitleExplorer({
     lang: wantedLang,
     kind: request.kind,
@@ -856,7 +1022,7 @@ export function Player({
     serverAvailable,
     titleSubs: subsQ.data,
     // Switching subtitles by hand must never swap the video under the viewer.
-    locked: sourceLocked || subtitleChoice !== undefined,
+    locked: subtitleChoice !== undefined,
     onSwitch: (href, url, fileName) => {
       // Carry on from the same moment on the new source.
       const el = video.current;
@@ -918,6 +1084,97 @@ export function Player({
     const rest = subtitleUrls.filter((u) => u !== activeSub && !skippedSubs.has(u));
     // Went through them all: start over, leaving out only the one on screen.
     setSkippedSubs(rest.length ? new Set(skippedSubs).add(activeSub) : new Set([activeSub]));
+  };
+
+  /** Line the subtitles up with the film's audio, now (the button next to CC). */
+  const [syncBusy, setSyncBusy] = useState(false);
+  const syncAvailable =
+    Boolean(subtitleId) && serverAvailable && Boolean(baseSrc) && !isHlsUrl(baseSrc ?? '');
+  const runSync = async (): Promise<boolean> => {
+    if (!activeSub || !baseSrc || !syncCues || syncCues.length < 10) {
+      setNotice(t('player.syncNotReady'));
+      return false;
+    }
+    setSyncBusy(true);
+    setNotice(t('player.syncing'));
+    try {
+      const result = await syncToAudio(serverUrl, baseSrc, syncCues);
+      // Shown the way the automatic sync is (the cache entry the player already reads).
+      queryClient.setQueryData(['subtitle-sync', serverUrl, baseSrc, activeSub], result);
+      const sure = Boolean(result && result.confidence >= 0.5);
+      setNotice(t(sure ? 'player.syncDone' : 'player.syncUnsure'));
+      return sure;
+    } catch {
+      setNotice(t('player.syncUnsure'));
+      return false;
+    } finally {
+      setSyncBusy(false);
+    }
+  };
+
+  /**
+   * The viewer says what is wrong; this tries to put it right without more questions: a
+   * wrong source is never offered again for the title and the next one starts from the same
+   * moment, other ids are searched when sources run low, wrong subtitles are replaced, and
+   * out-of-sync ones are lined up with the audio.
+   */
+  const fixProblem = async (problem: Problem) => {
+    setMenu(null);
+    const subtitlesLeft = subtitleUrls.filter((u) => u !== activeSub && !skippedSubs.has(u)).length;
+    const steps = planFix(problem, {
+      sourcesLeft: (ranked ?? []).filter(
+        (s) => isPlayable(s) && !tried.has(s.href) && s.href !== current?.href,
+      ).length,
+      subtitlesLeft,
+      subtitleInFile: activeInFile,
+      canSyncAudio: syncAvailable && (syncCues?.length ?? 0) >= 10,
+    });
+    for (const step of steps) {
+      if (step === 'banSource' && current) {
+        addBanned(titleKey, current.href);
+        addFailed(current.href);
+        const el = video.current;
+        if (el && el.currentTime > 1)
+          pendingSeek.current = verifiedRef.current ? el.currentTime : startAtRef.current;
+        const href = current.href;
+        setFailedBefore((s) => new Set(s).add(href));
+        setTried((s) => new Set(s).add(href));
+        setChosen(null);
+        setNotice(t('player.fix.source'));
+      } else if (step === 'findOtherIds') {
+        setNotice(t('player.fix.looking'));
+        const ctrl = new AbortController();
+        const ids = ((await alternatives?.(ctrl.signal).catch(() => [])) ?? []).slice(0, 3);
+        const found = (
+          await Promise.all(
+            ids.map((id) => fetchStreamsForId(addons, request.kind, id, ctrl.signal)),
+          )
+        ).flat();
+        queryClient.setQueriesData<Candidate[]>(
+          { queryKey: ['streams', videoKeyOf(request.kind, request.imdbId, ep)] },
+          (old) => {
+            const have = new Set((old ?? []).map(sourceKey));
+            const added = found.filter((s) => !have.has(sourceKey(s)));
+            return added.length ? [...(old ?? []), ...added] : old;
+          },
+        );
+        setNotice(found.length ? t('player.fix.found', { n: found.length }) : t('player.fix.none'));
+      } else if (step === 'banSubtitle' && activeSub) {
+        addBannedSub(titleKey, activeSub);
+      } else if (step === 'nextSubtitle') {
+        nextSubtitle();
+        setNotice(t('player.fix.subtitle'));
+      } else if (step === 'syncAudio') {
+        const sure = await runSync();
+        if (shouldTryAnother(sure, subtitlesLeft)) {
+          nextSubtitle();
+          setNotice(t('player.fix.subtitle'));
+        }
+      } else if (step === 'exploreSources') {
+        setNotice(t('player.fix.noMoreSubs'));
+      }
+      // 'nextSource' needs nothing: with the source out of the list, the next one starts.
+    }
   };
   const lastSubtitle = useRef<string | null>(null);
   const toggleSubtitles = useCallback(() => {
@@ -1126,7 +1383,7 @@ export function Player({
 
   const retryAll = () => {
     clearFailed(ranked?.map((s) => s.href) ?? []);
-    setFailedBefore(new Set());
+    setFailedBefore(getBanned(titleKey)); // what was reported as wrong stays out
     setTried(new Set());
     setTranscodes({});
   };
@@ -1188,8 +1445,20 @@ export function Player({
       aria-modal="true"
       aria-label={request.title}
       onMouseMove={poke}
-      onTouchStart={poke}
-      className={`fixed inset-0 z-[100] bg-black text-white select-none ${showControls ? '' : 'cursor-none'}`}
+      onTouchStart={onTouch}
+      style={
+        mobile.rotated
+          ? {
+              top: 0,
+              left: '100vw',
+              width: '100dvh',
+              height: '100dvw',
+              transformOrigin: 'top left',
+              transform: 'rotate(90deg)',
+            }
+          : { inset: 0 }
+      }
+      className={`fixed z-[100] touch-manipulation overflow-hidden bg-black text-white select-none ${showControls ? '' : 'cursor-none'}`}
     >
       {request.backdrop && !hasStarted && (
         <img
@@ -1205,8 +1474,8 @@ export function Player({
         autoPlay
         muted={!verified || prefs.muted}
         className="absolute inset-0 size-full bg-transparent object-contain"
-        onClick={() => (menu ? setMenu(null) : togglePlay())}
-        onDoubleClick={toggleFullscreen}
+        onClick={onTap}
+        onDoubleClick={mobile.touch ? undefined : toggleFullscreen}
         onPlaying={onPlaying}
         onPlay={() => setPlaying(true)}
         onPause={() => {
@@ -1299,16 +1568,38 @@ export function Player({
             </div>
           </div>
         )}
-      {(hasStarted || ready) && !playing && !buffering && menu === null && countdown === null && (
-        <button
-          type="button"
-          onClick={togglePlay}
-          aria-label={t('player.play')}
-          className="absolute top-1/2 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
+      {/* Phones: big back / play / forward in the middle, under the thumbs. */}
+      {mobile.touch && hasStarted && verified && !buffering && menu === null && !showAlt && (
+        <div
+          className={`pointer-events-none absolute inset-0 z-[56] flex items-center justify-center gap-10 transition-opacity ${
+            showControls && countdown === null ? 'opacity-100' : 'invisible opacity-0'
+          }`}
         >
-          <Icon name="play" className="size-10" />
-        </button>
+          <CenterButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
+          <CenterButton
+            big
+            icon={playing ? 'pause' : 'play'}
+            label={t(playing ? 'player.pause' : 'player.play')}
+            onClick={togglePlay}
+          />
+          <CenterButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
+        </div>
       )}
+      {!mobile.touch &&
+        (hasStarted || ready) &&
+        !playing &&
+        !buffering &&
+        menu === null &&
+        countdown === null && (
+          <button
+            type="button"
+            onClick={togglePlay}
+            aria-label={t('player.play')}
+            className="absolute top-1/2 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
+          >
+            <Icon name="play" className="size-10" />
+          </button>
+        )}
 
       {showAlt && (
         <AltPlayer
@@ -1348,11 +1639,6 @@ export function Player({
                 <div className="flex flex-wrap gap-2">
                   {exhausted && <PillButton onClick={retryAll}>{t('common.retry')}</PillButton>}
                   <PillButton onClick={openAlt}>{t('player.altTry')}</PillButton>
-                  {exhausted && (
-                    <PillButton onClick={() => setMenu('source')}>
-                      {t('player.chooseSource')}
-                    </PillButton>
-                  )}
                   <PillButton onClick={close}>{t('common.close')}</PillButton>
                 </div>
               </>
@@ -1394,7 +1680,7 @@ export function Player({
 
       {/* Top bar */}
       <div
-        className={`absolute inset-x-0 top-0 flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-4 transition-opacity sm:p-6 ${
+        className={`absolute inset-x-0 top-0 z-[57] flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:p-6 ${
           showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
@@ -1408,11 +1694,28 @@ export function Player({
       {/* Bottom controls */}
       <div
         onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 bottom-0 flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent px-3 pt-16 pb-3 transition-opacity sm:px-6 sm:pb-5 ${
+        className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-16 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:px-6 sm:pb-5 pointer-coarse:pt-6 ${
           showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
         }`}
       >
-        <div className="group relative flex h-5 items-center">
+        <div
+          className="group relative flex h-5 items-center pointer-coarse:h-9 pointer-coarse:touch-none"
+          onPointerDown={(e) => {
+            if (e.pointerType === 'mouse') return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            scrub(e);
+          }}
+          onPointerMove={(e) => {
+            if (e.pointerType !== 'mouse' && e.currentTarget.hasPointerCapture(e.pointerId))
+              scrub(e);
+          }}
+        >
+          {/* The handle a finger drags. */}
+          <span
+            aria-hidden
+            className="bg-accent absolute z-10 hidden size-4 -translate-x-1/2 rounded-full shadow pointer-coarse:block"
+            style={{ left: pct(time) }}
+          />
           <div className="absolute inset-x-0 h-1 rounded-full bg-white/20 group-hover:h-1.5">
             <div
               className="absolute inset-y-0 left-0 rounded-full bg-white/35"
@@ -1435,19 +1738,22 @@ export function Player({
               setTime(Number(e.target.value));
             }}
             aria-label={t('player.seek')}
-            className="relative h-5 w-full cursor-pointer appearance-none bg-transparent opacity-0 group-hover:opacity-100 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+            className="relative h-5 w-full cursor-pointer appearance-none bg-transparent opacity-0 group-hover:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-hover:opacity-0 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
           />
         </div>
 
         <div className="flex items-center gap-1 sm:gap-2">
-          <CtrlButton
-            icon={playing ? 'pause' : 'play'}
-            label={t(playing ? 'player.pause' : 'player.play')}
-            onClick={togglePlay}
-          />
-          <CtrlButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
-          <CtrlButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
-          <div className="group/vol flex items-center">
+          {/* On touch screens these are in the middle; the phone has its own volume. */}
+          <div className="contents pointer-coarse:hidden">
+            <CtrlButton
+              icon={playing ? 'pause' : 'play'}
+              label={t(playing ? 'player.pause' : 'player.play')}
+              onClick={togglePlay}
+            />
+            <CtrlButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
+            <CtrlButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
+          </div>
+          <div className="group/vol flex items-center pointer-coarse:hidden">
             <CtrlButton
               icon={prefs.muted || prefs.volume === 0 ? 'mute' : 'volume'}
               label={t('player.mute')}
@@ -1486,12 +1792,20 @@ export function Player({
             onClick={() => setMenu(menu === 'subtitles' ? null : 'subtitles')}
             active={Boolean(subtitleId)}
           />
+          {syncAvailable && (
+            <CtrlButton
+              icon="sync"
+              label={t('player.syncSubtitles')}
+              onClick={() => (activeInFile ? setNotice(t('player.syncAlready')) : void runSync())}
+              spinning={syncBusy || syncing}
+            />
+          )}
           <CtrlButton
             icon="settings"
             label={t('player.settings')}
             onClick={() => setMenu(menu ? null : 'main')}
           />
-          {'pictureInPictureEnabled' in document && (
+          {!mobile.phone && 'pictureInPictureEnabled' in document && (
             <CtrlButton
               icon="pip"
               label={t('player.pip')}
@@ -1502,11 +1816,16 @@ export function Player({
               }
             />
           )}
-          <CtrlButton
-            icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
-            label={t('player.fullscreen')}
-            onClick={toggleFullscreen}
-          />
+          {mobile.canTurn && (
+            <CtrlButton icon="restart" label={t('player.rotate')} onClick={mobile.toggleTurn} />
+          )}
+          {document.fullscreenEnabled && (
+            <CtrlButton
+              icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
+              label={t('player.fullscreen')}
+              onClick={toggleFullscreen}
+            />
+          )}
         </div>
       </div>
 
@@ -1530,6 +1849,7 @@ export function Player({
           subtitleAutoSpeed={autoSpeedLabel}
           onSubtitleSpeed={(speed) => setSpeedPick({ url: activeSub, speed })}
           onAltPlayer={openAlt}
+          onReport={(problem) => void fixProblem(problem)}
           qualities={hlsInfo.levels}
           qualityId={hlsInfo.levelId}
           onQuality={(id) => {
@@ -1539,26 +1859,7 @@ export function Player({
           }}
           rate={rate}
           onRate={(r) => video.current && (video.current.playbackRate = r)}
-          sources={ranked ?? []}
-          currentHref={current?.href ?? null}
-          onSource={(href) => {
-            setSourceLocked(true);
-            pendingSeek.current = video.current?.currentTime ?? pendingSeek.current;
-            setTried((s) => {
-              const n = new Set(s);
-              n.delete(href);
-              return n;
-            });
-            setChosen(href);
-            setMenu(null);
-          }}
         />
-      )}
-      {syncing && subtitleSpeed === 'auto' && menu === null && (
-        <p className="absolute top-44 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
-          <span className="border-accent size-3 animate-spin rounded-full border-2 border-t-transparent" />
-          {t('player.subtitleSyncing')}
-        </p>
       )}
       {explorer === 'exploring' && menu === null && (
         <p className="absolute top-32 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
@@ -1607,11 +1908,13 @@ function CtrlButton({
   label,
   onClick,
   active,
+  spinning,
 }: {
   icon: IconName;
   label: string;
   onClick: () => void;
   active?: boolean;
+  spinning?: boolean;
 }) {
   return (
     <button
@@ -1623,7 +1926,32 @@ function CtrlButton({
         active ? 'text-accent' : ''
       }`}
     >
-      <Icon name={icon} className="size-6 sm:size-7" />
+      <Icon name={icon} className={`size-6 sm:size-7 ${spinning ? 'animate-spin' : ''}`} />
+    </button>
+  );
+}
+
+function CenterButton({
+  icon,
+  label,
+  onClick,
+  big,
+}: {
+  icon: IconName;
+  label: string;
+  onClick: () => void;
+  big?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      className={`pointer-events-auto grid place-items-center rounded-full bg-black/50 backdrop-blur active:scale-90 ${
+        big ? 'size-18' : 'size-14'
+      }`}
+    >
+      <Icon name={icon} className="size-8" />
     </button>
   );
 }
