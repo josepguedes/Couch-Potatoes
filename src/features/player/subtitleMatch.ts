@@ -41,7 +41,21 @@ const EDITIONS: [RegExp, string][] = [
 const NOT_GROUP =
   /^(srt|sub|subs|eng|en|pt|por|pob|ptbr|br|x264|x265|h264|h265|hevc|avc|aac|ac3|dts|mkv|mp4|avi|\d{3,4}p|web|webrip|webdl|bluray|hdtv|cd\d|part\d|forced|sdh|hi|cc)$/;
 
+const releases = new Map<string, Release>();
+
+/** Remembered: a list of hundreds of sources and subtitles repeats the same names. */
 export function parseRelease(name: string | null | undefined): Release {
+  const key = name ?? '';
+  let r = releases.get(key);
+  if (!r) {
+    r = readRelease(key);
+    if (releases.size > 4000) releases.clear();
+    releases.set(key, r);
+  }
+  return r;
+}
+
+function readRelease(name: string): Release {
   const text = (name ?? '')
     .toLowerCase()
     .replace(/\.(srt|sub|ass|ssa|vtt|mkv|mp4|avi|m4v|webm|ts)$/g, '')
