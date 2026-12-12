@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { PageLoader } from '@/components/ui/LogoLoader';
+import { useImagesReady, usePageReady } from '@/lib/preload';
 import { useAgo, useNow } from './format';
 import { Meta, Thumb } from './parts';
 import { articlePath, useNews, type NewsCategory, type NewsItem } from './useNews';
@@ -75,6 +77,16 @@ export function NewsPage() {
   );
   const [lead, ...rest] = items;
   const fresh = isFetching && !isPending;
+  // The headlines at the top arrive with their pictures.
+  const imagesReady = useImagesReady(
+    rest
+      .slice(0, 5)
+      .concat(lead ?? [])
+      .map((i) => i.image),
+  );
+  const ready = usePageReady(!isPending && imagesReady, 'news');
+
+  if (!ready) return <PageLoader />;
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-6">

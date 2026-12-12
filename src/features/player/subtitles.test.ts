@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   cueAt,
-  decodeSubtitleBytes,
   embeddedTrackLang,
   alignTiming,
   cueTime,
+  decodeSubtitleBytes,
+  politeFetch,
+  repairMojibake,
   fitsDuration,
   guessTimingFromDuration,
   languageRank,
@@ -67,6 +69,15 @@ describe('encoding and languages', () => {
     const latin1 = new Uint8Array([0x4e, 0xe3, 0x6f]); // "Não" in cp1252
     expect(decodeSubtitleBytes(latin1.buffer)).toBe('Não');
     expect(decodeSubtitleBytes(new TextEncoder().encode('Não').buffer as ArrayBuffer)).toBe('Não');
+  });
+
+  it('reads the many ways addons write Portuguese and English', () => {
+    for (const x of ['por', 'pt', 'Portuguese', 'Português', 'portugues (portugal)'])
+      expect(normalizeLang(x)).toBe('pt');
+    for (const x of ['pob', 'pt-BR', 'pt_br', 'ptbr', 'Português (Brasil)', 'Brazilian'])
+      expect(normalizeLang(x)).toBe('pt-BR');
+    for (const x of ['eng', 'en-US', 'English', 'Inglês', 'English (UK)'])
+      expect(normalizeLang(x)).toBe('en');
   });
 
   it('normalises and ranks languages', () => {
@@ -285,5 +296,93 @@ describe('pickWorkingSubtitle speed', () => {
         : Promise.resolve({ cues: [{ start: 1, end: 5950, text: 'x' }], complete: true });
     const pick = await pickWorkingSubtitle(['fast', 'slow'], load, 6000);
     expect(pick.url).toBe('fast');
+  });
+});
+
+describe('repairMojibake', () => {
+  it('undoes text saved as UTF-8 twice', () => {
+    expect(repairMojibake('Suas Ãºltimas palavras,\nantes de sua execuÃ§Ã£o, olÃ¡ vocÃª')).toBe(
+      'Suas últimas palavras,\nantes de sua execução, olá você',
+    );
+  });
+
+  it('leaves good text and a real capital Ã alone', () => {
+    expect(repairMojibake('NÃO, execução, olá. AÇÃO!')).toBe('NÃO, execução, olá. AÇÃO!');
+    expect(repairMojibake('Plain English only.')).toBe('Plain English only.');
+    expect(repairMojibake('One Ãº by accident')).toBe('One Ãº by accident');
+  });
+
+  it('is applied when a file is read', () => {
+    const bytes = new TextEncoder().encode(
+      '1\n00:00:01,000 --> 00:00:02,000\nAÃ§Ã£o Ã© vocÃª Ãºnico\n',
+    );
+    expect(decodeSubtitleBytes(bytes.buffer as ArrayBuffer)).toContain('Ação é você único');
+  });
+});
+
+describe('politeFetch', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  it('asks again after "too many requests" and returns the good answer', async () => {
+    vi.useFakeTimers();
+    let calls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        ++calls === 1
+          ? new Response('', { status: 429, headers: { 'Retry-After': '1' } })
+          : new Response('ok'),
+      ),
+    );
+    const pending = politeFetch('https://x/1', new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(1100);
+    expect((await pending).status).toBe(200);
+    expect(calls).toBe(2);
+  });
+
+  it('gives up after two repeats and hands back the refusal', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('', { status: 429 })),
+    );
+    const pending = politeFetch('https://x/1', new AbortController().signal);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect((await pending).status).toBe(429);
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
+
+  it('keeps no more than three downloads going at once', async () => {
+    let running = 0;
+    let most = 0;
+    const releases: (() => void)[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        () =>
+          new Promise<Response>((resolve) => {
+            running++;
+            most = Math.max(most, running);
+            releases.push(() => {
+              running--;
+              resolve(new Response('ok'));
+            });
+          }),
+      ),
+    );
+    const signal = new AbortController().signal;
+    const all = Promise.all(
+      Array.from({ length: 8 }, (_, i) => politeFetch(`https://x/${i}`, signal)),
+    );
+    for (let i = 0; i < 8; i++) {
+      await Promise.resolve();
+      await new Promise((r) => setTimeout(r, 0));
+      releases.shift()?.();
+    }
+    await all;
+    expect(most).toBeLessThanOrEqual(3);
   });
 });

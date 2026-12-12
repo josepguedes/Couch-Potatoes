@@ -8,8 +8,8 @@ import { ContinueWatchingRow, WatchlistRow } from '@/features/library/HomeRows';
 import { isoDay } from '@/features/upcoming/release';
 import { TMDB_REGION, useI18n } from '@/i18n/i18n';
 import { useNow } from '@/lib/clock';
-import { useImagesReady } from '@/lib/preload';
-import { HOME_ROWS, LIVE_MS, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
+import { useImagesReady, usePageReady } from '@/lib/preload';
+import { HOME_ROWS, LIVE_MS, useMovie, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
 import { heroImage, posterImage } from '@/lib/tmdb/images';
 import type { MediaSummary, Paged } from '@/lib/tmdb/types';
 import { ChristmasBanner } from '@/features/christmas/ChristmasBanner';
@@ -102,7 +102,12 @@ export function HomePage() {
   const items = trending.data?.results.filter((m) => m.media_type !== 'person') ?? [];
   const imagesReady = useImagesReady([heroImage(hero), ...items.slice(0, 8).map(posterImage)]);
   const settled = (q: { isError: boolean; data: unknown }) => q.isError || Boolean(q.data);
-  const ready = settled(trending) && settled(recent) && imagesReady;
+  const heroDetails = useMovie(hero?.id ?? null);
+  const ready = usePageReady(
+    settled(trending) && settled(recent) && imagesReady && (!hero || settled(heroDetails)),
+    'home',
+    10_000,
+  );
 
   return (
     <>

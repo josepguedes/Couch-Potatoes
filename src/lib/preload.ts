@@ -82,3 +82,19 @@ export function useImagesReady(inputs: Input[], timeoutMs = 8000): boolean {
 
   return done;
 }
+
+/**
+ * Holds a page back until everything it opens with is there (`ready`), so nothing appears
+ * half-filled. Once shown it stays shown (a later refresh never blanks it), and a source
+ * that is slow or broken can't hold it for longer than `maxMs`. `key` names the page.
+ */
+export function usePageReady(ready: boolean, key: string, maxMs = 8000): boolean {
+  const [shown, setShown] = useState<string | null>(null);
+  useEffect(() => {
+    if (shown === key) return;
+    const id = setTimeout(() => setShown(key), maxMs);
+    return () => clearTimeout(id);
+  }, [key, shown, maxMs]);
+  if (ready && shown !== key) setShown(key);
+  return ready || shown === key;
+}

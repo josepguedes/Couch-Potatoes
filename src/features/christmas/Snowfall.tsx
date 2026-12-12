@@ -8,21 +8,27 @@ function flakes(count: number) {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  return Array.from({ length: count }, () => ({
-    left: next() * 100,
-    size: 3 + next() * 5,
-    duration: 9 + next() * 11,
-    delay: -next() * 20,
-    drift: (next() - 0.5) * 80,
-    opacity: 0.45 + next() * 0.5,
-  }));
+  return Array.from({ length: count }, (_, i) => {
+    // Three depths: most far away (small, faint, slow), a few close to the glass.
+    const near = i % 9 === 0;
+    const far = !near && i % 3 !== 0;
+    return {
+      left: next() * 100,
+      size: near ? 7 + next() * 3 : far ? 2 + next() * 2 : 4 + next() * 2,
+      duration: near ? 8 + next() * 4 : far ? 18 + next() * 10 : 12 + next() * 7,
+      delay: -next() * 24,
+      drift: (next() - 0.5) * (near ? 140 : 70),
+      opacity: near ? 0.5 : far ? 0.3 + next() * 0.25 : 0.5 + next() * 0.25,
+      blur: near ? 1.5 : far ? 0.5 : 0,
+    };
+  });
 }
 
 /** Snow drifting over the whole site: never in the way of a click, still for reduced motion. */
 export function Snowfall() {
   const christmas = useChristmas();
   const [snow] = useSnow();
-  const list = useMemo(() => flakes(44), []);
+  const list = useMemo(() => flakes(54), []);
   if (!christmas || !snow) return null;
   return (
     <div
@@ -32,13 +38,14 @@ export function Snowfall() {
       {list.map((f, i) => (
         <span
           key={i}
-          className="cp-flake max-sm:[&:nth-child(n+23)]:hidden"
+          className="cp-flake max-sm:[&:nth-child(n+25)]:hidden"
           style={
             {
               left: `${f.left}%`,
               width: f.size,
               height: f.size,
               opacity: f.opacity,
+              filter: f.blur ? `blur(${f.blur}px)` : undefined,
               animationDuration: `${f.duration}s`,
               animationDelay: `${f.delay}s`,
               '--drift': `${f.drift}px`,

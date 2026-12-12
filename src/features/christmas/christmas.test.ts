@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { inSeason, parseOverride, resolveChristmas } from './christmas';
+import { inSeason, parseOverride, resolveChristmas, untilChristmas } from './christmas';
 
 describe('the Christmas season', () => {
   it('runs from 1 December to 6 January', () => {
@@ -24,6 +24,16 @@ describe('the Christmas season', () => {
     const july = new Date(2026, 6, 15);
     expect(resolveChristmas(july, 'on', 'off')).toBe(true);
     expect(resolveChristmas(new Date(2026, 11, 25), 'off', 'on')).toBe(false);
+  });
+
+  it('counts down to Christmas Day, then stops', () => {
+    expect(untilChristmas(new Date(2026, 11, 8, 17, 30))).toEqual({
+      days: 16,
+      hours: 6,
+      minutes: 30,
+    });
+    expect(untilChristmas(new Date(2026, 11, 25, 9))).toBeNull();
+    expect(untilChristmas(new Date(2027, 0, 2))).toBeNull();
   });
 
   it('reads ?xmas= values', () => {
