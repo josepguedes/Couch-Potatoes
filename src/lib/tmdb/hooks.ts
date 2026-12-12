@@ -73,16 +73,16 @@ export function useGenres(kind: MediaKind) {
   return { ...query, genres: query.data?.genres ?? [] };
 }
 
-export function useMovie(id: number) {
-  return useTmdb<MovieDetails>(`movie/${id}`, {
+export function useMovie(id: number | null) {
+  return useTmdb<MovieDetails>(id === null ? null : `movie/${id}`, {
     append_to_response: 'credits,videos,recommendations,release_dates,external_ids',
     include_video_language: 'pt,en,null',
   });
 }
 
-export function useTv(id: number, refreshMs?: number) {
+export function useTv(id: number | null, refreshMs?: number) {
   return useTmdb<TvDetails>(
-    `tv/${id}`,
+    id === null ? null : `tv/${id}`,
     {
       append_to_response: 'aggregate_credits,videos,recommendations,content_ratings,external_ids',
       include_video_language: 'pt,en,null',

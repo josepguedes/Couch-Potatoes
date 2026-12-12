@@ -2,8 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 
 export type ImdbRating = { rating: number | null; votes: number | null };
 
-/** The IMDb score for a title (null while loading, or when it isn't available / configured). */
-export function useImdbRating(imdbId: string | null | undefined) {
+export function useImdbRatingQuery(imdbId: string | null | undefined) {
   return useQuery({
     queryKey: ['imdb-rating', imdbId],
     enabled: Boolean(imdbId),
@@ -14,5 +13,10 @@ export function useImdbRating(imdbId: string | null | undefined) {
       if (!res.ok) return { rating: null, votes: null };
       return (await res.json()) as ImdbRating;
     },
-  }).data;
+  });
+}
+
+/** The IMDb score for a title (null while loading, or when it isn't available / configured). */
+export function useImdbRating(imdbId: string | null | undefined) {
+  return useImdbRatingQuery(imdbId).data;
 }

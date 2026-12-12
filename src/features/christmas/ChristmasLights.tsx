@@ -1,4 +1,10 @@
 import { useChristmas } from './christmas';
+import { lightsTile, svgUrl } from './scene';
+
+const LAYERS = [
+  { className: 'cp-lights-a', image: svgUrl(lightsTile(0)) },
+  { className: 'cp-lights-b', image: svgUrl(lightsTile(1)) },
+];
 
 /** A string of twinkling lights hanging under the top bar (it tucks away with the bar). */
 export function ChristmasLights() {
@@ -6,11 +12,15 @@ export function ChristmasLights() {
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-x-0 top-full h-5 overflow-hidden"
+      className="pointer-events-none absolute inset-x-0 top-full h-[26px] overflow-hidden"
     >
-      <div className="absolute inset-x-0 top-0 h-px bg-white/10" />
-      <div className="cp-lights cp-lights-a absolute inset-0" />
-      <div className="cp-lights cp-lights-b absolute inset-0" />
+      {LAYERS.map((l) => (
+        <div
+          key={l.className}
+          className={`cp-lights ${l.className} absolute inset-0`}
+          style={{ backgroundImage: l.image }}
+        />
+      ))}
     </div>
   );
 }

@@ -159,16 +159,117 @@ export function cueAt(cues: Cue[], time: number): Cue | null {
 }
 
 /** UTF-8 when valid, else Windows-1252 (common for Portuguese .srt files). */
+/** What windows-1252 puts where Latin-1 has control codes: code point → byte. */
+const CP1252: Record<number, number> = {
+  0x20ac: 0x80,
+  0x201a: 0x82,
+  0x0192: 0x83,
+  0x201e: 0x84,
+  0x2026: 0x85,
+  0x2020: 0x86,
+  0x2021: 0x87,
+  0x02c6: 0x88,
+  0x2030: 0x89,
+  0x0160: 0x8a,
+  0x2039: 0x8b,
+  0x0152: 0x8c,
+  0x017d: 0x8e,
+  0x2018: 0x91,
+  0x2019: 0x92,
+  0x201c: 0x93,
+  0x201d: 0x94,
+  0x2022: 0x95,
+  0x2013: 0x96,
+  0x2014: 0x97,
+  0x02dc: 0x98,
+  0x2122: 0x99,
+  0x0161: 0x9a,
+  0x203a: 0x9b,
+  0x0153: 0x9c,
+  0x017e: 0x9e,
+  0x0178: 0x9f,
+};
+/** "Ã" followed by what UTF-8 turns into when it is read as windows-1252 ("Ã§", "Ã£", "Ãº"). */
+const MOJIBAKE =
+  /Ã[\u0080-\u00bf\u0152\u0153\u0160\u0161\u0178\u017d\u017e\u0192\u02c6\u02dc\u2013-\u203a\u20ac\u2122]/g;
+
+/**
+ * Some files were saved as UTF-8 twice, so Portuguese comes out as "execuÃ§Ã£o". Reading the
+ * text back as windows-1252 bytes and decoding those as UTF-8 undoes it; text that doesn't
+ * survive that is left alone.
+ */
+export function repairMojibake(text: string): string {
+  const bad = text.match(MOJIBAKE)?.length ?? 0;
+  if (bad < 3) return text;
+  // Mostly broken accents: a real "Ã" (as in "NÃO") is followed by a plain letter.
+  const accented = text.match(/[\u0080-\uffff]/g)?.length ?? 0;
+  if (bad * 6 < accented) return text;
+  const bytes = new Uint8Array(text.length);
+  for (let i = 0; i < text.length; i++) {
+    const c = text.charCodeAt(i);
+    const b = c < 256 ? c : CP1252[c];
+    if (b === undefined) return text;
+    bytes[i] = b;
+  }
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return text;
+  }
+}
+
 export function decodeSubtitleBytes(buf: ArrayBuffer): string {
   // UTF-16 files (some tools save them that way) start with a byte-order mark.
   const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength));
   if (head[0] === 0xff && head[1] === 0xfe) return new TextDecoder('utf-16le').decode(buf);
   if (head[0] === 0xfe && head[1] === 0xff) return new TextDecoder('utf-16be').decode(buf);
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(buf);
+    return repairMojibake(new TextDecoder('utf-8', { fatal: true }).decode(buf));
   } catch {
     return new TextDecoder('windows-1252').decode(buf);
   }
+}
+
+// ─── Polite downloads ─────────────────────────────────────────────────────────
+// Subtitle hosts answer "too many requests" (429) when a dozen files are asked for at once,
+// which looked like a bad file and made the player skip good ones. So only a few go at a
+// time, and a refusal for being too fast is asked again after the wait it names.
+
+const MAX_AT_ONCE = 3;
+let active = 0;
+const waiting: (() => void)[] = [];
+
+async function takeTurn<T>(work: () => Promise<T>): Promise<T> {
+  if (active >= MAX_AT_ONCE) await new Promise<void>((resolve) => waiting.push(resolve));
+  active++;
+  try {
+    return await work();
+  } finally {
+    active--;
+    waiting.shift()?.();
+  }
+}
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const t = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => (clearTimeout(t), reject(new DOMException('Aborted', 'AbortError'))),
+      { once: true },
+    );
+  });
+
+/** `fetch`, asked again (twice at most) when the host says to slow down or is busy. */
+export async function politeFetch(url: string, signal: AbortSignal): Promise<Response> {
+  return takeTurn(async () => {
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(url, { signal });
+      if ((res.status !== 429 && res.status !== 503) || attempt >= 2) return res;
+      const named = Number(res.headers.get('Retry-After'));
+      await pause(Math.min(3000, named > 0 ? named * 1000 : 1200 * (attempt + 1)), signal);
+    }
+  });
 }
 
 export type SubtitleFile = {
@@ -187,7 +288,11 @@ export async function fetchSubtitles(
     // read by our own server, which can take a while on a torrent: those get longer.
     const limit = AbortSignal.timeout(isEmbeddedSubtitleUrl(u) ? 120_000 : ms);
     const signals = [limit, signal, outer].filter((x): x is AbortSignal => Boolean(x));
-    const res = await fetch(u, { signal: AbortSignal.any(signals) });
+    const mine = AbortSignal.any(signals);
+    // Files from the web go a few at a time; ours (read from the video) are not queued.
+    const res = isEmbeddedSubtitleUrl(u)
+      ? await fetch(u, { signal: mine })
+      : await politeFetch(u, mine);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const cues = parseSubtitles(decodeSubtitleBytes(await res.arrayBuffer()));
     const complete = res.headers.get('X-Subtitle-Complete') !== '0';
@@ -497,6 +602,19 @@ const ISO3_TO_2: Record<string, string> = {
   portuguese: 'pt',
   'portuguese (brazil)': 'pt-BR',
   'brazilian portuguese': 'pt-BR',
+  'portuguese (portugal)': 'pt',
+  'portuguese (br)': 'pt-BR',
+  'portuguese - brazil': 'pt-BR',
+  portugues: 'pt',
+  'portugues (brasil)': 'pt-BR',
+  'portugues (portugal)': 'pt',
+  'portugues brasileiro': 'pt-BR',
+  brasileiro: 'pt-BR',
+  brazilian: 'pt-BR',
+  ingles: 'en',
+  'english (us)': 'en',
+  'english (uk)': 'en',
+  espanol: 'es',
   'portuguese-br': 'pt-BR',
   spanish: 'es',
   french: 'fr',
@@ -505,8 +623,8 @@ const ISO3_TO_2: Record<string, string> = {
 };
 
 export function normalizeLang(code: string): string {
-  const c = code.trim().toLowerCase().replace('_', '-');
-  if (c === 'pt-br' || c === 'pb') return 'pt-BR';
+  const c = code.normalize('NFD').replace(/[̀-ͯ]/g, '').trim().toLowerCase().replace(/_/g, '-');
+  if (c === 'pt-br' || c === 'pb' || c === 'ptbr' || c === 'por-br') return 'pt-BR';
   if (c === 'pt-pt') return 'pt';
   if (!c) return 'und';
   return ISO3_TO_2[c] ?? ISO3_TO_2[c.split('-')[0]!] ?? c.split('-')[0] ?? c;

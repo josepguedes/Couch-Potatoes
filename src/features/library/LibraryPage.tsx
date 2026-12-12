@@ -1,4 +1,10 @@
+import { useQueries } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { PageLoader } from '@/components/ui/LogoLoader';
+import { useImagesReady, usePageReady } from '@/lib/preload';
+import { tmdbGet } from '@/lib/tmdb/client';
+import { posterImage } from '@/lib/tmdb/images';
+import type { MediaSummary } from '@/lib/tmdb/types';
 import { useI18n } from '@/i18n/i18n';
 import { ContinueWatchingRow, WatchlistCard } from './HomeRows';
 import { useMyProgress, useToggleWatchlist, useWatchlist } from './hooks';
@@ -8,11 +14,26 @@ const GRID =
 
 /** Everything that is yours: what you're in the middle of, and what you saved for later. */
 export function LibraryPage() {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const later = useWatchlist();
   const progress = useMyProgress();
   const items = later.data ?? [];
   const toggle = useToggleWatchlist();
+  // Saved titles arrive with their posters (the same queries the cards use).
+  const first = useQueries({
+    queries: items.slice(0, 14).map((w) => ({
+      queryKey: ['tmdb', lang, `${w.media_type}/${w.tmdb_id}`, {}],
+      queryFn: ({ signal }: { signal: AbortSignal }) =>
+        tmdbGet<MediaSummary>(`${w.media_type}/${w.tmdb_id}`, lang, {}, signal),
+      staleTime: 24 * 3600_000,
+    })),
+  });
+  const imagesReady = useImagesReady(first.map((q) => (q.data ? posterImage(q.data) : null)));
+  const ready = usePageReady(
+    !later.isPending && !progress.isPending && !first.some((q) => q.isPending) && imagesReady,
+    'library',
+  );
+  if (!ready) return <PageLoader />;
 
   return (
     <div className="flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">

@@ -39,8 +39,8 @@ export function savePrefs(p: PlayerPrefs): void {
 }
 
 export const SUBTITLE_SIZES: Record<SubtitleSize, string> = {
-  s: 'text-base sm:text-lg lg:text-xl',
-  m: 'text-lg sm:text-2xl lg:text-3xl',
-  l: 'text-xl sm:text-3xl lg:text-4xl',
-  xl: 'text-2xl sm:text-4xl lg:text-5xl',
+  s: 'text-base sm:text-lg lg:text-xl [@media(max-height:500px)]:text-base!',
+  m: 'text-lg sm:text-2xl lg:text-3xl [@media(max-height:500px)]:text-lg!',
+  l: 'text-xl sm:text-3xl lg:text-4xl [@media(max-height:500px)]:text-xl!',
+  xl: 'text-2xl sm:text-4xl lg:text-5xl [@media(max-height:500px)]:text-2xl!',
 };
