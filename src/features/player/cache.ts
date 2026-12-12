@@ -97,6 +97,30 @@ export function addFailed(href: string): void {
   write('failed', [...list, href], DAY);
 }
 
+// ─── The subtitle that worked ────────────────────────────────────────────────
+
+/** The subtitle file that stayed on screen for this video and language (two weeks). */
+export const getGoodSub = (key: string) => read<string>(`goodsub.${key}`);
+export const setGoodSub = (key: string, url: string) => write(`goodsub.${key}`, url, 14 * DAY);
+
+// ─── What the viewer reported ────────────────────────────────────────────────
+
+/** Sources reported as wrong for a title: never offered again (a week). */
+export const getBanned = (titleKey: string): Set<string> =>
+  new Set(read<string[]>(`banned.${titleKey}`) ?? []);
+export function addBanned(titleKey: string, href: string): void {
+  const list = [...getBanned(titleKey)].filter((h) => h !== href).slice(-100);
+  write(`banned.${titleKey}`, [...list, href], 7 * DAY);
+}
+
+/** Subtitle files reported as wrong for a title (two weeks). */
+export const getBannedSubs = (titleKey: string): Set<string> =>
+  new Set(read<string[]>(`bannedSubs.${titleKey}`) ?? []);
+export function addBannedSub(titleKey: string, url: string): void {
+  const list = [...getBannedSubs(titleKey)].filter((u) => u !== url).slice(-100);
+  write(`bannedSubs.${titleKey}`, [...list, url], 14 * DAY);
+}
+
 // ─── Connection speed ─────────────────────────────────────────────────────────
 
 /** Mbit/s, learnt from playback (stalls lower it, smooth sessions raise it). */

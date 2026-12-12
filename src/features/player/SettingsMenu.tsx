@@ -3,11 +3,11 @@ import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import { Icon } from './icons';
 import type { SubtitleSize } from './prefs';
+import type { Problem } from './report';
 import { SPEEDS } from './subtitles';
-import { isPlayable, streamLabel, type RankedStream } from './ranking';
 
 export type Option = { id: string; label: string; hint?: string };
-export type MenuPage = 'main' | 'subtitles' | 'style' | 'quality' | 'speed' | 'source';
+export type MenuPage = 'main' | 'subtitles' | 'style' | 'quality' | 'speed' | 'report';
 
 export type SettingsProps = {
   page: MenuPage;
@@ -32,6 +32,8 @@ export type SettingsProps = {
   onSubtitleSpeed: (speed: string) => void;
   /** Open the alternative player (it has its own subtitles). */
   onAltPlayer?: () => void;
+  /** The viewer says what is wrong; the player tries to put it right. */
+  onReport?: (problem: Problem) => void;
   /** Opened over the embedded player: sits at the top, clear of its controls. */
   floating?: boolean;
   qualities: Option[];
@@ -39,10 +41,15 @@ export type SettingsProps = {
   onQuality: (id: string) => void;
   rate: number;
   onRate: (r: number) => void;
-  sources: RankedStream[];
-  currentHref: string | null;
-  onSource: (href: string) => void;
 };
+
+const PROBLEMS: [Problem, MessageKey][] = [
+  ['wrongTitle', 'player.problem.wrongTitle'],
+  ['wrongSubtitles', 'player.problem.wrongSubtitles'],
+  ['subtitleSync', 'player.problem.subtitleSync'],
+  ['noAudio', 'player.problem.noAudio'],
+  ['wontPlay', 'player.problem.wontPlay'],
+];
 
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const SIZES: SubtitleSize[] = ['s', 'm', 'l', 'xl'];
@@ -81,14 +88,9 @@ export function SettingsMenu(p: SettingsProps) {
             value={p.rate === 1 ? t('player.normal') : `${p.rate}×`}
             onClick={() => p.onPage('speed')}
           />
-          <Row
-            label={t('player.source')}
-            value={(() => {
-              const cur = p.sources.find((s) => s.href === p.currentHref);
-              return cur ? streamLabel(cur.info) || cur.source : '';
-            })()}
-            onClick={() => p.onPage('source')}
-          />
+          {p.onReport && (
+            <Row label={t('player.report')} value="" onClick={() => p.onPage('report')} />
+          )}
         </>
       )}
 
@@ -237,6 +239,17 @@ export function SettingsMenu(p: SettingsProps) {
         </Page>
       )}
 
+      {p.page === 'report' && p.onReport && (
+        <Page title={t('player.report')} onBack={() => p.onPage('main')}>
+          <p className="px-4 pb-2 text-xs text-white/50">{t('player.reportHint')}</p>
+          {PROBLEMS.map(([problem, key]) => (
+            <Choice key={problem} selected={false} onClick={() => p.onReport!(problem)}>
+              {t(key)}
+            </Choice>
+          ))}
+        </Page>
+      )}
+
       {p.page === 'speed' && (
         <Page title={t('player.speed')} onBack={() => p.onPage('main')}>
           {RATES.map((r) => (
@@ -244,32 +257,6 @@ export function SettingsMenu(p: SettingsProps) {
               {r === 1 ? t('player.normal') : `${r}×`}
             </Choice>
           ))}
-        </Page>
-      )}
-
-      {p.page === 'source' && (
-        <Page title={t('player.source')} onBack={() => p.onPage('main')}>
-          {p.sources.map((s, i) => {
-            const playable = isPlayable(s);
-            return (
-              <Choice
-                key={`${s.href}-${i}`}
-                selected={p.currentHref === s.href}
-                disabled={!playable}
-                onClick={() => p.onSource(s.href)}
-                hint={[
-                  s.source,
-                  !playable
-                    ? t(s.kind === 'torrent' ? 'player.needsServer' : 'player.failedBefore')
-                    : null,
-                ]
-                  .filter(Boolean)
-                  .join(' · ')}
-              >
-                {streamLabel(s.info) || (s.name ?? s.source).split('\n')[0]}
-              </Choice>
-            );
-          })}
         </Page>
       )}
     </div>

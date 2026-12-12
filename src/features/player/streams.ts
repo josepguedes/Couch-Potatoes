@@ -34,6 +34,16 @@ async function findStreams(
   return { streams, complete: !failed };
 }
 
+/** Sources of one more id (see `Alternatives`): what a report adds when the first id was wrong. */
+export async function fetchStreamsForId(
+  addons: Addon[],
+  kind: MediaKind,
+  id: string,
+  signal: AbortSignal,
+): Promise<Candidate[]> {
+  return (await findStreams(addons, kind, id, signal).catch(() => null))?.streams ?? [];
+}
+
 /** Other ids to try for a video (see addons/videoIds.ts): asked only when the first finds nothing. */
 export type Alternatives = (signal: AbortSignal) => Promise<string[]>;
 
