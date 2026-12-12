@@ -3,7 +3,9 @@
  * text ("1080p WEB-DL x264 AAC 💾 2.1 GB 👤 120"), so we read what we can from it and
  * score each one for *this* browser and *this* connection.
  */
-import type { AddonStream } from '@/features/addons/stremio';
+import type { AddonStream, StreamSubtitle } from '@/features/addons/stremio';
+import { parseRelease, scoreSubtitle } from './subtitleMatch';
+import { normalizeLang } from './subtitles';
 
 export type StreamInfo = {
   /** Vertical resolution; 0 when unknown. */
@@ -74,11 +76,34 @@ export type RankContext = {
   bingeGroup?: string | null;
   /** The kind of source that played the previous episode (when it has no bingeGroup). */
   fingerprint?: Fingerprint | null;
+  /** The viewer's subtitle language: sources that come with it in sync are preferred. */
+  wantedLang?: string | null;
+  /** Subtitles the addons listed for the title (to see which source they were made for). */
+  subtitles?: StreamSubtitle[];
+  /** Movies: its release year and names, to leave out another film's release. */
+  year?: number | null;
+  names?: string[];
 };
 
 const has = (re: RegExp, text: string) => re.test(text);
 
+const parsed = new Map<string, StreamInfo>();
+
+/** What a stream's description says about it (remembered: a list is ranked many times). */
 export function parseStreamInfo(
+  s: Pick<AddonStream, 'name' | 'title' | 'filename' | 'href' | 'kind'>,
+): StreamInfo {
+  const key = `${s.kind}|${s.name}|${s.title}|${s.filename}|${s.kind === 'direct' ? s.href : ''}`;
+  let info = parsed.get(key);
+  if (!info) {
+    info = readStreamInfo(s);
+    if (parsed.size > 3000) parsed.clear();
+    parsed.set(key, info);
+  }
+  return info;
+}
+
+function readStreamInfo(
   s: Pick<AddonStream, 'name' | 'title' | 'filename' | 'href' | 'kind'>,
 ): StreamInfo {
   const text = [s.name, s.title, s.filename, s.kind === 'direct' ? s.href : '']
@@ -256,6 +281,49 @@ export function playsWell(s: Candidate, info: StreamInfo, ctx: RankContext): boo
   return true;
 }
 
+const baseLang = (code: string) => normalizeLang(code).split('-')[0];
+
+/** The name of the release a stream is (Torrentio puts it on the first line). */
+const releaseOf = (s: Candidate) => s.filename ?? (s.title ?? '').split('\n')[0] ?? '';
+
+/**
+ * Does this source come with subtitles in the viewer's language that fit it? 3: it sends
+ * them itself; 2: an addon subtitle made for this very release; 0: nothing known (it may
+ * still have some once playing).
+ */
+export function subtitleFit(s: Candidate, wantedSubs: StreamSubtitle[], ctx: RankContext): number {
+  const want = ctx.wantedLang ? baseLang(ctx.wantedLang) : null;
+  if (!want) return 0;
+  if (s.subtitles?.some((x) => baseLang(x.lang) === want)) return 3;
+  const name = releaseOf(s);
+  if (!name || wantedSubs.length === 0) return 0;
+  // Only a subtitle made for this very release counts: "nearly" would let a rarely used
+  // source beat the one everybody uses, and the player can sync the rest by itself.
+  return wantedSubs.some((sub) => scoreSubtitle(sub, { fileName: name }).synced) ? 2 : 0;
+}
+
+function fitOf(s: Candidate, subs: StreamSubtitle[], ctx: RankContext, memo: Map<string, number>) {
+  if (s.subtitles?.length) return subtitleFit(s, subs, ctx);
+  const r = parseRelease(releaseOf(s));
+  const key = `${r.group}|${r.source}|${[...r.editions].sort().join()}`;
+  let fit = memo.get(key);
+  if (fit === undefined) memo.set(key, (fit = subtitleFit(s, subs, ctx)));
+  return fit;
+}
+
+/**
+ * A release of another film: its name has a year, and none of them is this film's (years
+ * that are part of the film's own name, like "1917", don't count).
+ */
+export function wrongFilm(s: Candidate, ctx: RankContext): boolean {
+  if (!ctx.year) return false;
+  const own = new Set((ctx.names ?? []).flatMap((n) => n.match(/\b(?:19|20)\d{2}\b/g) ?? []));
+  const years = (releaseOf(s).match(/\b(?:19|20)\d{2}\b/g) ?? [])
+    .filter((y) => !own.has(y))
+    .map(Number);
+  return years.length > 0 && !years.some((y) => Math.abs(y - ctx.year!) <= 1);
+}
+
 /** The same source as before: the file that worked, or the last episode's kind. */
 function continuity(s: Candidate, info: StreamInfo, ctx: RankContext): number {
   if (ctx.preferredHref === s.href) return 4;
@@ -268,15 +336,33 @@ function continuity(s: Candidate, info: StreamInfo, ctx: RankContext): number {
 
 /**
  * Best first. Among sources that play well: the one used before, then ready-made links
- * before torrents, then the best picture, then the one most people are using (👤). The rest
+ * before torrents, then the best picture, then the one that comes with the viewer's
+ * subtitles, then the one most people are using (👤). The rest
  * follow by score.
  */
 export function rankStreams(streams: Candidate[], ctx: RankContext): RankedStream[] {
+  // Only the viewer's language matters for the fit, and a few dozen files are plenty.
+  const want = ctx.wantedLang ? baseLang(ctx.wantedLang) : null;
+  // One subtitle per kind of release is enough to tell if a source has its own (and a
+  // hash match is for the file the list was asked for, not for these sources).
+  const seen = new Set<string>();
+  const wantedSubs = want
+    ? (ctx.subtitles ?? [])
+        .filter((x) => baseLang(x.lang) === want)
+        .map((x) => ({ ...x, match: undefined }))
+        .filter((x) => {
+          const r = parseRelease(x.fileName);
+          const key = `${r.group}|${r.source}|${[...r.editions].sort().join()}`;
+          return !seen.has(key) && seen.add(key);
+        })
+    : [];
+  // Sources of one release (a group's 1080p and 720p) fit alike.
+  const fits = new Map<string, number>();
   return streams
     .map((s) => {
       const info = parseStreamInfo(s);
       const score = scoreStream(s, info, ctx);
-      const good = score > EXCLUDED && playsWell(s, info, ctx);
+      const good = score > EXCLUDED && playsWell(s, info, ctx) && !wrongFilm(s, ctx);
       return {
         stream: { ...s, info, score },
         order: good
@@ -288,6 +374,8 @@ export function rankStreams(streams: Candidate[], ctx: RankContext): RankedStrea
               // Popularity never costs picture quality (unnamed counts as 720p). Full HD and
               // 4K count the same: past 1080p what people use matters more.
               Math.min(info.res || 720, 1080),
+              // Its own subtitles in the viewer's language, in sync, before popularity.
+              fitOf(s, wantedSubs, ctx, fits),
               info.seeders ?? -1,
               score,
             ]
