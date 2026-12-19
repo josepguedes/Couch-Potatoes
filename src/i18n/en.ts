@@ -89,7 +89,7 @@ export const en = {
     'Everything on the web, plus subtitles built into the video file, exact-file subtitle matching and wider video format support. It runs on your own computer.',
   'landing.app.macIntel': 'Mac with an Intel chip? Download here',
   'landing.app.help':
-    'The first time you open it: on Mac, right-click the app and choose Open. On Windows, click “More info”, then “Run anyway”. The app is not signed yet.',
+    'The first time you open it: on Mac, open the app, press OK on the warning, then go to System Settings → Privacy & Security and click “Open Anyway”. On Windows, click “More info”, then “Run anyway”. The app is not signed yet.',
   'landing.faq.title': 'Frequently asked questions',
   'landing.faq.1.q': 'Is it free?',
   'landing.faq.1.a': 'Yes. There is nothing to pay and there are no ads.',
@@ -107,7 +107,7 @@ export const en = {
     'Both show the same site. The app also reads subtitles built into the video file and plays more video formats, because it runs a small helper on your own computer.',
   'landing.faq.6.q': 'Why does my computer warn me when I open the app?',
   'landing.faq.6.a':
-    'The app is not signed with a paid developer certificate, so the system asks you to confirm. On Mac, right-click the app and choose Open. On Windows, click “More info”, then “Run anyway”.',
+    'The app is not signed with a paid developer certificate, so the system asks you to confirm. On Mac, open the app, press OK on the warning, then go to System Settings → Privacy & Security and click “Open Anyway”. On Windows, click “More info”, then “Run anyway”.',
   'landing.faq.7.q': 'Do you host the movies?',
   'landing.faq.7.a':
     'No. Couch Potatoes does not host or sell any media. It is an interface: the sources come from third-party add-ons the owner sets up.',
@@ -124,7 +124,7 @@ export const en = {
     'Subtitles built into the video file only work in the desktop app. Try the app, or choose another language.',
   'landing.support.p3.title': 'The app won’t open',
   'landing.support.p3.text':
-    'On Mac, right-click the app and choose Open. On Windows, click “More info”, then “Run anyway”.',
+    'On Mac, open the app, press OK on the warning, then go to System Settings → Privacy & Security and click “Open Anyway”. On Windows, click “More info”, then “Run anyway”.',
   'landing.support.contact.title': 'Still need help?',
   'landing.support.contact.text': 'Send us a message and we will get back to you.',
   'landing.support.contact.cta': 'Contact support',
@@ -146,8 +146,10 @@ export const en = {
   'landing.dl.install.title': 'How to install',
   'landing.dl.install.mac.1': 'Open the .dmg and drag Couch Potatoes into Applications.',
   'landing.dl.install.mac.2':
-    'The first time, right-click the app and choose Open. If it says the app is damaged, open Terminal and run: xattr -cr "/Applications/Couch Potatoes.app"',
-  'landing.dl.install.mac.3': 'Sign in with your approved account.',
+    'Open the app. Mac warns that Apple could not verify it: press OK. This is expected, the app is just not from the App Store.',
+  'landing.dl.install.mac.3':
+    'Open System Settings → Privacy & Security, scroll to Security and click “Open Anyway” next to Couch Potatoes. Confirm with your password. Only the first time.',
+  'landing.dl.install.mac.4': 'Open the app again and sign in with your approved account.',
   'landing.dl.install.win.1': 'Run the installer you downloaded.',
   'landing.dl.install.win.2': 'If Windows warns you, click “More info”, then “Run anyway”.',
   'landing.dl.install.win.3': 'Sign in with your approved account.',

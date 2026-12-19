@@ -91,7 +91,7 @@ export const pt: Record<MessageKey, string> = {
     'Tudo o que há na web, mais as legendas dentro do ficheiro de vídeo, a correspondência exata das legendas e mais formatos de vídeo. Corre no teu próprio computador.',
   'landing.app.macIntel': 'Mac com chip Intel? Descarrega aqui',
   'landing.app.help':
-    'Na primeira vez que a abrires: no Mac, clica com o botão direito na app e escolhe Abrir. No Windows, clica em “Mais informações” e depois em “Executar mesmo assim”. A app ainda não está assinada.',
+    'Na primeira vez que a abrires: no Mac, abre a app, carrega em OK no aviso e depois vai a Definições do Sistema → Privacidade e Segurança e clica em “Abrir mesmo assim”. No Windows, clica em “Mais informações” e depois em “Executar mesmo assim”. A app ainda não está assinada.',
   'landing.faq.title': 'Perguntas frequentes',
   'landing.faq.1.q': 'É grátis?',
   'landing.faq.1.a': 'Sim. Não há nada a pagar e não há anúncios.',
@@ -109,7 +109,7 @@ export const pt: Record<MessageKey, string> = {
     'Ambas mostram o mesmo site. A app também lê as legendas dentro do ficheiro de vídeo e toca mais formatos, porque corre um pequeno auxiliar no teu próprio computador.',
   'landing.faq.6.q': 'Porque é que o computador me avisa quando abro a app?',
   'landing.faq.6.a':
-    'A app não está assinada com um certificado de programador pago, por isso o sistema pede-te para confirmares. No Mac, clica com o botão direito na app e escolhe Abrir. No Windows, clica em “Mais informações” e depois em “Executar mesmo assim”.',
+    'A app não está assinada com um certificado de programador pago, por isso o sistema pede-te para confirmares. No Mac, abre a app, carrega em OK no aviso e depois vai a Definições do Sistema → Privacidade e Segurança e clica em “Abrir mesmo assim”. No Windows, clica em “Mais informações” e depois em “Executar mesmo assim”.',
   'landing.faq.7.q': 'Vocês alojam os filmes?',
   'landing.faq.7.a':
     'Não. O Couch Potatoes não aloja nem vende conteúdos. É uma interface: as fontes vêm de add-ons de terceiros que o dono configura.',
@@ -126,7 +126,7 @@ export const pt: Record<MessageKey, string> = {
     'As legendas dentro do ficheiro de vídeo só funcionam na app para computador. Experimenta a app, ou escolhe outro idioma.',
   'landing.support.p3.title': 'A app não abre',
   'landing.support.p3.text':
-    'No Mac, clica com o botão direito na app e escolhe Abrir. No Windows, clica em “Mais informações” e depois em “Executar mesmo assim”.',
+    'No Mac, abre a app, carrega em OK no aviso e depois vai a Definições do Sistema → Privacidade e Segurança e clica em “Abrir mesmo assim”. No Windows, clica em “Mais informações” e depois em “Executar mesmo assim”.',
   'landing.support.contact.title': 'Ainda precisas de ajuda?',
   'landing.support.contact.text': 'Envia-nos uma mensagem e respondemos-te.',
   'landing.support.contact.cta': 'Contactar o suporte',
@@ -150,8 +150,10 @@ export const pt: Record<MessageKey, string> = {
   'landing.dl.install.title': 'Como instalar',
   'landing.dl.install.mac.1': 'Abre o .dmg e arrasta o Couch Potatoes para Aplicações.',
   'landing.dl.install.mac.2':
-    'Na primeira vez, clica com o botão direito na app e escolhe Abrir. Se disser que a app está danificada, abre o Terminal e corre: xattr -cr "/Applications/Couch Potatoes.app"',
-  'landing.dl.install.mac.3': 'Entra com a tua conta aprovada.',
+    'Abre a app. O Mac avisa que a Apple não conseguiu verificá-la: carrega em OK. É normal, a app só não é da App Store.',
+  'landing.dl.install.mac.3':
+    'Abre Definições do Sistema → Privacidade e Segurança, desce até Segurança e clica em “Abrir mesmo assim” junto ao Couch Potatoes. Confirma com a palavra-passe. Só da primeira vez.',
+  'landing.dl.install.mac.4': 'Abre a app outra vez e entra com a tua conta aprovada.',
   'landing.dl.install.win.1': 'Executa o instalador que descarregaste.',
   'landing.dl.install.win.2':
     'Se o Windows avisar, clica em “Mais informações” e depois em “Executar mesmo assim”.',
