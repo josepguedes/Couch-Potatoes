@@ -145,7 +145,8 @@ export const en = {
   'landing.dl.win.btn': 'Download for Windows',
   'landing.dl.install.title': 'How to install',
   'landing.dl.install.mac.1': 'Open the .dmg and drag Couch Potatoes into Applications.',
-  'landing.dl.install.mac.2': 'The first time, right-click the app and choose Open.',
+  'landing.dl.install.mac.2':
+    'The first time, right-click the app and choose Open. If it says the app is damaged, open Terminal and run: xattr -cr "/Applications/Couch Potatoes.app"',
   'landing.dl.install.mac.3': 'Sign in with your approved account.',
   'landing.dl.install.win.1': 'Run the installer you downloaded.',
   'landing.dl.install.win.2': 'If Windows warns you, click “More info”, then “Run anyway”.',
