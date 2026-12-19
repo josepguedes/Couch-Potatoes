@@ -31,7 +31,7 @@ export function ResetPasswordPage() {
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return fail(authErrorKey(error));
     done();
-    setTimeout(() => navigate('/', { replace: true }), 1500);
+    setTimeout(() => navigate('/home', { replace: true }), 1500);
   }
 
   if (authLoading) {

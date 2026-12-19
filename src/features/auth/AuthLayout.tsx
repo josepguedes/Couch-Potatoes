@@ -1,9 +1,18 @@
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { Snowfall } from '@/features/christmas/Snowfall';
-import { Outlet } from 'react-router-dom';
+import { Link, Outlet } from 'react-router-dom';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { useI18n } from '@/i18n/i18n';
+import { lk } from '@/features/landing/shared';
+import { inDesktopApp } from '@/lib/desktop';
 import { PosterWall } from './PosterWall';
+
+const LINKS = [
+  { to: '/about', key: 'nav.about' },
+  { to: '/faq', key: 'nav.faq' },
+  { to: '/support', key: 'nav.support' },
+  { to: '/privacy', key: 'nav.privacy' },
+] as const;
 
 /** Posters sliding behind: who we are on the left, the form on the right (stacked on a phone). */
 export function AuthLayout() {
@@ -14,7 +23,25 @@ export function AuthLayout() {
       <PosterWall />
       <Snowfall />
 
-      <header className="relative flex items-center justify-end px-4 py-4 sm:px-8">
+      <header className="relative flex items-center justify-between px-4 py-4 sm:px-8">
+        {inDesktopApp ? (
+          // The app is only sign-in and the films; the rest of the story is on the website.
+          <a
+            href="/"
+            target="_blank"
+            rel="noreferrer"
+            className="border-border bg-surface/70 hover:border-accent hover:text-accent inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold backdrop-blur transition-colors"
+          >
+            {t(lk('nav.moreInfo'))} ↗
+          </a>
+        ) : (
+          <Link
+            to="/"
+            className="border-border bg-surface/70 hover:border-accent hover:text-accent inline-flex min-h-10 items-center gap-2 rounded-full border px-4 text-sm font-semibold backdrop-blur transition-colors"
+          >
+            ← {t(lk('nav.aboutApp'))}
+          </Link>
+        )}
         <LanguageToggle />
       </header>
 
@@ -32,7 +59,16 @@ export function AuthLayout() {
         </div>
       </main>
 
-      <footer className="text-muted relative px-4 py-4 text-center text-xs">
+      <footer className="text-muted relative flex flex-col items-center gap-2 px-4 py-4 text-center text-xs">
+        {!inDesktopApp && (
+          <nav className="flex flex-wrap justify-center gap-x-5 gap-y-1">
+            {LINKS.map((l) => (
+              <Link key={l.to} to={l.to} className="hover:text-text">
+                {t(lk(l.key))}
+              </Link>
+            ))}
+          </nav>
+        )}
         {t('footer.tmdb')}
       </footer>
     </div>

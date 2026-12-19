@@ -1,0 +1,54 @@
+{
+  "name": "couch-potatoes-desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Couch Potatoes desktop app",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "prepare-server": "node scripts/prepare-server.mjs",
+    "dist": "npm run prepare-server && electron-builder",
+    "make-icon": "electron scripts/make-icon.cjs"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  },
+  "author": "Couch Potatoes",
+  "build": {
+    "appId": "com.couchpotatoes.desktop",
+    "productName": "Couch Potatoes",
+    "directories": {
+      "output": "dist",
+      "buildResources": "assets"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "config.json",
+      "package.json",
+      "assets/icon.png",
+      "assets/icon-christmas.png",
+      "server/**/*"
+    ],
+    "mac": {
+      "target": [
+        "dmg"
+      ],
+      "category": "public.app-category.entertainment",
+      "artifactName": "Couch-Potatoes-mac-${arch}.${ext}"
+    },
+    "win": {
+      "target": [
+        "nsis"
+      ],
+      "artifactName": "Couch-Potatoes-windows-${arch}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false
+    },
+    "asar": false
+  },
+  "productName": "Couch Potatoes"
+}
