@@ -13,7 +13,6 @@ import { HOME_ROWS, LIVE_MS, useMovie, useTmdb, type RowDef } from '@/lib/tmdb/h
 import { heroImage, posterImage } from '@/lib/tmdb/images';
 import type { MediaSummary, Paged } from '@/lib/tmdb/types';
 import { ChristmasBanner } from '@/features/christmas/ChristmasBanner';
-import { DoomBanner } from './DoomBanner';
 import { Hero } from './Hero';
 import { HomeSection } from './HomeSection';
 import { MediaRow } from './MediaRow';
@@ -118,7 +117,6 @@ export function HomePage() {
         <Hero items={heroes} />
         <QuickLinks />
         <ChristmasBanner />
-        <DoomBanner />
 
         {/* Yours: where you left off, and what you saved. */}
         <div className="flex flex-col gap-10">

@@ -8,7 +8,9 @@ export function assignableRoles(caller: AppRole, target: AppRole): AppRole[] {
   if (caller !== 'owner' && caller !== 'admin') return [];
   if (target === 'owner') return [];
   if (caller === 'admin' && target === 'admin') return [];
-  return caller === 'owner' ? ['admin', 'member', 'pending'] : ['member', 'pending'];
+  return caller === 'owner'
+    ? ['admin', 'member', 'pending', 'banned']
+    : ['member', 'pending', 'banned'];
 }
 
 export function canRemove(caller: AppRole, target: AppRole): boolean {
