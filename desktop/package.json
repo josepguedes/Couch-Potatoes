@@ -36,6 +36,8 @@
         "dmg"
       ],
       "category": "public.app-category.entertainment",
+      "identity": "-",
+      "hardenedRuntime": false,
       "artifactName": "Couch-Potatoes-mac-${arch}.${ext}"
     },
     "win": {

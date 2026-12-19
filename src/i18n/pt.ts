@@ -149,7 +149,8 @@ export const pt: Record<MessageKey, string> = {
   'landing.dl.win.btn': 'Descarregar para Windows',
   'landing.dl.install.title': 'Como instalar',
   'landing.dl.install.mac.1': 'Abre o .dmg e arrasta o Couch Potatoes para Aplicações.',
-  'landing.dl.install.mac.2': 'Na primeira vez, clica com o botão direito na app e escolhe Abrir.',
+  'landing.dl.install.mac.2':
+    'Na primeira vez, clica com o botão direito na app e escolhe Abrir. Se disser que a app está danificada, abre o Terminal e corre: xattr -cr "/Applications/Couch Potatoes.app"',
   'landing.dl.install.mac.3': 'Entra com a tua conta aprovada.',
   'landing.dl.install.win.1': 'Executa o instalador que descarregaste.',
   'landing.dl.install.win.2':
