@@ -1,6 +1,7 @@
 name: Desktop app
 
-# Builds the Mac and Windows installers and attaches them to a GitHub Release.
+# Builds the Mac (Apple Silicon + Intel) and Windows installers, then publishes one
+# GitHub Release with notes (.github/release-notes.md) and the three files.
 # Run it from the Actions tab (pick a version like v0.1.0), or push a tag `desktop-v*`.
 on:
   workflow_dispatch:
@@ -16,16 +17,26 @@ permissions:
 
 jobs:
   build:
+    name: ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14 # Apple Silicon
+          - name: Mac (Apple Silicon)
+            os: macos-latest # Apple Silicon (the old macos-14 runner no longer starts)
             args: --mac --arm64
-          - os: macos-15-intel # Intel Macs
+            artifact: mac-arm64
+            files: desktop/dist/*.dmg
+          - name: Mac (Intel)
+            os: macos-15-intel
             args: --mac --x64
-          - os: windows-latest
+            artifact: mac-x64
+            files: desktop/dist/*.dmg
+          - name: Windows (64-bit)
+            os: windows-latest
             args: --win --x64
+            artifact: windows-x64
+            files: desktop/dist/*.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -43,10 +54,28 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not code-signed
         run: npx electron-builder ${{ matrix.args }} --publish never
-      - name: Attach to the release
-        uses: softprops/action-gh-release@v2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: installers
+          merge-multiple: true
+      - name: List the installers
+        run: ls -lh installers
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
-          files: |
-            desktop/dist/*.dmg
-            desktop/dist/*.exe
+          name: Couch Potatoes for desktop ${{ github.event.inputs.tag || github.ref_name }}
+          body_path: .github/release-notes.md
+          files: installers/*
+          fail_on_unmatched_files: true
