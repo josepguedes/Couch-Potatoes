@@ -16,6 +16,8 @@
 
 ![Couch Potatoes](docs/images/hero.png)
 
+> ⚠️ **Beta.** The app is still being tested, so things may break or change. For now, watching is only possible in the desktop app; the website is for creating an account and downloading the app.
+
 ## What is it?
 
 Couch Potatoes is a **private, non-commercial initiative** made to help people who can't afford streaming subscriptions have somewhere to find something to watch. There are no ads and nothing to pay.
@@ -47,12 +49,12 @@ Pick a title and press play. Couch Potatoes finds a source that works, lines up 
 
 ## Where can you watch?
 
-| | |
-| --- | --- |
-| 🌐 **Any browser** | Open the website and sign in. Nothing to install. |
-| 🍎 **Mac** | Download the desktop app for Apple Silicon or Intel. |
-| 🪟 **Windows** | Download the desktop app for Windows 10 or 11. |
-| 📺 **Smart TV** | There is no TV app yet, but the website works in the TV's browser with a remote, or cast it from your phone or computer. |
+|                    |                                                                                                                          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
+| 🌐 **Any browser** | Open the website and sign in. Nothing to install.                                                                        |
+| 🍎 **Mac**         | Download the desktop app for Apple Silicon or Intel.                                                                     |
+| 🪟 **Windows**     | Download the desktop app for Windows 10 or 11.                                                                           |
+| 📺 **Smart TV**    | There is no TV app yet, but the website works in the TV's browser with a remote, or cast it from your phone or computer. |
 
 ### The desktop app
 
@@ -64,7 +66,7 @@ The desktop app is Couch Potatoes in its own window. It is only for signing in a
    - **Mac with Apple Silicon** (M1 or newer): `Couch-Potatoes-mac-arm64.dmg`
    - **Mac with an Intel chip**: `Couch-Potatoes-mac-x64.dmg`
    - **Windows 10 or 11**: `Couch-Potatoes-windows-x64.exe`
-2. **Mac:** open the file and drag Couch Potatoes into Applications. The first time, macOS warns that Apple could not verify the app: press **OK**, then open **System Settings → Privacy & Security** and click **Open Anyway** next to Couch Potatoes.
+2. **Mac:** open the file and drag Couch Potatoes Beta into Applications. The first time, macOS warns that Apple could not verify the app: press **OK**, then open **System Settings → Privacy & Security** and click **Open Anyway** next to Couch Potatoes Beta.
    **Windows:** run the installer. If Windows warns you, click **More info** and then **Run anyway**.
 3. Sign in with your approved account.
 

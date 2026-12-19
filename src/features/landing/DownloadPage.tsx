@@ -79,7 +79,10 @@ export function DownloadPage() {
           </Card>
         </div>
 
-        <div className="mx-auto mt-6 max-w-3xl">
+        <div className="mx-auto mt-6 flex max-w-3xl flex-col gap-4">
+          <Callout tone="info" title={t('beta.download.title')}>
+            {t('beta.download.text')}
+          </Callout>
           <Callout tone="warn" title={t(lk('dl.first.title'))}>
             {t(lk('app.help'))}
           </Callout>

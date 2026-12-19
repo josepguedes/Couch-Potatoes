@@ -6,9 +6,10 @@ import { useI18n } from '@/i18n/i18n';
 import { Bento } from './home/Bento';
 import { HeroMockup } from './home/HeroMockup';
 import { Reveal } from './home/Reveal';
-import { lk, primaryBtn, secondaryBtn, sectionTitle, wrap } from './shared';
+import { webPlayerEnabled } from '@/lib/desktop';
+import { lk, primaryBtn, secondaryBtn, sectionTitle, webCta, wrap } from './shared';
 
-const BADGES = ['badge.private', 'badge.free', 'badge.approval'] as const;
+const BADGES = ['badge.beta', 'badge.private', 'badge.free', 'badge.approval'] as const;
 const STEPS = ['1', '2', '3', '4'] as const;
 const FAQ = ['1', '2', '3', '4'] as const;
 
@@ -55,8 +56,8 @@ export function LandingPage() {
               {t(lk('hero.sub'))}
             </p>
             <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-              <Link to="/home" className={`${primaryBtn} px-7 py-3.5 text-base`}>
-                {t(lk('nav.web'))} →
+              <Link to={webCta.to} className={`${primaryBtn} px-7 py-3.5 text-base`}>
+                {t(webCta.key)} →
               </Link>
               <Link to="/signup" className={`${secondaryBtn} px-6 py-3.5 text-base`}>
                 {t(lk('hero.join'))}
@@ -68,7 +69,7 @@ export function LandingPage() {
                 <WindowsIcon className="size-4" />
                 <TvIcon className="size-4" />
               </span>
-              {t(lk('hero.note'))}
+              {t(lk(webPlayerEnabled ? 'hero.note' : 'hero.noteBeta'))}
             </div>
           </div>
           <HeroMockup />
@@ -164,10 +165,12 @@ export function LandingPage() {
                 🌐
               </span>
               <h3 className="text-xl font-bold">{t(lk('web.title'))}</h3>
-              <p className="text-muted flex-1 text-sm leading-relaxed">{t(lk('web.text'))}</p>
+              <p className="text-muted flex-1 text-sm leading-relaxed">
+                {t(lk(webPlayerEnabled ? 'web.text' : 'web.paused'))}
+              </p>
               <div>
-                <Link to="/home" className={primaryBtn}>
-                  {t(lk('nav.web'))}
+                <Link to={webCta.to} className={primaryBtn}>
+                  {t(webCta.key)}
                 </Link>
               </div>
             </article>
@@ -251,8 +254,8 @@ export function LandingPage() {
             <h2 className={`${sectionTitle} relative mt-5 sm:text-5xl`}>{t(lk('cta.title'))}</h2>
             <p className="text-muted relative mx-auto mt-4 max-w-xl">{t(lk('cta.sub'))}</p>
             <div className="relative mt-8 flex flex-wrap justify-center gap-3">
-              <Link to="/home" className={`${primaryBtn} px-7 py-3.5 text-base`}>
-                {t(lk('nav.web'))} →
+              <Link to={webCta.to} className={`${primaryBtn} px-7 py-3.5 text-base`}>
+                {t(webCta.key)} →
               </Link>
               <Link to="/signup" className={`${secondaryBtn} px-6 py-3.5 text-base`}>
                 {t(lk('hero.join'))}

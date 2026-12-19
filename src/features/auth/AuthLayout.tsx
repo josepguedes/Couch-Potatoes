@@ -1,3 +1,4 @@
+import { BetaBadge } from '@/components/BetaBadge';
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { Link, Outlet } from 'react-router-dom';
@@ -48,8 +49,9 @@ export function AuthLayout() {
       <main className="relative mx-auto grid w-full max-w-6xl flex-1 items-center gap-6 px-4 py-2 sm:px-8 lg:grid-cols-[1fr_24rem] lg:gap-16 lg:py-6">
         <section className="cp-stagger mx-auto flex max-w-lg flex-col items-center gap-2 text-center lg:mx-0 lg:items-start lg:gap-5 lg:text-left">
           <PotatoLogo className="size-16 drop-shadow-[0_8px_24px_rgba(245,181,68,0.35)] lg:size-20" />
-          <p className="text-3xl leading-tight font-extrabold tracking-tight lg:text-5xl">
+          <p className="flex items-center gap-3 text-3xl leading-tight font-extrabold tracking-tight lg:text-5xl">
             {t('app.name')}
+            <BetaBadge className="text-xs" />
           </p>
           <p className="text-text/80 text-sm leading-relaxed lg:text-lg">{t('auth.tagline')}</p>
         </section>
