@@ -16,7 +16,7 @@ import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 
 const NAV: { to: string; key: MessageKey; icon: NavIconName }[] = [
-  { to: '/', key: 'nav.home', icon: 'home' },
+  { to: '/home', key: 'nav.home', icon: 'home' },
   { to: '/movies', key: 'nav.movies', icon: 'movies' },
   { to: '/series', key: 'nav.series', icon: 'series' },
   { to: '/anime', key: 'nav.anime', icon: 'anime' },
@@ -75,14 +75,14 @@ export function Layout() {
         >
           <ChristmasLights />
           <div className="mx-auto flex h-16 max-w-screen-2xl items-center gap-4 px-4 lg:px-8">
-            <NavLink to="/" className="text-text flex items-center gap-2 font-semibold">
+            <NavLink to="/home" className="text-text flex items-center gap-2 font-semibold">
               <PotatoLogo className="size-8" />
               <span className="hidden sm:inline">{t('app.name')}</span>
             </NavLink>
 
             <nav aria-label={t('nav.main')} className="hidden flex-1 items-center gap-1 md:flex">
               {NAV.map((item) => (
-                <NavLink key={item.to} to={item.to} end={item.to === '/'} className={linkClass}>
+                <NavLink key={item.to} to={item.to} end={item.to === '/home'} className={linkClass}>
                   {t(item.key)}
                 </NavLink>
               ))}
@@ -116,7 +116,7 @@ export function Layout() {
               <NavLink
                 key={item.to}
                 to={item.to}
-                end={item.to === '/'}
+                end={item.to === '/home'}
                 className={({ isActive }) =>
                   `group flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
                     isActive ? 'text-accent' : 'text-muted'

@@ -7,6 +7,7 @@ import { GuestOnly, RequireAuth } from '@/features/auth/guards';
 import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignupPage } from '@/features/auth/SignupPage';
+import { PublicLayout } from '@/features/landing/PublicLayout';
 import { Layout } from './Layout';
 import {
   AddonsAdminPage,
@@ -24,11 +25,35 @@ import {
   DetailsPage,
   ImdbRedirect,
   HomePage,
+  LandingPage,
+  AboutPage,
+  DownloadPage,
+  SmartTvPage,
+  FaqPage,
+  SupportPage,
+  ContactPage,
+  InfoPage,
   ProfilePage,
   SearchPage,
 } from './pages';
 
 export const router = createBrowserRouter([
+  // Public: what this is, how to get it (web, desktop, TV), questions and support
+  {
+    element: <PublicLayout />,
+    children: [
+      { index: true, element: <LandingPage /> },
+      { path: 'about', element: <AboutPage /> },
+      { path: 'download', element: <DownloadPage /> },
+      { path: 'smart-tv', element: <SmartTvPage /> },
+      { path: 'faq', element: <FaqPage /> },
+      { path: 'support', element: <SupportPage /> },
+      { path: 'contact', element: <ContactPage /> },
+      { path: 'privacy', element: <InfoPage kind="privacy" /> },
+      { path: 'safety', element: <InfoPage kind="safety" /> },
+      { path: 'terms', element: <InfoPage kind="terms" /> },
+    ],
+  },
   // Public: account pages
   {
     element: <AuthLayout />,
@@ -55,7 +80,7 @@ export const router = createBrowserRouter([
           {
             element: <Layout />,
             children: [
-              { index: true, element: <HomePage /> },
+              { path: 'home', element: <HomePage /> },
               { path: 'movies', element: <BrowsePage section="movies" /> },
               { path: 'series', element: <BrowsePage section="series" /> },
               { path: 'anime', element: <AnimePage /> },

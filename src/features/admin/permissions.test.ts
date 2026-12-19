@@ -3,15 +3,15 @@ import { assignableRoles, canRemove, isAdminRole, isMemberRole } from './permiss
 
 describe('back-office permissions (mirror of SQL rules)', () => {
   it('owner manages everyone except the owner', () => {
-    expect(assignableRoles('owner', 'pending')).toEqual(['admin', 'member', 'pending']);
-    expect(assignableRoles('owner', 'admin')).toEqual(['admin', 'member', 'pending']);
+    expect(assignableRoles('owner', 'pending')).toEqual(['admin', 'member', 'pending', 'banned']);
+    expect(assignableRoles('owner', 'admin')).toEqual(['admin', 'member', 'pending', 'banned']);
     expect(assignableRoles('owner', 'owner')).toEqual([]);
     expect(canRemove('owner', 'admin')).toBe(true);
     expect(canRemove('owner', 'owner')).toBe(false);
   });
 
   it('admin manages only members and pending users', () => {
-    expect(assignableRoles('admin', 'pending')).toEqual(['member', 'pending']);
+    expect(assignableRoles('admin', 'pending')).toEqual(['member', 'pending', 'banned']);
     expect(assignableRoles('admin', 'admin')).toEqual([]);
     expect(assignableRoles('admin', 'owner')).toEqual([]);
     expect(canRemove('admin', 'member')).toBe(true);

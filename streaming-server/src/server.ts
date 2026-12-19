@@ -403,6 +403,7 @@ function health(res: ServerResponse): void {
     version: VERSION,
     transcode: Boolean(ffmpegPath),
     torrents: engine.size,
+    torrentsEnabled: config.torrents,
   });
 }
 
