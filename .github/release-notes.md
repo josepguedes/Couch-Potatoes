@@ -20,8 +20,9 @@ Não sabes que Mac tens? Menu Apple → **Acerca deste Mac**: "Chip: Apple M…"
 
 1. Download the `.dmg` that matches your Mac.
 2. Open it and drag **Couch Potatoes** into **Applications**.
-3. **First time only:** right-click the app and choose **Open**, then **Open** again. If macOS still refuses, go to System Settings → Privacy & Security and press **Open Anyway**.
-4. Sign in with your approved account.
+3. Open the app. macOS says Apple could not verify it: press **OK**. This is expected.
+4. Open **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** next to Couch Potatoes. Confirm with your password. Only the first time.
+5. Open the app again and sign in with your approved account.
 
 If macOS says the app is **damaged** and offers to move it to the Bin, it is not damaged: macOS just doesn't trust apps that aren't from the App Store. Open **Terminal** and run this once, then open the app again:
 
@@ -31,7 +32,7 @@ xattr -cr "/Applications/Couch Potatoes.app"
 
 Requires a recent version of macOS.
 
-**Português:** descarrega o `.dmg` certo, arrasta a app para **Aplicações**, e da primeira vez clica com o botão direito → **Abrir**. Se o macOS recusar, vai a Definições do Sistema → Privacidade e Segurança → **Abrir mesmo assim**. Se disser que a app está **danificada**, não está: abre o **Terminal**, corre `xattr -cr "/Applications/Couch Potatoes.app"` e abre a app outra vez.
+**Português:** descarrega o `.dmg` certo, arrasta a app para **Aplicações**, abre a app e carrega em **OK** no aviso. Depois vai a Definições do Sistema → Privacidade e Segurança → **Abrir mesmo assim** (só da primeira vez). Se disser que a app está **danificada**, não está: abre o **Terminal**, corre `xattr -cr "/Applications/Couch Potatoes.app"` e abre a app outra vez.
 
 ---
 

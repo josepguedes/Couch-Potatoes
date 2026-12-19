@@ -16,7 +16,9 @@ export function DownloadPage() {
   const { t } = useI18n();
   const os = detectOs(typeof navigator === 'undefined' ? '' : navigator.userAgent);
   const steps = (kind: 'mac' | 'win') =>
-    (['1', '2', '3'] as const).map((n) => t(lk(`dl.install.${kind}.${n}`)));
+    (kind === 'mac' ? (['1', '2', '3', '4'] as const) : (['1', '2', '3'] as const)).map((n) =>
+      t(lk(`dl.install.${kind}.${n}`)),
+    );
 
   return (
     <>
