@@ -23,7 +23,7 @@ jobs:
       matrix:
         include:
           - name: Mac (Apple Silicon)
-            os: macos-14
+            os: macos-latest # Apple Silicon (the old macos-14 runner no longer starts)
             args: --mac --arm64
             artifact: mac-arm64
             files: desktop/dist/*.dmg
