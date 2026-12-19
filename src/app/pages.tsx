@@ -1,6 +1,30 @@
 import { lazy } from 'react';
 
 // Route-level code splitting: each page downloads only when first visited.
+export const LandingPage = lazy(() =>
+  import('@/features/landing/LandingPage').then((m) => ({ default: m.LandingPage })),
+);
+export const AboutPage = lazy(() =>
+  import('@/features/landing/AboutPage').then((m) => ({ default: m.AboutPage })),
+);
+export const DownloadPage = lazy(() =>
+  import('@/features/landing/DownloadPage').then((m) => ({ default: m.DownloadPage })),
+);
+export const SmartTvPage = lazy(() =>
+  import('@/features/landing/SmartTvPage').then((m) => ({ default: m.SmartTvPage })),
+);
+export const FaqPage = lazy(() =>
+  import('@/features/landing/FaqPage').then((m) => ({ default: m.FaqPage })),
+);
+export const SupportPage = lazy(() =>
+  import('@/features/landing/SupportPage').then((m) => ({ default: m.SupportPage })),
+);
+export const InfoPage = lazy(() =>
+  import('@/features/landing/InfoPage').then((m) => ({ default: m.InfoPage })),
+);
+export const ContactPage = lazy(() =>
+  import('@/features/landing/ContactPage').then((m) => ({ default: m.ContactPage })),
+);
 export const HomePage = lazy(() =>
   import('@/features/catalogue/HomePage').then((m) => ({ default: m.HomePage })),
 );

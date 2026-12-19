@@ -63,7 +63,7 @@ function NotFoundTitle() {
   return (
     <div className="grid place-items-center gap-4 py-24 text-center">
       <h1 className="text-2xl font-bold">{t('details.notFound')}</h1>
-      <Link to="/" className="text-accent hover:underline">
+      <Link to="/home" className="text-accent hover:underline">
         {t('notFound.back')}
       </Link>
     </div>

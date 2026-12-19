@@ -72,6 +72,7 @@ The server has no login of its own: keep the address private, and consider
 | --------------------- | -------------------------------- | ------------------------------------------------------ |
 | `PORT`                | `8790`                           | Port to listen on                                      |
 | `HOST`                | `127.0.0.1`                      | `0.0.0.0` to serve other devices                       |
+| `TORRENTS`            | `on`                             | `off` = no BitTorrent at all (debrid / direct links only) |
 | `ALLOWED_ORIGINS`     | `*`                              | Comma-separated web origins allowed to use it          |
 | `DATA_DIR`            | `<tmp>/couch-potatoes-streaming` | Where torrent data is stored while streaming           |
 | `IDLE_TIMEOUT_MS`     | `300000`                         | Drop (and delete) a torrent idle for this long         |

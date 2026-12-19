@@ -7,7 +7,7 @@ export function NotFound() {
   return (
     <section className="grid place-items-center py-24 text-center">
       <h1 className="text-3xl font-bold">{t('notFound.title')}</h1>
-      <Link to="/" className="bg-accent text-bg mt-4 rounded-lg px-4 py-2 font-semibold">
+      <Link to="/home" className="bg-accent text-bg mt-4 rounded-lg px-4 py-2 font-semibold">
         {t('notFound.back')}
       </Link>
     </section>
