@@ -13,6 +13,11 @@ export const config = {
   port: positive(process.env.PORT, 8790),
   /** Torrent pieces are written here and deleted when the torrent is dropped. */
   dataDir: process.env.DATA_DIR || path.join(os.tmpdir(), 'couch-potatoes-streaming'),
+  /**
+   * `TORRENTS=off` turns BitTorrent off completely (the library is not even loaded): the
+   * server then only works with direct links, e.g. debrid streams. Anything else = on.
+   */
+  torrents: !/^(off|0|false|no)$/i.test(process.env.TORRENTS ?? ''),
   /** Comma-separated list of web origins allowed to call the server, or `*`. */
   allowedOrigins: (process.env.ALLOWED_ORIGINS || '*')
     .split(',')

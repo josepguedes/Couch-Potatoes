@@ -1,0 +1,146 @@
+/**
+ * Couch Potatoes desktop app: the website in its own window, plus the streaming server
+ * running on this computer (127.0.0.1:8790, the address the site already looks for).
+ */
+const { app, BrowserWindow, shell, Menu, ipcMain, nativeImage } = require('electron');
+const { spawn } = require('node:child_process');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const PORT = 8790;
+const ICON = path.join(__dirname, 'assets', 'icon.png');
+const ICON_XMAS = path.join(__dirname, 'assets', 'icon-christmas.png');
+app.setName('Couch Potatoes');
+const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
+const SITE_URL = process.env.COUCH_URL || config.url;
+const SITE_ORIGIN = new URL(SITE_URL).origin;
+// The app opens straight into the player site, not the brochure page.
+const START_URL = new URL('/home', SITE_URL).toString();
+
+let win = null;
+let server = null;
+
+function serverEntry() {
+  return app.isPackaged
+    ? path.join(__dirname, 'server', 'src', 'server.ts')
+    : path.join(__dirname, '..', 'streaming-server', 'src', 'server.ts');
+}
+
+async function serverAlreadyRunning() {
+  try {
+    const res = await fetch(`http://127.0.0.1:${PORT}/health`, {
+      signal: AbortSignal.timeout(1500),
+    });
+    const body = await res.json();
+    return body.name === 'couch-potatoes-streaming';
+  } catch {
+    return false;
+  }
+}
+
+async function startServer() {
+  // Someone already runs one (e.g. `npm run stream`): use it.
+  if (await serverAlreadyRunning()) return;
+  // Electron's own Node runs the server (it reads the TypeScript directly).
+  server = spawn(process.execPath, [serverEntry()], {
+    env: {
+      ...process.env,
+      ELECTRON_RUN_AS_NODE: '1',
+      HOST: '127.0.0.1',
+      PORT: String(PORT),
+      DATA_DIR: path.join(app.getPath('userData'), 'streaming'),
+    },
+    stdio: 'inherit',
+  });
+  server.on('exit', () => {
+    server = null;
+  });
+}
+
+function stopServer() {
+  if (server) server.kill('SIGTERM');
+}
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    minWidth: 800,
+    minHeight: 560,
+    backgroundColor: '#0b0b10',
+    title: 'Couch Potatoes',
+    icon: ICON,
+    webPreferences: {
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      preload: path.join(__dirname, 'preload.cjs'),
+    },
+  });
+  win.loadURL(START_URL);
+  // Pages of the site stay here; any other address opens in the normal browser.
+  const BROCHURE = /^\/(about|download|smart-tv|faq|support|contact|privacy|safety|terms)?\/?$/;
+  const stay = (url) => {
+    try {
+      const u = new URL(url);
+      // The installed app is sign-in and the films; the website tells the rest.
+      return u.origin === SITE_ORIGIN && !BROCHURE.test(u.pathname);
+    } catch {
+      return false;
+    }
+  };
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (!stay(url)) void shell.openExternal(url);
+    return { action: stay(url) ? 'allow' : 'deny' };
+  });
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!stay(url)) {
+      event.preventDefault();
+      void shell.openExternal(url);
+    }
+  });
+  win.on('closed', () => {
+    win = null;
+  });
+}
+
+/** Dock, taskbar and window icon: the Santa-hat potato while the site is in Christmas mode. */
+function applyIcon(christmas) {
+  const img = nativeImage.createFromPath(christmas ? ICON_XMAS : ICON);
+  if (img.isEmpty()) return;
+  if (process.platform === 'darwin') app.dock?.setIcon(img);
+  else win?.setIcon(img);
+}
+ipcMain.on('couch:christmas', (event, on) => {
+  // Only the site's own window may change it.
+  if (win && event.sender === win.webContents) applyIcon(on === true);
+});
+
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (win) {
+      if (win.isMinimized()) win.restore();
+      win.focus();
+    }
+  });
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        { role: 'appMenu' },
+        { role: 'editMenu' },
+        { role: 'viewMenu' },
+        { role: 'windowMenu' },
+      ]),
+    );
+    if (process.platform === 'darwin') app.dock?.setIcon(ICON);
+    await startServer();
+    createWindow();
+    app.on('activate', () => {
+      if (!BrowserWindow.getAllWindows().length) createWindow();
+    });
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', stopServer);
+}

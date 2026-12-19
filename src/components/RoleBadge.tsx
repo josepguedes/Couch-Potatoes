@@ -5,6 +5,7 @@ const STYLES: Record<AppRole, string> = {
   owner: 'bg-accent/15 text-accent border-accent/40',
   admin: 'bg-sky-500/15 text-sky-300 border-sky-500/40',
   member: 'bg-surface-2 text-muted border-border',
+  banned: 'bg-red-500/15 text-red-300 border-red-500/40',
   pending: 'bg-orange-500/15 text-orange-300 border-orange-500/40',
 };
 

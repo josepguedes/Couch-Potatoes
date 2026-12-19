@@ -4,10 +4,14 @@
  */
 import { rm } from 'node:fs/promises';
 import path from 'node:path';
-import WebTorrent, { type Torrent, type TorrentFile } from 'webtorrent';
+import type WebTorrentClient from 'webtorrent';
+import type { Torrent, TorrentFile } from 'webtorrent';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
+
+// Only loaded when torrents are on: with TORRENTS=off nothing of it is ever started.
+const WebTorrent = config.torrents ? (await import('webtorrent')).default : null;
 
 /** Used next to the trackers Torrentio lists, plus DHT. */
 const FALLBACK_TRACKERS = [
@@ -93,18 +97,20 @@ export type TorrentStats = {
 };
 
 export class TorrentEngine {
-  readonly #client: WebTorrent;
+  readonly #client: WebTorrentClient | null;
   readonly #entries = new Map<string, Entry>();
   readonly #sweeper: NodeJS.Timeout;
   /** Called after a torrent is dropped (to stop background work on it). */
   onRemove: ((infoHash: string) => void) | null = null;
 
   constructor() {
-    this.#client = new WebTorrent({
-      maxConns: config.maxConns,
-      uploadLimit: config.uploadLimitKBps > 0 ? config.uploadLimitKBps * 1024 : -1,
-    });
-    this.#client.on('error', (err: unknown) => log(`client error: ${String(err)}`));
+    this.#client = WebTorrent
+      ? new WebTorrent({
+          maxConns: config.maxConns,
+          uploadLimit: config.uploadLimitKBps > 0 ? config.uploadLimitKBps * 1024 : -1,
+        })
+      : null;
+    this.#client?.on('error', (err: unknown) => log(`client error: ${String(err)}`));
     this.#sweeper = setInterval(() => this.#sweep(), 30_000);
     this.#sweeper.unref();
   }
@@ -115,6 +121,11 @@ export class TorrentEngine {
 
   /** Opens the torrent (or reuses it) and resolves once its file list is known. */
   open(infoHash: string, trackers: string[] = []): Promise<Torrent> {
+    if (!this.#client) {
+      return Promise.reject(
+        new StreamError('torrents_disabled', 501, 'Torrents are turned off on this server'),
+      );
+    }
     let entry = this.#entries.get(infoHash);
     if (!entry) {
       this.#makeRoom();
@@ -181,13 +192,14 @@ export class TorrentEngine {
     await Promise.allSettled(
       [...this.#entries.keys()].map((hash) => this.remove(hash, 'shutdown')),
     );
-    await new Promise<void>((resolve) => this.#client.destroy(() => resolve()));
+    const client = this.#client;
+    if (client) await new Promise<void>((resolve) => client.destroy(() => resolve()));
   }
 
   #add(infoHash: string, trackers: string[]): Entry {
     const announce = [...new Set([...trackers.filter(isTracker), ...FALLBACK_TRACKERS])];
     log(`open ${infoHash} (${announce.length} trackers + DHT)`);
-    const torrent = this.#client.add(`magnet:?xt=urn:btih:${infoHash}`, {
+    const torrent = this.#client!.add(`magnet:?xt=urn:btih:${infoHash}`, {
       announce,
       path: path.join(config.dataDir, infoHash),
       destroyStoreOnDestroy: true,
