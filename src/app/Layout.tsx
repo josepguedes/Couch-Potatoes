@@ -5,6 +5,7 @@ import { NavIcon, type NavIconName } from '@/components/NavIcons';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { Footer } from '@/components/Footer';
 import { SearchBox } from '@/components/SearchBox';
+import { BetaBadge } from '@/components/BetaBadge';
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { christmasFaviconHref } from '@/components/potato';
 import { ChristmasLights } from '@/features/christmas/ChristmasLights';
@@ -78,6 +79,7 @@ export function Layout() {
             <NavLink to="/home" className="text-text flex items-center gap-2 font-semibold">
               <PotatoLogo className="size-8" />
               <span className="hidden sm:inline">{t('app.name')}</span>
+              <BetaBadge />
             </NavLink>
 
             <nav aria-label={t('nav.main')} className="hidden flex-1 items-center gap-1 md:flex">

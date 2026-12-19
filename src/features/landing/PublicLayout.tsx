@@ -1,12 +1,13 @@
 import { Suspense, useEffect, useState } from 'react';
 import { Link, NavLink, Navigate, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
+import { BetaBadge } from '@/components/BetaBadge';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
-import { lk, primaryBtn, wrap } from './shared';
+import { lk, primaryBtn, webCta, wrap } from './shared';
 
 const NAV = [
   { to: '/about', key: 'nav.about' },
@@ -42,6 +43,13 @@ export function PublicLayout() {
       <ScrollRestoration />
       <Snowfall />
 
+      <p className="bg-accent text-bg px-4 py-1.5 text-center text-xs font-bold">
+        <span className="mr-2 rounded bg-black/15 px-1.5 py-0.5 tracking-widest uppercase">
+          {t('beta.badge')}
+        </span>
+        {t('beta.banner')}
+      </p>
+
       <header
         className={`sticky top-0 z-40 border-b transition-[background-color,border-color] duration-300 ${
           clear ? 'border-transparent bg-transparent' : 'border-border/60 bg-bg/85 backdrop-blur'
@@ -51,6 +59,7 @@ export function PublicLayout() {
           <Link to="/" className="flex items-center gap-2 font-semibold">
             <PotatoLogo className="size-8" />
             <span className="hidden sm:inline">{t('app.name')}</span>
+            <BetaBadge />
           </Link>
           <nav className="ml-4 hidden items-center gap-5 lg:flex">
             {NAV.map((n) => (
@@ -67,8 +76,8 @@ export function PublicLayout() {
             >
               {t(lk('nav.signin'))}
             </Link>
-            <Link to="/home" className={primaryBtn}>
-              {t(lk('nav.web'))}
+            <Link to={webCta.to} className={primaryBtn}>
+              {t(webCta.key)}
             </Link>
           </div>
         </div>

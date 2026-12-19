@@ -10,7 +10,7 @@ const path = require('node:path');
 const PORT = 8790;
 const ICON = path.join(__dirname, 'assets', 'icon.png');
 const ICON_XMAS = path.join(__dirname, 'assets', 'icon-christmas.png');
-app.setName('Couch Potatoes');
+app.setName('Couch Potatoes Beta');
 const config = JSON.parse(fs.readFileSync(path.join(__dirname, 'config.json'), 'utf8'));
 const SITE_URL = process.env.COUCH_URL || config.url;
 const SITE_ORIGIN = new URL(SITE_URL).origin;
@@ -68,7 +68,7 @@ function createWindow() {
     minWidth: 800,
     minHeight: 560,
     backgroundColor: '#0b0b10',
-    title: 'Couch Potatoes',
+    title: 'Couch Potatoes Beta',
     icon: ICON,
     webPreferences: {
       contextIsolation: true,

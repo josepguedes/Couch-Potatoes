@@ -1,4 +1,7 @@
-# Couch Potatoes for desktop · Couch Potatoes para computador
+# Couch Potatoes Beta for desktop · Couch Potatoes Beta para computador
+
+> **BETA:** the app is still being tested and things may break. For now it is the only way to watch.
+> **BETA:** a app ainda está em testes e algumas coisas podem falhar. Para já é a única forma de ver.
 
 The private family app for **Mac** and **Windows**. It is free, but you still need an account approved by the owner to sign in.
 A app privada da família para **Mac** e **Windows**. É gratuita, mas precisas de uma conta aprovada pelo dono para entrar.
@@ -21,18 +24,18 @@ Não sabes que Mac tens? Menu Apple → **Acerca deste Mac**: "Chip: Apple M…"
 1. Download the `.dmg` that matches your Mac.
 2. Open it and drag **Couch Potatoes** into **Applications**.
 3. Open the app. macOS says Apple could not verify it: press **OK**. This is expected.
-4. Open **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** next to Couch Potatoes. Confirm with your password. Only the first time.
+4. Open **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** next to Couch Potatoes Beta. Confirm with your password. Only the first time.
 5. Open the app again and sign in with your approved account.
 
 If macOS says the app is **damaged** and offers to move it to the Bin, it is not damaged: macOS just doesn't trust apps that aren't from the App Store. Open **Terminal** and run this once, then open the app again:
 
 ```
-xattr -cr "/Applications/Couch Potatoes.app"
+xattr -cr "/Applications/Couch Potatoes Beta.app"
 ```
 
 Requires a recent version of macOS.
 
-**Português:** descarrega o `.dmg` certo, arrasta a app para **Aplicações**, abre a app e carrega em **OK** no aviso. Depois vai a Definições do Sistema → Privacidade e Segurança → **Abrir mesmo assim** (só da primeira vez). Se disser que a app está **danificada**, não está: abre o **Terminal**, corre `xattr -cr "/Applications/Couch Potatoes.app"` e abre a app outra vez.
+**Português:** descarrega o `.dmg` certo, arrasta a app para **Aplicações**, abre a app e carrega em **OK** no aviso. Depois vai a Definições do Sistema → Privacidade e Segurança → **Abrir mesmo assim** (só da primeira vez). Se disser que a app está **danificada**, não está: abre o **Terminal**, corre `xattr -cr "/Applications/Couch Potatoes Beta.app"` e abre a app outra vez.
 
 ---
 

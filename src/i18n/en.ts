@@ -1,4 +1,18 @@
 export const en = {
+  'beta.badge': 'Beta',
+  'beta.banner': 'Beta version: we are still testing, so things may break or change.',
+  'beta.web.title': 'Watching on the web is paused during the beta',
+  'beta.web.body':
+    'For now Couch Potatoes only plays in the desktop app for Mac and Windows. Download it, then sign in with this same account.',
+  'beta.web.admin': 'Open the back office',
+  'beta.download.title': 'Beta version',
+  'beta.download.text':
+    'The app is still being tested, so you may run into bugs. For now it is the only way to watch. Tell us what you find.',
+  'landing.badge.beta': 'Beta',
+  'landing.nav.getApp': 'Get the app',
+  'landing.hero.noteBeta': 'Beta · watching is in the Mac and Windows app',
+  'landing.web.paused':
+    'Paused during the beta: for now, watching is only in the desktop app. You can still create an account and join the waiting list here.',
   'app.name': 'Couch Potatoes',
   'nav.home': 'Home',
   'nav.movies': 'Movies',
@@ -148,7 +162,7 @@ export const en = {
   'landing.dl.install.mac.2':
     'Open the app. Mac warns that Apple could not verify it: press OK. This is expected, the app is just not from the App Store.',
   'landing.dl.install.mac.3':
-    'Open System Settings → Privacy & Security, scroll to Security and click “Open Anyway” next to Couch Potatoes. Confirm with your password. Only the first time.',
+    'Open System Settings → Privacy & Security, scroll to Security and click “Open Anyway” next to Couch Potatoes Beta. Confirm with your password. Only the first time.',
   'landing.dl.install.mac.4': 'Open the app again and sign in with your approved account.',
   'landing.dl.install.win.1': 'Run the installer you downloaded.',
   'landing.dl.install.win.2': 'If Windows warns you, click “More info”, then “Run anyway”.',
