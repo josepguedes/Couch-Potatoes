@@ -2,6 +2,12 @@
 export const inDesktopApp =
   typeof navigator !== 'undefined' && /Electron\//.test(navigator.userAgent);
 
+/**
+ * Watching on the website is paused during the beta: the player works in the desktop app
+ * only. Nothing is removed; set VITE_WEB_PLAYER=on to bring it back (e.g. while developing).
+ */
+export const webPlayerEnabled = inDesktopApp || import.meta.env.VITE_WEB_PLAYER === 'on';
+
 const RELEASES = 'https://github.com/josepguedes/Couch-Potatoes/releases/latest/download';
 export const DOWNLOAD_URLS = {
   macArm: `${RELEASES}/Couch-Potatoes-mac-arm64.dmg`,

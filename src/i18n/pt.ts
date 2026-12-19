@@ -1,6 +1,21 @@
 import type { MessageKey } from './en';
 
 export const pt: Record<MessageKey, string> = {
+  'beta.badge': 'Beta',
+  'beta.banner':
+    'Versão beta: ainda estamos a testar, por isso algumas coisas podem falhar ou mudar.',
+  'beta.web.title': 'Ver no browser está em pausa durante a beta',
+  'beta.web.body':
+    'Para já, o Couch Potatoes só reproduz na app para Mac e Windows. Descarrega-a e entra com esta mesma conta.',
+  'beta.web.admin': 'Abrir o backoffice',
+  'beta.download.title': 'Versão beta',
+  'beta.download.text':
+    'A app ainda está em testes, por isso podes encontrar erros. Para já é a única forma de ver. Diz-nos o que encontrares.',
+  'landing.badge.beta': 'Beta',
+  'landing.nav.getApp': 'Obter a app',
+  'landing.hero.noteBeta': 'Beta · ver é na app para Mac e Windows',
+  'landing.web.paused':
+    'Em pausa durante a beta: para já, ver só é possível na app. Aqui podes na mesma criar conta e entrar na lista de espera.',
   'app.name': 'Couch Potatoes',
   'nav.home': 'Início',
   'nav.movies': 'Filmes',
@@ -152,7 +167,7 @@ export const pt: Record<MessageKey, string> = {
   'landing.dl.install.mac.2':
     'Abre a app. O Mac avisa que a Apple não conseguiu verificá-la: carrega em OK. É normal, a app só não é da App Store.',
   'landing.dl.install.mac.3':
-    'Abre Definições do Sistema → Privacidade e Segurança, desce até Segurança e clica em “Abrir mesmo assim” junto ao Couch Potatoes. Confirma com a palavra-passe. Só da primeira vez.',
+    'Abre Definições do Sistema → Privacidade e Segurança, desce até Segurança e clica em “Abrir mesmo assim” junto ao Couch Potatoes Beta. Confirma com a palavra-passe. Só da primeira vez.',
   'landing.dl.install.mac.4': 'Abre a app outra vez e entra com a tua conta aprovada.',
   'landing.dl.install.win.1': 'Executa o instalador que descarregaste.',
   'landing.dl.install.win.2':
