@@ -9,10 +9,18 @@
  * on an always-on machine and set VITE_STREAMING_SERVER_URL. Each browser may override
  * the address; it is stored only in that browser.
  */
+import { inDesktopApp } from '@/lib/desktop';
 import { env } from '@/lib/env';
 
 const KEY = 'cp.streamingServer';
-export const DEFAULT_SERVER = env.streamingServerUrl ?? 'http://127.0.0.1:8790';
+const LOCAL_SERVER = 'http://127.0.0.1:8790';
+/**
+ * The installed app runs its own server on this computer, so it always uses that one:
+ * the hosted address (VITE_STREAMING_SERVER_URL) is for people using the website.
+ */
+export const DEFAULT_SERVER = inDesktopApp
+  ? LOCAL_SERVER
+  : (env.streamingServerUrl ?? LOCAL_SERVER);
 /** The Stremio app's local server: an address saved by older versions is ignored. */
 const STREMIO_PORT = /:11470(\/|$)/;
 
