@@ -5,6 +5,7 @@ import { FullScreenSpinner } from '@/components/ui/Spinner';
 import { useMyProfile } from '@/features/profiles/hooks';
 import { useI18n } from '@/i18n/i18n';
 import { isAdminRole } from './permissions';
+import { BannedPage } from './BannedPage';
 import { PendingApprovalPage } from './PendingApprovalPage';
 
 /** Approved family members only; pending users see the waiting screen. */
@@ -23,6 +24,7 @@ export function RequireMember() {
       </div>
     );
   }
+  if (profile.role === 'banned') return <BannedPage name={profile.display_name} />;
   if (profile.role === 'pending') return <PendingApprovalPage name={profile.display_name} />;
   return <Outlet />;
 }
@@ -30,6 +32,6 @@ export function RequireMember() {
 /** Owner and admins only (the database enforces this too). */
 export function RequireAdmin() {
   const { data: profile } = useMyProfile();
-  if (!isAdminRole(profile?.role)) return <Navigate to="/" replace />;
+  if (!isAdminRole(profile?.role)) return <Navigate to="/home" replace />;
   return <Outlet />;
 }

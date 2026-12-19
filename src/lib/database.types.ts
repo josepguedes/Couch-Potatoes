@@ -3,7 +3,7 @@
 
 export type MediaType = 'movie' | 'tv';
 export type Language = 'en' | 'pt';
-export type AppRole = 'owner' | 'admin' | 'member' | 'pending';
+export type AppRole = 'owner' | 'admin' | 'member' | 'pending' | 'banned';
 
 type Table<Row, Insert, Update = Partial<Insert>> = {
   Row: Row;
@@ -37,6 +37,7 @@ export type AdminUser = {
 export type AdminStats = {
   members: number;
   pending: number;
+  banned: number;
   watchlist: number;
   watched: number;
   recommendations: number;

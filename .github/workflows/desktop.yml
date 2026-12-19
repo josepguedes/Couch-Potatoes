@@ -1,0 +1,52 @@
+name: Desktop app
+
+# Builds the Mac and Windows installers and attaches them to a GitHub Release.
+# Run it from the Actions tab (pick a version like v0.1.0), or push a tag `desktop-v*`.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (e.g. desktop-v0.1.0)
+        required: true
+  push:
+    tags: ['desktop-v*']
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-14 # Apple Silicon
+            args: --mac --arm64
+          - os: macos-15-intel # Intel Macs
+            args: --mac --x64
+          - os: windows-latest
+            args: --win --x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install
+        working-directory: desktop
+        run: npm ci
+      - name: Bundle the streaming server
+        working-directory: desktop
+        run: npm run prepare-server
+      - name: Build installer
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not code-signed
+        run: npx electron-builder ${{ matrix.args }} --publish never
+      - name: Attach to the release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.inputs.tag || github.ref_name }}
+          files: |
+            desktop/dist/*.dmg
+            desktop/dist/*.exe

@@ -3,9 +3,10 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { useChristmas, useSnow, useSnowAllowed } from '@/features/christmas/christmas';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { DOWNLOAD_URLS, inDesktopApp } from '@/lib/desktop';
 
 const EXPLORE: { to: string; key: MessageKey }[] = [
-  { to: '/', key: 'nav.home' },
+  { to: '/home', key: 'nav.home' },
   { to: '/movies', key: 'nav.movies' },
   { to: '/series', key: 'nav.series' },
   { to: '/anime', key: 'nav.anime' },
@@ -40,6 +41,10 @@ const ACCOUNT: { to: string; key: MessageKey }[] = [
   { to: '/help', key: 'nav.help' },
 ];
 
+const DOWNLOADS: { href: string; key: MessageKey }[] = [
+  { href: DOWNLOAD_URLS.macArm, key: 'footer.desktop.mac' },
+  { href: DOWNLOAD_URLS.windows, key: 'footer.desktop.windows' },
+];
 const heading = 'text-xs font-semibold tracking-[0.2em] text-white/50 uppercase';
 
 export function Footer() {
@@ -48,11 +53,13 @@ export function Footer() {
   const [snow, setSnow] = useSnow();
   const snowAllowed = useSnowAllowed();
 
+  if (inDesktopApp) return null;
+
   return (
     <footer className="border-border/60 bg-surface/40 border-t pb-24 md:pb-0">
       <div className="mx-auto grid max-w-screen-2xl gap-10 px-4 py-12 sm:grid-cols-2 md:grid-cols-[1.6fr_1fr_1fr_1.3fr] lg:px-8">
         <section className="flex max-w-sm flex-col gap-4 sm:col-span-2 md:col-span-1">
-          <Link to="/" className="flex w-fit items-center gap-3">
+          <Link to="/home" className="flex w-fit items-center gap-3">
             <PotatoLogo className="size-11" />
             <span className="text-xl font-extrabold tracking-tight">{t('app.name')}</span>
           </Link>
@@ -72,18 +79,34 @@ export function Footer() {
           </ul>
         </nav>
 
-        <nav aria-label={t('footer.account')} className="flex flex-col gap-3">
-          <h2 className={heading}>{t('footer.account')}</h2>
-          <ul className="flex flex-col gap-2.5">
-            {ACCOUNT.map((l) => (
-              <li key={l.to}>
-                <Link to={l.to} className={linkClass}>
-                  {t(l.key)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
+        <div className="flex flex-col gap-8">
+          <nav aria-label={t('footer.account')} className="flex flex-col gap-3">
+            <h2 className={heading}>{t('footer.account')}</h2>
+            <ul className="flex flex-col gap-2.5">
+              {ACCOUNT.map((l) => (
+                <li key={l.to}>
+                  <Link to={l.to} className={linkClass}>
+                    {t(l.key)}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </nav>
+
+          <section className="flex flex-col gap-3">
+            <h2 className={heading}>{t('footer.desktop')}</h2>
+            <ul className="flex flex-col gap-2.5">
+              {DOWNLOADS.map((d) => (
+                <li key={d.href}>
+                  <a href={d.href} className={linkClass}>
+                    ⬇ {t(d.key)}
+                  </a>
+                </li>
+              ))}
+            </ul>
+            <p className="text-muted text-xs">{t('footer.desktop.note')}</p>
+          </section>
+        </div>
 
         <section className="hidden flex-col gap-3 md:flex">
           <h2 className={heading}>{t('footer.tips')}</h2>

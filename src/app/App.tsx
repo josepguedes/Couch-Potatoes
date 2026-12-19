@@ -4,6 +4,7 @@ import { AuthProvider } from '@/features/auth/AuthProvider';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { TmdbError } from '@/lib/tmdb/client';
 import { ToastViewport } from '@/components/toast/ToastViewport';
+import { DesktopIconSync } from '@/features/themes/DesktopIconSync';
 import { ThemeSync } from '@/features/themes/ThemeSync';
 import { router } from './router';
 
@@ -25,6 +26,7 @@ export function App() {
       <I18nProvider>
         <AuthProvider>
           <ThemeSync />
+          <DesktopIconSync />
           <RouterProvider router={router} />
           <ToastViewport go={(href) => void router.navigate(href)} />
         </AuthProvider>
