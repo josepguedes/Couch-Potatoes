@@ -1,0 +1,49 @@
+# Couch Potatoes for desktop · Couch Potatoes para computador
+
+The private family app for **Mac** and **Windows**. It is free, but you still need an account approved by the owner to sign in.
+A app privada da família para **Mac** e **Windows**. É gratuita, mas precisas de uma conta aprovada pelo dono para entrar.
+
+## Which file do I download? · Que ficheiro descarrego?
+
+| Your computer · O teu computador | File · Ficheiro |
+| --- | --- |
+| 🍎 Mac with Apple Silicon (M1, M2, M3, M4…) | `Couch-Potatoes-mac-arm64.dmg` |
+| 🍎 Mac with an Intel chip | `Couch-Potatoes-mac-x64.dmg` |
+| 🪟 Windows 10 or 11 (64-bit) | `Couch-Potatoes-windows-x64.exe` |
+
+Not sure which Mac you have? Apple menu → **About This Mac**: "Chip: Apple M…" is Apple Silicon, "Processor: Intel…" is Intel.
+Não sabes que Mac tens? Menu Apple → **Acerca deste Mac**: "Chip: Apple M…" é Apple Silicon, "Processador: Intel…" é Intel.
+
+---
+
+## 🍎 macOS
+
+1. Download the `.dmg` that matches your Mac.
+2. Open it and drag **Couch Potatoes** into **Applications**.
+3. **First time only:** right-click the app and choose **Open**, then **Open** again. If macOS still refuses, go to System Settings → Privacy & Security and press **Open Anyway**.
+4. Sign in with your approved account.
+
+Requires a recent version of macOS.
+
+**Português:** descarrega o `.dmg` certo, arrasta a app para **Aplicações**, e da primeira vez clica com o botão direito → **Abrir**. Se o macOS recusar, vai a Definições do Sistema → Privacidade e Segurança → **Abrir mesmo assim**.
+
+---
+
+## 🪟 Windows
+
+1. Download `Couch-Potatoes-windows-x64.exe`.
+2. Run it. If Windows shows "Windows protected your PC", click **More info** and then **Run anyway**.
+3. Open **Couch Potatoes** from the Start menu and sign in with your approved account.
+
+Requires Windows 10 or 11, 64-bit.
+
+**Português:** corre o `.exe`. Se o Windows avisar "O Windows protegeu o seu PC", clica em **Mais informações** e depois **Executar mesmo assim**.
+
+---
+
+## Good to know · Bom saber
+
+- **Why the warnings?** The app is not code-signed (that costs money every year), so Mac and Windows warn the first time. It is safe if you downloaded it from this page. · **Porquê os avisos?** A app não está assinada (custa dinheiro todos os anos), por isso o Mac e o Windows avisam à primeira.
+- **Everything runs on your computer.** The app starts its own streaming server while it is open and stops it when you close it, so sources and subtitles work without anything else running. · **Tudo corre no teu computador.** A app liga o seu próprio servidor de streaming enquanto está aberta e desliga-o ao fechar.
+- **Updating:** download the newest version here and install it over the old one. · **Atualizar:** descarrega a versão mais recente aqui e instala por cima.
+- **Problems?** See the Support page on the website. · **Problemas?** Vê a página de Suporte no site.
