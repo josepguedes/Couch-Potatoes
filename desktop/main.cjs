@@ -2,7 +2,7 @@
  * Couch Potatoes desktop app: the website in its own window, plus the streaming server
  * running on this computer (127.0.0.1:8790, the address the site already looks for).
  */
-const { app, BrowserWindow, shell, Menu, ipcMain, nativeImage } = require('electron');
+const { app, BrowserWindow, shell, Menu, ipcMain, nativeImage, dialog } = require('electron');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const path = require('node:path');
@@ -112,6 +112,59 @@ function createWindow() {
   });
 }
 
+// ── Updates: the site itself updates by itself; this tells people when a new app is out ──
+const RELEASES_API = 'https://api.github.com/repos/josepguedes/Couch-Potatoes/releases/latest';
+const RELEASES_PAGE = 'https://github.com/josepguedes/Couch-Potatoes/releases/latest';
+const REMIND_AFTER_MS = 24 * 60 * 60 * 1000;
+
+const versionParts = (v) =>
+  String(v)
+    .replace(/^\D*/, '')
+    .split('.')
+    .map((n) => parseInt(n, 10) || 0);
+function isNewer(latest, current) {
+  const a = versionParts(latest);
+  const b = versionParts(current);
+  for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
+  return false;
+}
+
+async function checkForUpdate() {
+  try {
+    const res = await fetch(RELEASES_API, {
+      headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CouchPotatoesDesktop' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return;
+    const latest = (await res.json()).tag_name;
+    if (!latest || !isNewer(latest, app.getVersion())) return;
+    // Ask at most once a day about the same version.
+    const memo = path.join(app.getPath('userData'), 'update-prompt.json');
+    try {
+      const last = JSON.parse(fs.readFileSync(memo, 'utf8'));
+      if (last.tag === latest && Date.now() - last.at < REMIND_AFTER_MS) return;
+    } catch {
+      // first time
+    }
+    fs.writeFileSync(memo, JSON.stringify({ tag: latest, at: Date.now() }));
+    const pt = app.getLocale().toLowerCase().startsWith('pt');
+    const { response } = await dialog.showMessageBox(win ?? undefined, {
+      type: 'info',
+      buttons: pt ? ['Descarregar', 'Mais tarde'] : ['Download', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+      title: 'Couch Potatoes',
+      message: pt ? 'Há uma versão nova da app' : 'A new version of the app is available',
+      detail: pt
+        ? 'O site já está sempre atualizado. Descarrega a app nova e instala-a por cima da antiga.'
+        : 'The site is always up to date. Download the new app and install it over the old one.',
+    });
+    if (response === 0) void shell.openExternal(RELEASES_PAGE);
+  } catch {
+    // offline or rate-limited: try again next launch
+  }
+}
+
 /** Dock, taskbar and window icon: the Santa-hat potato while the site is in Christmas mode. */
 function applyIcon(christmas) {
   const img = nativeImage.createFromPath(christmas ? ICON_XMAS : ICON);
@@ -149,6 +202,7 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'darwin') app.dock?.setIcon(ICON);
     await startServer();
     createWindow();
+    setTimeout(() => void checkForUpdate(), 5000);
     app.on('activate', () => {
       if (!BrowserWindow.getAllWindows().length) createWindow();
     });

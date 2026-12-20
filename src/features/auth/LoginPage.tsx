@@ -33,7 +33,7 @@ export function LoginPage() {
           password: field(form, 'password'),
         });
         if (error) throw error;
-        markSignedIn(form.get('remember') === 'on');
+        markSignedIn();
         navigate(next, { replace: true });
       } else {
         const { error } = await supabase.auth.signInWithOtp({
@@ -104,18 +104,6 @@ export function LoginPage() {
               autoComplete="current-password"
               required
             />
-          )}
-
-          {mode === 'password' && (
-            <label className="text-muted flex cursor-pointer items-center gap-2 text-sm select-none">
-              <input
-                type="checkbox"
-                name="remember"
-                defaultChecked
-                className="accent-accent size-4 cursor-pointer"
-              />
-              {t('auth.login.remember')}
-            </label>
           )}
 
           {status.kind === 'error' && <Alert tone="error">{t(status.key)}</Alert>}

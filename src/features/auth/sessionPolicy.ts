@@ -1,14 +1,11 @@
 /**
- * "Stay signed in" policy. Supabase already keeps the session in localStorage and refreshes its
- * token, so a returning visitor is signed in without typing anything. On top of that we expire
- * the login after 7 days (counted from when they actually typed their password), and honour the
- * "remember me" box: unticked means the login ends when the browser is closed.
+ * "Stay signed in" policy. Supabase keeps the session in localStorage and refreshes its token,
+ * so a returning visitor (or the desktop app) is signed in without typing anything. The login
+ * lasts until the person signs out, or 3 months after they actually typed their password.
  */
-export const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+export const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
 
 const STARTED_KEY = 'cp.session.startedAt';
-const TEMPORARY_KEY = 'cp.session.temporary'; // in localStorage: "this login is browser-session only"
-const ALIVE_KEY = 'cp.session.alive'; // in sessionStorage: set while this browser session lives
 
 function safe<T>(fn: () => T, fallback: T): T {
   try {
@@ -19,50 +16,34 @@ function safe<T>(fn: () => T, fallback: T): T {
 }
 
 /** Pure, so it can be tested: should this stored login be dropped? */
-export function isSessionExpired(
-  startedAt: number | null,
-  temporary: boolean,
-  alive: boolean,
-  now: number,
-): boolean {
-  if (startedAt !== null && now - startedAt > SESSION_MAX_AGE_MS) return true;
-  return temporary && !alive;
+export function isSessionExpired(startedAt: number | null, now: number): boolean {
+  return startedAt !== null && now - startedAt > SESSION_MAX_AGE_MS;
 }
 
 /** Call right after a successful sign-in or sign-up. */
-export function markSignedIn(remember: boolean, now = Date.now()) {
-  safe(() => {
-    localStorage.setItem(STARTED_KEY, String(now));
-    if (remember) localStorage.removeItem(TEMPORARY_KEY);
-    else localStorage.setItem(TEMPORARY_KEY, '1');
-    sessionStorage.setItem(ALIVE_KEY, '1');
-  }, undefined);
+export function markSignedIn(now = Date.now()) {
+  safe(() => localStorage.setItem(STARTED_KEY, String(now)), undefined);
 }
 
 export function clearSignedIn() {
   safe(() => {
     localStorage.removeItem(STARTED_KEY);
-    localStorage.removeItem(TEMPORARY_KEY);
-    sessionStorage.removeItem(ALIVE_KEY);
+    // Left by the old "remember me" option.
+    localStorage.removeItem('cp.session.temporary');
+    sessionStorage.removeItem('cp.session.alive');
   }, undefined);
 }
 
-/** True when a stored session has outlived its welcome. A session with no stamp gets one now. */
+/** True when a stored session has outlived its 3 months. A session with no stamp gets one now. */
 export function storedSessionExpired(now = Date.now()): boolean {
   return safe(() => {
     const raw = localStorage.getItem(STARTED_KEY);
     if (raw === null) {
       // Signed in some other way (magic link, or before this feature): start the clock now.
       localStorage.setItem(STARTED_KEY, String(now));
-      sessionStorage.setItem(ALIVE_KEY, '1');
       return false;
     }
     const startedAt = Number(raw);
-    return isSessionExpired(
-      Number.isFinite(startedAt) ? startedAt : null,
-      localStorage.getItem(TEMPORARY_KEY) === '1',
-      sessionStorage.getItem(ALIVE_KEY) === '1',
-      now,
-    );
+    return isSessionExpired(Number.isFinite(startedAt) ? startedAt : null, now);
   }, false);
 }

@@ -1,11 +1,21 @@
 /** Player preferences, remembered per browser. */
 export type SubtitleSize = 's' | 'm' | 'l' | 'xl';
 
+/** How the picture fills the screen: whole picture, cropped to fill, or stretched to fill. */
+export type VideoFit = 'fit' | 'fill' | 'stretch';
+export const VIDEO_FITS: VideoFit[] = ['fit', 'fill', 'stretch'];
+export const VIDEO_FIT_CLASS: Record<VideoFit, string> = {
+  fit: 'object-contain',
+  fill: 'object-cover',
+  stretch: 'object-fill',
+};
+
 export type PlayerPrefs = {
   /** Preferred subtitle language (normalised, e.g. "pt"), or "" for off. */
   subtitleLang: string;
   subtitleSize: SubtitleSize;
   subtitleBackground: boolean;
+  videoFit: VideoFit;
   volume: number;
   muted: boolean;
 };
@@ -17,6 +27,7 @@ export function loadPrefs(uiLang: string): PlayerPrefs {
     subtitleLang: uiLang === 'pt' ? 'pt' : '',
     subtitleSize: 'm',
     subtitleBackground: false,
+    videoFit: 'fit',
     volume: 1,
     muted: false,
   };

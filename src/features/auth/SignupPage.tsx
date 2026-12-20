@@ -44,7 +44,7 @@ export function SignupPage() {
       if (error) throw error;
       // With email confirmation off we get a session immediately; otherwise ask them to check email.
       if (data.session) {
-        markSignedIn(true);
+        markSignedIn();
         navigate(next, { replace: true });
       } else done();
     } catch (err) {
