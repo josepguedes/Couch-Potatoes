@@ -64,40 +64,106 @@ function setState(next) {
 
 const updateDir = () => path.join(app.getPath('userData'), 'update');
 
+const PARTS = 6;
+
+/** Where GitHub's own redirect points: a signed, short-lived address that accepts ranges. */
+async function resolveUrl(url) {
+  const res = await fetch(url, {
+    redirect: 'manual',
+    headers: { 'User-Agent': 'CouchPotatoesDesktop' },
+    signal: AbortSignal.timeout(15_000),
+  });
+  const next = res.headers.get('location');
+  await res.body?.cancel().catch(() => {});
+  return next ? new URL(next, url).toString() : url;
+}
+
+/** Downloads in PARTS pieces at once (much faster than one stream), straight into the file. */
+async function downloadParts(url, file, size, onBytes) {
+  const handle = await fs.promises.open(file, 'w');
+  try {
+    await handle.truncate(size);
+    const step = Math.ceil(size / PARTS);
+    await Promise.all(
+      Array.from({ length: PARTS }, async (_, i) => {
+        const start = i * step;
+        const end = Math.min(size, start + step) - 1;
+        if (start > end) return;
+        const res = await fetch(url, {
+          headers: { 'User-Agent': 'CouchPotatoesDesktop', Range: `bytes=${start}-${end}` },
+          signal: AbortSignal.timeout(20 * 60 * 1000),
+        });
+        if (res.status !== 206 || !res.body) throw new Error('ranges not supported');
+        let at = start;
+        for await (const chunk of Readable.fromWeb(res.body)) {
+          await handle.write(chunk, 0, chunk.length, at);
+          at += chunk.length;
+          onBytes(chunk.length);
+        }
+        if (at !== end + 1) throw new Error('download is incomplete');
+      }),
+    );
+  } finally {
+    await handle.close();
+  }
+}
+
+async function hashFile(file) {
+  const hash = crypto.createHash('sha256');
+  await pipeline(fs.createReadStream(file), hash);
+  return hash.digest('hex');
+}
+
 async function download(asset, version) {
   const dir = updateDir();
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   const file = path.join(dir, asset.name);
 
-  const res = await fetch(asset.browser_download_url, {
-    headers: { 'User-Agent': 'CouchPotatoesDesktop' },
-    signal: AbortSignal.timeout(20 * 60 * 1000),
-  });
-  if (!res.ok || !res.body) throw new Error(`download failed: ${res.status}`);
-
-  const total = asset.size || Number(res.headers.get('content-length')) || 0;
-  const hash = crypto.createHash('sha256');
+  const total = asset.size || 0;
   let got = 0;
   let shown = -1;
-  const counter = new Transform({
-    transform(chunk, _enc, cb) {
-      hash.update(chunk);
-      got += chunk.length;
-      const percent = total ? Math.min(99, Math.floor((got / total) * 100)) : 0;
-      if (percent !== shown) {
-        shown = percent;
-        setState({ status: 'downloading', version, percent, required });
-      }
-      cb(null, chunk);
-    },
-  });
-  await pipeline(Readable.fromWeb(res.body), counter, fs.createWriteStream(file));
+  const onBytes = (n) => {
+    got += n;
+    const percent = total ? Math.min(99, Math.floor((got / total) * 100)) : 0;
+    if (percent !== shown) {
+      shown = percent;
+      setState({ status: 'downloading', version, percent, required, chosen: true });
+    }
+  };
+
+  let done = false;
+  if (total > 0) {
+    try {
+      await downloadParts(await resolveUrl(asset.browser_download_url), file, total, onBytes);
+      done = true;
+    } catch (err) {
+      console.error('update (parallel):', err instanceof Error ? err.message : err);
+      got = 0;
+      shown = -1;
+    }
+  }
+  if (!done) {
+    // Plain single download, in case the fast way isn't possible.
+    const res = await fetch(asset.browser_download_url, {
+      headers: { 'User-Agent': 'CouchPotatoesDesktop' },
+      signal: AbortSignal.timeout(20 * 60 * 1000),
+    });
+    if (!res.ok || !res.body) throw new Error(`download failed: ${res.status}`);
+    const counter = new Transform({
+      transform(chunk, _enc, cb) {
+        onBytes(chunk.length);
+        cb(null, chunk);
+      },
+    });
+    await pipeline(Readable.fromWeb(res.body), counter, fs.createWriteStream(file));
+  }
 
   // The file must be the one GitHub says it is.
-  if (asset.size && got !== asset.size) throw new Error('download is incomplete');
+  if (asset.size && fs.statSync(file).size !== asset.size)
+    throw new Error('download is incomplete');
   const expected = /^sha256:([0-9a-f]{64})$/i.exec(asset.digest ?? '')?.[1];
-  if (expected && hash.digest('hex') !== expected.toLowerCase())
+  if (expected && (await hashFile(file)) !== expected.toLowerCase())
     throw new Error('download does not match its checksum');
   return file;
 }
@@ -181,11 +247,11 @@ async function begin() {
   busy = true;
   const { asset, version } = pending;
   try {
-    setState({ status: 'downloading', version, percent: 0, required });
+    setState({ status: 'downloading', version, percent: 0, required, chosen: true });
     const file = await download(asset, version);
     if (process.platform === 'darwin') prepared = await stageMac(file);
     else prepared = { installer: file };
-    setState({ status: 'ready', version });
+    setState({ status: 'ready', version, required, chosen: true });
     busy = false;
     install();
   } catch (err) {

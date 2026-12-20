@@ -14,6 +14,7 @@ export function DesktopUpdateBanner() {
   const { t } = useI18n();
   const [update, setUpdate] = useState<DesktopUpdate>({ status: 'idle' });
   const [later, setLater] = useState(false);
+  const [clicked, setClicked] = useState(false);
 
   useEffect(() => {
     const desktop = window.couchDesktop;
@@ -22,10 +23,21 @@ export function DesktopUpdateBanner() {
     return desktop.onUpdate(setUpdate);
   }, []);
 
+  // Waiting at "Restarting…" for long means the restart didn't happen: let the person act.
+  const [stuck, setStuck] = useState(false);
+  const readyNow = update.status === 'ready';
+  useEffect(() => {
+    if (!readyNow) return;
+    const id = setTimeout(() => setStuck(true), 20_000);
+    return () => clearTimeout(id);
+  }, [readyNow]);
   if (!inDesktopApp || update.status === 'idle') return null;
 
   // Downloading or installing: the app waits, nothing else to do.
-  if (update.status === 'downloading' || update.status === 'ready') {
+  const blocking =
+    (update.status === 'downloading' || (readyNow && !stuck)) &&
+    (clicked || update.chosen || update.required);
+  if (blocking) {
     return (
       <div
         role="alertdialog"
@@ -70,12 +82,23 @@ export function DesktopUpdateBanner() {
           {t(update.status === 'manual' ? 'update.manualHint' : 'update.availableHint')}
         </p>
       </div>
-      <Button variant="ghost" onClick={() => setLater(true)}>
-        {t('update.later')}
-      </Button>
-      <Button onClick={() => window.couchDesktop?.installUpdate?.()}>
-        {t(update.status === 'manual' ? 'update.download' : 'update.now')}
-      </Button>
+      {update.status === 'downloading' ? (
+        <span className="text-muted text-xs tabular-nums">{update.percent ?? 0}%</span>
+      ) : (
+        <>
+          <Button variant="ghost" onClick={() => setLater(true)}>
+            {t('update.later')}
+          </Button>
+          <Button
+            onClick={() => {
+              setClicked(true);
+              window.couchDesktop?.installUpdate?.();
+            }}
+          >
+            {t(update.status === 'manual' ? 'update.download' : 'update.now')}
+          </Button>
+        </>
+      )}
     </div>
   );
 }
