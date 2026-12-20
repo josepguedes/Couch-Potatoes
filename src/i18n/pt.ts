@@ -321,6 +321,10 @@ export const pt: Record<MessageKey, string> = {
   'landing.how.step': 'Passo',
   'landing.tv.copy': 'Copiar',
   'landing.tv.copied': 'Copiado',
+  'landing.dl.mac.terminal.title': 'Ou instala com um comando (sem avisos)',
+  'landing.dl.mac.terminal.text':
+    'Abre o Terminal, cola isto e carrega em Enter. Descarrega e instala a app, e o macOS não mostra aviso nenhum porque o ficheiro não é descarregado pelo browser.',
+  'landing.dl.mac.terminal.copy': 'Copiar o comando',
   'landing.dl.first.title': 'Ao abrir pela primeira vez',
   'landing.toc': 'Nesta página',
   'footer.top': 'Voltar ao topo',

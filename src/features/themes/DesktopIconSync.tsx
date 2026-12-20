@@ -9,11 +9,14 @@ declare global {
   }
 }
 
-/** In the desktop app, the dock/taskbar icon wears the Santa hat whenever the site does. */
+/** Desktop app only: the Santa-hat icon at Christmas, and no page scrollbar. */
 export function DesktopIconSync() {
   const christmas = useChristmas();
   useEffect(() => {
     if (inDesktopApp) window.couchDesktop?.setChristmas(christmas);
   }, [christmas]);
+  useEffect(() => {
+    if (inDesktopApp) document.documentElement.classList.add('in-app');
+  }, []);
   return null;
 }
