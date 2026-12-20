@@ -15,7 +15,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
-      // A stored login older than 7 days (or a "don't remember me" one from a closed browser) ends.
+      // A stored login older than 3 months ends.
       if (data.session && storedSessionExpired()) {
         await supabase.auth.signOut();
         if (!active) return;

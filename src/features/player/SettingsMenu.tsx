@@ -30,12 +30,8 @@ export type SettingsProps = {
   /** What "auto" did (synced to the dialogue, speed changed…), if anything. */
   subtitleAutoSpeed: string | null;
   onSubtitleSpeed: (speed: string) => void;
-  /** Open the alternative player (it has its own subtitles). */
-  onAltPlayer?: () => void;
   /** The viewer says what is wrong; the player tries to put it right. */
   onReport?: (problem: Problem) => void;
-  /** Opened over the embedded player: sits at the top, clear of its controls. */
-  floating?: boolean;
   qualities: Option[];
   qualityId: string;
   onQuality: (id: string) => void;
@@ -62,7 +58,7 @@ export function SettingsMenu(p: SettingsProps) {
     <div
       role="menu"
       onClick={(e) => e.stopPropagation()}
-      className={`absolute right-3 z-[60] ${p.floating ? 'top-14' : 'bottom-24'} max-h-[min(calc(100%-7rem),32rem)] w-[min(92vw,22rem)] overflow-y-auto overscroll-contain rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur`}
+      className={`absolute right-3 bottom-24 z-[60] max-h-[min(calc(100%-7rem),32rem)] w-[min(92vw,22rem)] overflow-y-auto overscroll-contain rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur`}
     >
       {p.page === 'main' && (
         <>
@@ -101,15 +97,6 @@ export function SettingsMenu(p: SettingsProps) {
           </Choice>
           {p.subtitles.length === 0 && (
             <p className="px-4 py-2 text-white/50">{t('player.noSubtitles')}</p>
-          )}
-          {p.onAltPlayer && (p.subtitles.length === 0 || p.subtitleStatus === 'failed') && (
-            <button
-              type="button"
-              onClick={p.onAltPlayer}
-              className="text-accent w-full px-4 py-2 text-left hover:bg-white/10"
-            >
-              {t('player.altTry')}
-            </button>
           )}
           {p.subtitles.map((s) => (
             <Choice
