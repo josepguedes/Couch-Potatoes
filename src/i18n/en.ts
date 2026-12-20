@@ -232,6 +232,8 @@ export const en = {
     'Your display name, your language and, if you add one, a profile picture.',
   'landing.privacy.s1.b3': 'Your list, what you have watched, your ratings and where you stopped.',
   'landing.privacy.s1.b4': 'Recommendations you send to other members, including the short note.',
+  'landing.privacy.s1.b5':
+    'If you write to Support: your name, email and message, kept only to answer you.',
   'landing.privacy.s2.title': 'What we do not do',
   'landing.privacy.s2.b1': 'We do not show ads.',
   'landing.privacy.s2.b2': 'We do not sell your data or share it for marketing.',

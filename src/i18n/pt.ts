@@ -242,6 +242,8 @@ export const pt: Record<MessageKey, string> = {
   'landing.privacy.s1.b2': 'O teu nome, o teu idioma e, se adicionares, uma foto de perfil.',
   'landing.privacy.s1.b3': 'A tua lista, o que já viste, as tuas avaliações e onde ficaste.',
   'landing.privacy.s1.b4': 'As recomendações que envias a outros membros, incluindo a nota curta.',
+  'landing.privacy.s1.b5':
+    'Se escreveres ao Suporte: o teu nome, email e mensagem, guardados só para te responder.',
   'landing.privacy.s2.title': 'O que não fazemos',
   'landing.privacy.s2.b1': 'Não mostramos anúncios.',
   'landing.privacy.s2.b2': 'Não vendemos os teus dados nem os partilhamos para marketing.',

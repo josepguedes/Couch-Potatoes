@@ -84,22 +84,25 @@ export function LandingPage() {
       {/* Mission */}
       <section className={`${wrap} py-20 sm:py-28`}>
         <Reveal>
-          <div className="border-border from-surface to-surface/40 relative overflow-hidden rounded-[2rem] border bg-gradient-to-br p-8 text-center sm:p-14">
-            <div
-              aria-hidden
-              className="bg-accent/15 absolute -top-24 left-1/2 size-72 -translate-x-1/2 rounded-full blur-3xl"
-            />
-            <PotatoLogo className="relative mx-auto size-16 drop-shadow-[0_8px_24px_rgba(245,181,68,0.35)]" />
-            <h2 className={`${sectionTitle} relative mt-6`}>{t(lk('about.title'))}</h2>
-            <p className="text-text/90 relative mx-auto mt-5 max-w-3xl text-xl leading-relaxed sm:text-2xl">
-              {t(lk('about.text1'))}
-            </p>
-            <p className="text-muted relative mx-auto mt-4 max-w-2xl leading-relaxed">
-              {t(lk('about.text2'))}
-            </p>
-            <Link to="/about" className={`${secondaryBtn} relative mt-8`}>
-              {t(lk('learn'))}
-            </Link>
+          <div className="border-border grid items-start gap-10 border-t pt-12 lg:grid-cols-[1.1fr_1fr] lg:gap-20">
+            <div>
+              <p className="text-accent mb-4 text-xs font-bold tracking-[0.2em] uppercase">
+                {t(lk('nav.about'))}
+              </p>
+              <h2 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-5xl">
+                {t(lk('about.title'))}
+              </h2>
+            </div>
+            <div className="flex flex-col gap-5">
+              <p className="text-text/90 text-xl leading-relaxed">{t(lk('about.text1'))}</p>
+              <p className="text-muted leading-relaxed">{t(lk('about.text2'))}</p>
+              <Link
+                to="/about"
+                className="text-accent w-fit font-semibold underline-offset-4 hover:underline"
+              >
+                {t(lk('learn'))} →
+              </Link>
+            </div>
           </div>
         </Reveal>
         <Reveal>
