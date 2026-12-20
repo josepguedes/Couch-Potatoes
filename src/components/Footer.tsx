@@ -4,7 +4,7 @@ import { useChristmas, useSnow, useSnowAllowed } from '@/features/christmas/chri
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import { DownloadLink } from '@/features/landing/DownloadLink';
-import { DOWNLOAD_URLS, inDesktopApp, newsEnabled } from '@/lib/desktop';
+import { DOWNLOAD_URLS, homePath, inDesktopApp, newsEnabled } from '@/lib/desktop';
 
 const ALL_EXPLORE: { to: string; key: MessageKey }[] = [
   { to: '/home', key: 'nav.home' },
@@ -62,7 +62,7 @@ export function Footer() {
     <footer className="border-border/60 bg-surface/40 border-t pb-24 md:pb-0">
       <div className="mx-auto grid max-w-screen-2xl gap-10 px-4 py-12 sm:grid-cols-2 md:grid-cols-[1.6fr_1fr_1fr_1.3fr] lg:px-8">
         <section className="flex max-w-sm flex-col gap-4 sm:col-span-2 md:col-span-1">
-          <Link to="/home" className="flex w-fit items-center gap-3">
+          <Link to={homePath} className="flex w-fit items-center gap-3">
             <PotatoLogo className="size-11" />
             <span className="text-xl font-extrabold tracking-tight">{t('app.name')}</span>
           </Link>

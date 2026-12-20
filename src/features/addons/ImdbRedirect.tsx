@@ -1,6 +1,7 @@
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { useI18n } from '@/i18n/i18n';
+import { homePath } from '@/lib/desktop';
 import { useTmdb } from '@/lib/tmdb/hooks';
 import { detailsPath } from '@/lib/tmdb/types';
 import { imdbIdOf } from './stremio';
@@ -29,7 +30,7 @@ export function ImdbRedirect() {
   return (
     <div className="grid place-items-center gap-4 py-24 text-center">
       <h1 className="text-2xl font-bold">{t('details.notFound')}</h1>
-      <Link to="/home" className="text-accent hover:underline">
+      <Link to={homePath} className="text-accent hover:underline">
         {t('notFound.back')}
       </Link>
     </div>
