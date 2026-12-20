@@ -311,6 +311,10 @@ export const en = {
   'landing.how.step': 'Step',
   'landing.tv.copy': 'Copy',
   'landing.tv.copied': 'Copied',
+  'landing.dl.mac.terminal.title': 'Or install it with one command (no warning)',
+  'landing.dl.mac.terminal.text':
+    'Open Terminal, paste this and press Enter. It downloads and installs the app, and macOS shows no warning because nothing is downloaded by the browser.',
+  'landing.dl.mac.terminal.copy': 'Copy the command',
   'landing.dl.first.title': 'Opening it for the first time',
   'landing.toc': 'On this page',
   'footer.top': 'Back to top',

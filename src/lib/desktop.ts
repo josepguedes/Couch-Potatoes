@@ -15,6 +15,18 @@ export const DOWNLOAD_URLS = {
   windows: `${RELEASES}/Couch-Potatoes-windows-x64.exe`,
 } as const;
 
+/**
+ * Mac install from the Terminal. Files fetched by curl carry no "downloaded from the
+ * internet" mark, so macOS shows no warning for the app.
+ */
+export const MAC_INSTALL_COMMAND = [
+  `curl -fL -o ~/Downloads/CouchPotatoesBeta.dmg ${RELEASES}/Couch-Potatoes-mac-$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64).dmg`,
+  'hdiutil attach -nobrowse -quiet -mountpoint /tmp/cp-install ~/Downloads/CouchPotatoesBeta.dmg',
+  'cp -R "/tmp/cp-install/Couch Potatoes Beta.app" /Applications/',
+  'hdiutil detach -quiet /tmp/cp-install',
+  'open -a "Couch Potatoes Beta"',
+].join(' && ');
+
 export type DesktopOs = 'mac' | 'windows' | 'other';
 
 /** Which installer to put first for this visitor. */
