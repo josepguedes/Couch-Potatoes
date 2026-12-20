@@ -106,10 +106,7 @@ export function DiagnosePage() {
 
   return (
     <div className="flex flex-col gap-8">
-      <div>
-        <h2 className="text-xl font-semibold">{t('diag.title')}</h2>
-        <p className="text-muted text-sm">{t('diag.hint')}</p>
-      </div>
+      <p className="text-muted text-sm">{t('diag.hint')}</p>
 
       <form onSubmit={onSearch} className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <TextField

@@ -24,19 +24,18 @@ export function SupportAdminPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <header>
-        <h2 className="text-xl font-bold">{t('admin.support.title')}</h2>
-        <p className="text-muted mt-1 text-sm">{t('admin.support.hint')}</p>
-      </header>
+      <p className="text-muted text-sm">{t('admin.support.hint')}</p>
 
       {data.length === 0 ? (
-        <p className="text-muted">{t('admin.support.empty')}</p>
+        <p className="border-border text-muted rounded-2xl border border-dashed p-8 text-center">
+          {t('admin.support.empty')}
+        </p>
       ) : (
-        <ul className="divide-border divide-y">
+        <ul className="flex flex-col gap-3">
           {data.map((r) => (
             <li
               key={r.id}
-              className={`flex flex-col gap-2 py-5 ${r.status === 'done' ? 'opacity-60' : ''}`}
+              className={`border-border bg-surface flex flex-col gap-2 rounded-2xl border p-4 sm:p-5 ${r.status === 'done' ? 'opacity-60' : ''}`}
             >
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-semibold">{r.name}</span>

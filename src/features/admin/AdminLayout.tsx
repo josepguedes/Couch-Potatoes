@@ -1,4 +1,4 @@
-import { Link, NavLink, Outlet, ScrollRestoration } from 'react-router-dom';
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
@@ -20,6 +20,9 @@ export function AdminLayout() {
   const { t } = useI18n();
   useProfileLanguageSync();
   const { data: stats } = useAdminStats();
+  const { pathname } = useLocation();
+  const current =
+    NAV.find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to))) ?? NAV[0]!;
   const badge = (n: boolean | undefined) =>
     n && stats?.pending ? (
       <span className="bg-accent text-bg min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold">
@@ -74,6 +77,7 @@ export function AdminLayout() {
           </nav>
         </aside>
         <main className="min-w-0 flex-1">
+          <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-3xl">{t(current.key)}</h1>
           <Outlet />
         </main>
       </div>
