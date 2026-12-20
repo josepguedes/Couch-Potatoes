@@ -47,6 +47,8 @@ async function startServer() {
       ...process.env,
       ELECTRON_RUN_AS_NODE: '1',
       HOST: '127.0.0.1',
+      // Only the site (not any other web page) may talk to the local server.
+      ALLOWED_ORIGINS: SITE_ORIGIN,
       PORT: String(PORT),
       DATA_DIR: path.join(app.getPath('userData'), 'streaming'),
     },
@@ -79,6 +81,11 @@ function createWindow() {
     },
   });
   win.loadURL(START_URL);
+  // The site never needs camera, microphone, location or the like.
+  win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) =>
+    callback(permission === 'fullscreen' || permission === 'clipboard-sanitized-write'),
+  );
+  win.webContents.on('will-attach-webview', (event) => event.preventDefault());
   // Pages of the site stay here; any other address opens in the normal browser.
   const BROCHURE = /^\/(about|download|smart-tv|faq|support|contact|privacy|safety|terms)?\/?$/;
   const stay = (url) => {

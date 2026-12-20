@@ -8,3 +8,7 @@ dist
 .DS_Store
 supabase/.temp
 supabase/.branches
+
+# Database schema: kept private, not published
+supabase/migrations/
+supabase/seed.sql
