@@ -32,6 +32,7 @@ export const pt: Record<MessageKey, string> = {
   'nav.search': 'Pesquisar',
   'nav.library': 'A Minha Biblioteca',
   'nav.profile': 'Perfil',
+  'nav.menu': 'Menu',
   'nav.main': 'Navegação principal',
   'lang.label': 'Idioma',
   'lang.en': 'English',

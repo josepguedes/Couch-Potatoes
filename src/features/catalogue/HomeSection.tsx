@@ -24,18 +24,18 @@ export function HomeSection({
   const id = useId();
   return (
     <section aria-labelledby={id} className="flex flex-col gap-6">
-      <header className="border-border/60 flex items-center justify-between gap-4 border-t pt-8">
+      <header className="flex items-end justify-between gap-4">
         <div className="flex items-center gap-3">
           {icon && (
             <span
               aria-hidden
-              className="bg-accent/15 text-accent grid size-11 shrink-0 place-items-center rounded-2xl"
+              className="bg-accent/15 text-accent ring-accent/25 grid size-11 shrink-0 place-items-center rounded-2xl ring-1"
             >
               <NavIcon name={icon} className="size-6" />
             </span>
           )}
           <div className="min-w-0">
-            <h2 id={id} className="text-2xl font-extrabold tracking-tight">
+            <h2 id={id} className="text-3xl font-black tracking-tight">
               {title}
             </h2>
             {hint && <p className="text-muted mt-0.5 line-clamp-1 text-sm">{hint}</p>}

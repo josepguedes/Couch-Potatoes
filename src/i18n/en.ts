@@ -28,6 +28,7 @@ export const en = {
   'nav.search': 'Search',
   'nav.library': 'My Library',
   'nav.profile': 'Profile',
+  'nav.menu': 'Menu',
   'nav.main': 'Main navigation',
   'lang.label': 'Language',
   'lang.en': 'English',

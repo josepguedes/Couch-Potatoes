@@ -53,7 +53,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
 
   if (count === 0) {
     return (
-      <div className="bg-surface -mx-4 -mt-6 grid h-[62svh] place-items-center lg:-mx-8">
+      <div className="bg-surface -mx-4 -mt-20 grid h-[62svh] place-items-center lg:-mx-8">
         <LogoLoader />
       </div>
     );
@@ -63,7 +63,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
   const kind = kindOf(item, 'movie');
   return (
     <section
-      className="relative -mx-4 -mt-6 overflow-hidden lg:-mx-8"
+      className="relative -mx-4 -mt-20 overflow-hidden lg:-mx-8"
       aria-roledescription="carousel"
       aria-label={t('home.heroLabel')}
       onMouseEnter={() => setPaused(true)}

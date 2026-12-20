@@ -77,7 +77,8 @@ export function ScrollRow({
   return (
     <section className="flex flex-col gap-3" aria-label={title}>
       <div className="flex items-center justify-between">
-        <Heading className="text-lg font-semibold sm:text-xl">
+        <Heading className="flex items-center gap-2.5 text-lg font-bold tracking-tight sm:text-xl">
+          <span aria-hidden className="bg-accent h-5 w-1 rounded-full" />
           {title}
           {subtitle && <span className="text-muted ml-2 text-sm font-normal">{subtitle}</span>}
         </Heading>
@@ -97,7 +98,7 @@ export function ScrollRow({
                 type="button"
                 onClick={() => scroll(dir)}
                 aria-label={t(dir < 0 ? 'common.previous' : 'common.next')}
-                className="border-border text-muted hover:border-accent hover:text-text grid size-9 place-items-center rounded-full border"
+                className="text-muted hover:bg-accent hover:text-bg grid size-9 place-items-center rounded-full bg-white/10 transition-colors"
               >
                 {dir < 0 ? '‹' : '›'}
               </button>

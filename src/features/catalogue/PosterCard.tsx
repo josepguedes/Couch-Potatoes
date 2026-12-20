@@ -51,7 +51,7 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
         className="block rounded-xl focus-visible:outline-offset-4"
         title={title}
       >
-        <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl shadow-lg shadow-black/30 transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05]">
+        <div className="bg-surface-2 group-hover:ring-accent/40 relative aspect-[2/3] overflow-hidden rounded-2xl shadow-lg ring-1 shadow-black/40 ring-white/5 transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:scale-[1.04] group-hover:shadow-2xl group-hover:shadow-black/70 group-focus-visible:scale-[1.05]">
           {src ? (
             <LoadingImage
               src={src}
