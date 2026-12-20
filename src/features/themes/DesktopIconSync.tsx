@@ -4,6 +4,7 @@ import { inDesktopApp } from '@/lib/desktop';
 
 /** The desktop app's own update, as the app reports it (see desktop/updater.cjs). */
 export type DesktopUpdate = {
+  required?: boolean;
   status: 'idle' | 'available' | 'downloading' | 'ready' | 'manual';
   version?: string;
   percent?: number;

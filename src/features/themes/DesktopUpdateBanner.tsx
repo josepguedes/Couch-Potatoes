@@ -34,9 +34,11 @@ export function DesktopUpdateBanner() {
           {t(busy ? 'update.downloading' : 'update.available', { version: update.version ?? '' })}
         </p>
         <p className="text-muted text-xs">
-          {busy
-            ? t('update.progress', { percent: update.percent ?? 0 })
-            : t(update.status === 'manual' ? 'update.manualHint' : 'update.availableHint')}
+          {update.required
+            ? t('update.required')
+            : busy
+              ? t('update.progress', { percent: update.percent ?? 0 })
+              : t(update.status === 'manual' ? 'update.manualHint' : 'update.availableHint')}
         </p>
       </div>
       {canAct && (

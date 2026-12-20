@@ -87,7 +87,7 @@ async function download(asset, version) {
       const percent = total ? Math.min(99, Math.floor((got / total) * 100)) : 0;
       if (percent !== shown) {
         shown = percent;
-        setState({ status: 'downloading', version, percent });
+        setState({ status: 'downloading', version, percent, required });
       }
       cb(null, chunk);
     },
@@ -124,6 +124,7 @@ async function stageMac(dmg) {
 
 let prepared = null;
 let pending = null;
+let required = false;
 
 async function check() {
   if (busy) return;
@@ -143,13 +144,34 @@ async function check() {
 
     const asset = (release.assets ?? []).find((a) => a.name === name);
     if (!asset) return setState({ status: 'manual', version });
-    // Only announce it: the person decides when to download.
     pending = { asset, version };
+    // This version's own release is gone (only the 2 newest are kept): it can't be kept any
+    // longer, so it updates by itself. Otherwise the person decides when.
+    if (await currentIsRetired()) {
+      required = true;
+      return void setImmediate(() => void begin());
+    }
     setState({ status: 'available', version });
   } catch (err) {
     console.error('update:', err instanceof Error ? err.message : err);
   } finally {
     busy = false;
+  }
+}
+
+/** True only when GitHub says this exact version's release no longer exists (not on errors). */
+async function currentIsRetired() {
+  try {
+    const res = await fetch(
+      `https://api.github.com/repos/${REPO}/releases/tags/desktop-v${app.getVersion()}`,
+      {
+        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'CouchPotatoesDesktop' },
+        signal: AbortSignal.timeout(10_000),
+      },
+    );
+    return res.status === 404;
+  } catch {
+    return false;
   }
 }
 
@@ -159,7 +181,7 @@ async function begin() {
   busy = true;
   const { asset, version } = pending;
   try {
-    setState({ status: 'downloading', version, percent: 0 });
+    setState({ status: 'downloading', version, percent: 0, required });
     const file = await download(asset, version);
     if (process.platform === 'darwin') prepared = await stageMac(file);
     else prepared = { installer: file };

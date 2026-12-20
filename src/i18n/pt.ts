@@ -740,6 +740,8 @@ export const pt: Record<MessageKey, string> = {
   'update.progress': '{percent}%, podes continuar a ver',
   'update.available': 'Nova versão {version} disponível',
   'update.availableHint': 'Nada muda até carregares em Atualizar. Reinicia sozinha.',
+  'update.required':
+    'Esta versão deixou de existir, por isso a app está a atualizar sozinha e vai reiniciar.',
   'update.now': 'Atualizar',
   'update.manualHint': 'Descarrega-a e instala-a por cima desta.',
   'update.download': 'Descarregar',

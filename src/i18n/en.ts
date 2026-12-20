@@ -725,6 +725,7 @@ export const en = {
   'update.progress': '{percent}%, you can keep watching',
   'update.available': 'New version {version} is available',
   'update.availableHint': 'Nothing changes until you press Update. It restarts by itself.',
+  'update.required': 'This version is retired, so the app is updating itself and will restart.',
   'update.now': 'Update',
   'update.manualHint': 'Download it and install it over this one.',
   'update.download': 'Download',
