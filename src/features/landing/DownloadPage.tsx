@@ -90,14 +90,14 @@ export function DownloadPage() {
             >
               {t(lk('dl.mac.intel'))}
             </DownloadLink>
-            {(access === 'guest' || access === 'pending') && (
+            {(access === 'guest' || access === 'pending' || access === 'rejected') && (
               <div
                 id="access"
                 role="status"
                 className="border-accent/40 bg-accent/10 flex max-w-lg flex-col gap-3 rounded-2xl border p-4"
               >
                 <p className="text-sm leading-relaxed">
-                  {t(access === 'guest' ? 'download.locked.guest' : 'download.locked.pending')}
+                  {t(`download.locked.${access}`)}
                 </p>
                 {access === 'guest' && (
                   <div className="flex flex-wrap gap-2">

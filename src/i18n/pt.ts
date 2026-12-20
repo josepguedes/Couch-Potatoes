@@ -12,6 +12,8 @@ export const pt: Record<MessageKey, string> = {
     'Os downloads são para contas aprovadas. Entra na tua conta para descarregar a app.',
   'download.locked.pending':
     'A tua conta está à espera de aprovação. Os downloads abrem assim que o dono a aprovar.',
+  'download.locked.rejected':
+    'A tua conta não foi aprovada, por isso os downloads estão desligados. Vê o estado no teu perfil.',
   'download.locked.command':
     'O comando de instalação aparece aqui depois de entrares com uma conta aprovada.',
   'beta.download.title': 'Versão beta',

@@ -8,6 +8,8 @@ export const en = {
   'download.locked.guest': 'Downloads are for approved accounts. Sign in to download the app.',
   'download.locked.pending':
     'Your account is waiting for approval. The downloads unlock as soon as the owner approves it.',
+  'download.locked.rejected':
+    'Your account was not approved, so downloads are off. See your profile for the status.',
   'download.locked.command':
     'The install command shows up here once you are signed in with an approved account.',
   'beta.download.title': 'Beta version',

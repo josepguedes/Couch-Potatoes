@@ -4,9 +4,8 @@ import { Button } from '@/components/ui/Button';
 import { FullScreenSpinner } from '@/components/ui/Spinner';
 import { useMyProfile } from '@/features/profiles/hooks';
 import { useI18n } from '@/i18n/i18n';
-import { homePath, webPlayerEnabled } from '@/lib/desktop';
-import { isAdminRole } from './permissions';
-import { WebPausedPage } from './WebPausedPage';
+import { homePath, inDesktopApp, webPlayerEnabled } from '@/lib/desktop';
+import { isAdminRole, isMemberRole } from './permissions';
 import { BannedPage } from './BannedPage';
 import { PendingApprovalPage } from './PendingApprovalPage';
 
@@ -27,12 +26,19 @@ export function RequireMember() {
       </div>
     );
   }
+  // The website never parks anyone on a waiting screen: pending and rejected accounts see the
+  // normal site (their status is on the profile), and there is no player on the web yet. Only the
+  // back office stays reachable here, for admins.
+  if (!inDesktopApp) {
+    const backOffice = pathname.startsWith('/admin');
+    if (!isMemberRole(profile.role) || (!webPlayerEnabled && !backOffice)) {
+      return <Navigate to="/" replace />;
+    }
+    return <Outlet />;
+  }
+  // The desktop app is for approved accounts only.
   if (profile.role === 'banned') return <BannedPage name={profile.display_name} />;
   if (profile.role === 'pending') return <PendingApprovalPage name={profile.display_name} />;
-  // Beta: watching is in the desktop app only. The back office stays reachable on the web.
-  if (!webPlayerEnabled && !pathname.startsWith('/admin')) {
-    return <WebPausedPage admin={isAdminRole(profile.role)} />;
-  }
   return <Outlet />;
 }
 
