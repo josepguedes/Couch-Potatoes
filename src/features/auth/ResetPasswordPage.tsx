@@ -5,7 +5,6 @@ import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
-import { homePath } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from './auth-context';
 import { authErrorKey } from './errors';
@@ -32,7 +31,7 @@ export function ResetPasswordPage() {
     const { error } = await supabase.auth.updateUser({ password });
     if (error) return fail(authErrorKey(error));
     done();
-    setTimeout(() => navigate(homePath, { replace: true }), 1500);
+    setTimeout(() => navigate('/home', { replace: true }), 1500);
   }
 
   if (authLoading) {

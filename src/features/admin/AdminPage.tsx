@@ -77,16 +77,22 @@ function Stats() {
   const { t } = useI18n();
   const { data } = useAdminStats();
   return (
-    <section className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
-      {STAT_CARDS.map(({ key, label, tone }) => {
+    <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+      {STAT_CARDS.map(({ key, label, icon, tone }) => {
         const value = data?.[key];
         const hot = !!tone && !!value;
         return (
-          <div key={key} className="border-border bg-surface rounded-2xl border px-4 py-3.5">
-            <div className={`text-2xl font-bold tabular-nums ${hot ? tone : ''}`}>
+          <div
+            key={key}
+            className="border-border from-surface to-surface/40 relative overflow-hidden rounded-2xl border bg-gradient-to-br p-4"
+          >
+            <span aria-hidden className="absolute top-3 right-3 text-lg opacity-70">
+              {icon}
+            </span>
+            <div className={`text-3xl font-bold tabular-nums ${hot ? tone : ''}`}>
               {value ?? '–'}
             </div>
-            <div className="text-muted mt-0.5 text-xs">{t(label)}</div>
+            <div className="text-muted mt-1 text-xs">{t(label)}</div>
           </div>
         );
       })}
@@ -151,7 +157,7 @@ function Users(m: Mutations) {
         >
           {pending.length > 1 && (
             <Button variant="secondary" onClick={approveAll}>
-              {t('admin.approveAll')}
+              ✓ {t('admin.approveAll')}
             </Button>
           )}
         </SectionHead>
@@ -183,7 +189,7 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
   const busy = isBusy(m, user.id);
 
   return (
-    <li className="bg-surface flex flex-col gap-4 rounded-2xl border border-orange-500/30 p-4">
+    <li className="from-surface to-surface/40 flex flex-col gap-4 rounded-2xl border border-orange-500/30 bg-gradient-to-br p-4">
       <div className="flex items-center gap-3">
         <Avatar name={user.display_name} url={user.avatar_url} />
         <div className="min-w-0">
@@ -201,15 +207,14 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
           disabled={busy}
           onClick={() => m.setRole.mutate({ id: user.id, role: 'member' })}
         >
-          {t('admin.accept')}
+          ✓ {t('admin.approve')}
         </Button>
         <Button
-          variant="secondary"
+          variant="danger"
           className="flex-1"
           disabled={busy}
           onClick={() =>
-            confirmText(t, 'admin.confirmReject', user.display_name) &&
-            m.setRole.mutate({ id: user.id, role: 'banned' })
+            confirmText(t, 'admin.confirmRemove', user.display_name) && m.remove.mutate(user.id)
           }
         >
           {t('admin.reject')}
@@ -356,7 +361,7 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
             disabled={busy}
             onClick={() => m.setRole.mutate({ id: user.id, role: 'member' })}
           >
-            {t('admin.accept')}
+            {t('admin.unban')}
           </Button>
         )}
         {canBan && (

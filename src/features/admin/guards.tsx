@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/Button';
 import { FullScreenSpinner } from '@/components/ui/Spinner';
 import { useMyProfile } from '@/features/profiles/hooks';
 import { useI18n } from '@/i18n/i18n';
-import { homePath, webPlayerEnabled } from '@/lib/desktop';
+import { webPlayerEnabled } from '@/lib/desktop';
 import { isAdminRole } from './permissions';
 import { WebPausedPage } from './WebPausedPage';
 import { BannedPage } from './BannedPage';
@@ -39,6 +39,6 @@ export function RequireMember() {
 /** Owner and admins only (the database enforces this too). */
 export function RequireAdmin() {
   const { data: profile } = useMyProfile();
-  if (!isAdminRole(profile?.role)) return <Navigate to={homePath} replace />;
+  if (!isAdminRole(profile?.role)) return <Navigate to="/home" replace />;
   return <Outlet />;
 }

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import { AppleIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
 import { detectOs, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
-import { PosterWall } from '@/features/auth/PosterWall';
 import { loginPath } from '@/features/auth/redirect';
 import { Callout, Card, Chip, IconBadge, Steps } from './cards';
 import { DownloadLink } from './DownloadLink';
@@ -70,50 +69,47 @@ export function DownloadPage() {
   return (
     <>
       {/* Top: what it is, the button for your computer, and a peek at the app. */}
-      <section className="relative isolate overflow-hidden">
-        <PosterWall />
-        <div
-          className={`${wrap} relative grid grid-cols-[minmax(0,1fr)] items-center gap-12 pt-12 pb-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:pt-20`}
-        >
-          <div className="flex flex-col items-start gap-6">
-            <Chip>Beta</Chip>
-            <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
-              {t(lk('dl.title'))}
-            </h1>
-            <p className="text-muted max-w-lg text-lg leading-relaxed">{t(lk('dl.sub'))}</p>
-            <div className="flex flex-wrap gap-3">
-              {os === 'windows' ? [winBtn, macBtn] : [macBtn, winBtn]}
-            </div>
-            <DownloadLink
-              href={DOWNLOAD_URLS.macIntel}
-              className="text-muted hover:text-text -mt-2 max-w-sm text-sm underline underline-offset-4"
-            >
-              {t(lk('dl.mac.intel'))}
-            </DownloadLink>
-            {(access === 'guest' || access === 'pending') && (
-              <div
-                id="access"
-                role="status"
-                className="border-accent/40 bg-accent/10 flex max-w-lg flex-col gap-3 rounded-2xl border p-4"
-              >
-                <p className="text-sm leading-relaxed">
-                  {t(access === 'guest' ? 'download.locked.guest' : 'download.locked.pending')}
-                </p>
-                {access === 'guest' && (
-                  <div className="flex flex-wrap gap-2">
-                    <Link to={loginPath('/download')} className={primaryBtn}>
-                      {t(lk('nav.signin'))}
-                    </Link>
-                    <Link to="/signup" className={secondaryBtn}>
-                      {t(lk('hero.join'))}
-                    </Link>
-                  </div>
-                )}
-              </div>
-            )}
+      <section
+        className={`${wrap} grid grid-cols-[minmax(0,1fr)] items-center gap-12 pt-12 pb-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:pt-20`}
+      >
+        <div className="flex flex-col items-start gap-6">
+          <Chip>Beta</Chip>
+          <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
+            {t(lk('dl.title'))}
+          </h1>
+          <p className="text-muted max-w-lg text-lg leading-relaxed">{t(lk('dl.sub'))}</p>
+          <div className="flex flex-wrap gap-3">
+            {os === 'windows' ? [winBtn, macBtn] : [macBtn, winBtn]}
           </div>
-          <HeroMockup />
+          <DownloadLink
+            href={DOWNLOAD_URLS.macIntel}
+            className="text-muted hover:text-text -mt-2 text-sm underline underline-offset-4"
+          >
+            {t(lk('dl.mac.intel'))}
+          </DownloadLink>
+          {(access === 'guest' || access === 'pending') && (
+            <div
+              id="access"
+              role="status"
+              className="border-accent/40 bg-accent/10 flex max-w-lg flex-col gap-3 rounded-2xl border p-4"
+            >
+              <p className="text-sm leading-relaxed">
+                {t(access === 'guest' ? 'download.locked.guest' : 'download.locked.pending')}
+              </p>
+              {access === 'guest' && (
+                <div className="flex flex-wrap gap-2">
+                  <Link to={loginPath('/download')} className={primaryBtn}>
+                    {t(lk('nav.signin'))}
+                  </Link>
+                  <Link to="/signup" className={secondaryBtn}>
+                    {t(lk('hero.join'))}
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </div>
+        <HeroMockup />
       </section>
 
       {/* How to install: one card, switch between Mac and Windows. */}

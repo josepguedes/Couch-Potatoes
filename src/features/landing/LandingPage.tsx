@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import { AppleIcon, TvIcon, WindowsIcon } from '@/components/PlatformIcons';
+import { PotatoLogo } from '@/components/PotatoLogo';
 import { PosterWall } from '@/features/auth/PosterWall';
 import { useI18n } from '@/i18n/i18n';
 import { Bento } from './home/Bento';
@@ -232,6 +233,29 @@ export function LandingPage() {
             </Link>
           </div>
         </div>
+      </section>
+
+      {/* Final call */}
+      <section className={`${wrap} py-24`}>
+        <Reveal>
+          <div className="border-accent/40 from-accent/15 via-surface to-surface relative overflow-hidden rounded-[2rem] border bg-gradient-to-br p-10 text-center sm:p-16">
+            <div
+              aria-hidden
+              className="bg-accent/20 absolute -right-20 -bottom-24 size-80 rounded-full blur-3xl"
+            />
+            <PotatoLogo className="cp-float relative mx-auto size-16" />
+            <h2 className={`${sectionTitle} relative mt-5 sm:text-5xl`}>{t(lk('cta.title'))}</h2>
+            <p className="text-muted relative mx-auto mt-4 max-w-xl">{t(lk('cta.sub'))}</p>
+            <div className="relative mt-8 flex flex-wrap justify-center gap-3">
+              <Link to={webCta.to} className={`${primaryBtn} px-7 py-3.5 text-base`}>
+                {t(webCta.key)} →
+              </Link>
+              <Link to="/signup" className={`${secondaryBtn} px-6 py-3.5 text-base`}>
+                {t(lk('hero.join'))}
+              </Link>
+            </div>
+          </div>
+        </Reveal>
       </section>
     </>
   );

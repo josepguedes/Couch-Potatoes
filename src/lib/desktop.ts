@@ -11,9 +11,6 @@ export const newsEnabled = !inDesktopApp;
  */
 export const webPlayerEnabled = inDesktopApp || import.meta.env.VITE_WEB_PLAYER === 'on';
 
-/** Where "home" is: the films in the app, the front page on the website (no player there yet). */
-export const homePath = webPlayerEnabled ? '/home' : '/';
-
 const RELEASES = 'https://github.com/josepguedes/Couch-Potatoes/releases/latest/download';
 export const DOWNLOAD_URLS = {
   macArm: `${RELEASES}/Couch-Potatoes-mac-arm64.dmg`,

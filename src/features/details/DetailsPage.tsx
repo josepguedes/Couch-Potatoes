@@ -8,7 +8,6 @@ import { usePlayTitle } from '@/features/player/usePlayTitle';
 import { MediaRow } from '@/features/catalogue/MediaRow';
 import { Rating } from '@/features/catalogue/PosterCard';
 import { TMDB_REGION, useI18n } from '@/i18n/i18n';
-import { homePath } from '@/lib/desktop';
 import { useMovie, useTv } from '@/lib/tmdb/hooks';
 import { posterSrcSet, tmdbImage } from '@/lib/tmdb/images';
 import { TmdbError } from '@/lib/tmdb/client';
@@ -64,7 +63,7 @@ function NotFoundTitle() {
   return (
     <div className="grid place-items-center gap-4 py-24 text-center">
       <h1 className="text-2xl font-bold">{t('details.notFound')}</h1>
-      <Link to={homePath} className="text-accent hover:underline">
+      <Link to="/home" className="text-accent hover:underline">
         {t('notFound.back')}
       </Link>
     </div>
