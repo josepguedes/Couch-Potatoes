@@ -4,6 +4,7 @@ import { AuthProvider } from '@/features/auth/AuthProvider';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { TmdbError } from '@/lib/tmdb/client';
 import { ToastViewport } from '@/components/toast/ToastViewport';
+import { ChristmasFavicon } from '@/features/christmas/ChristmasFavicon';
 import { DesktopIconSync } from '@/features/themes/DesktopIconSync';
 import { ThemeSync } from '@/features/themes/ThemeSync';
 import { router } from './router';
@@ -27,6 +28,7 @@ export function App() {
         <AuthProvider>
           <ThemeSync />
           <DesktopIconSync />
+          <ChristmasFavicon />
           <RouterProvider router={router} />
           <ToastViewport go={(href) => void router.navigate(href)} />
         </AuthProvider>

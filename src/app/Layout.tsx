@@ -7,10 +7,8 @@ import { Footer } from '@/components/Footer';
 import { SearchBox } from '@/components/SearchBox';
 import { BetaBadge } from '@/components/BetaBadge';
 import { PotatoLogo } from '@/components/PotatoLogo';
-import { christmasFaviconHref } from '@/components/potato';
 import { ChristmasLights } from '@/features/christmas/ChristmasLights';
 import { Snowfall } from '@/features/christmas/Snowfall';
-import { useChristmas } from '@/features/christmas/christmas';
 import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
 import { newsEnabled } from '@/lib/desktop';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
@@ -37,15 +35,6 @@ const linkClass = ({ isActive }: { isActive: boolean }) =>
 export function Layout() {
   const { t } = useI18n();
   useProfileLanguageSync();
-  // The tab icon wears the Santa hat too.
-  const christmas = useChristmas();
-  useEffect(() => {
-    const link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
-    if (!link || !christmas) return;
-    const original = link.href;
-    link.href = christmasFaviconHref();
-    return () => void (link.href = original);
-  }, [christmas]);
   const { pathname } = useLocation();
   // The bar gets a shadow once the page has moved, so it reads as floating over the content.
   const [scrolled, setScrolled] = useState(false);
