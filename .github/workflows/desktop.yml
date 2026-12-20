@@ -49,11 +49,19 @@ jobs:
       - name: Bundle the streaming server
         working-directory: desktop
         run: npm run prepare-server
+      - name: Pick the app icon (Christmas one from 1 December to 6 January)
+        shell: bash
+        run: |
+          m=$(date -u +%m); d=$(date -u +%d)
+          if [ "$m" = 12 ] || { [ "$m" = 01 ] && [ "$d" -le 6 ]; }; then
+            echo "ICON_ARGS=-c.mac.icon=assets/icon-christmas.png -c.win.icon=assets/icon-christmas.png" >> "$GITHUB_ENV"
+          fi
       - name: Build installer
+        shell: bash
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not code-signed
-        run: npx electron-builder ${{ matrix.args }} --publish never
+        run: npx electron-builder ${{ matrix.args }} --publish never $ICON_ARGS
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}

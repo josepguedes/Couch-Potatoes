@@ -165,12 +165,18 @@ async function checkForUpdate() {
   }
 }
 
+/** 1 December to 6 January: the same days the site calls Christmas. */
+function inChristmasSeason(d = new Date()) {
+  return d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+}
+
 /** Dock, taskbar and window icon: the Santa-hat potato while the site is in Christmas mode. */
 function applyIcon(christmas) {
-  const img = nativeImage.createFromPath(christmas ? ICON_XMAS : ICON);
-  if (img.isEmpty()) return;
-  if (process.platform === 'darwin') app.dock?.setIcon(img);
-  else win?.setIcon(img);
+  const full = nativeImage.createFromPath(christmas ? ICON_XMAS : ICON);
+  if (full.isEmpty()) return;
+  if (process.platform === 'darwin') app.dock?.setIcon(full);
+  // Windows is fussy about a 1024 px picture as the taskbar icon: give it 256 px.
+  else win?.setIcon(full.resize({ width: 256, height: 256, quality: 'best' }));
 }
 ipcMain.on('couch:christmas', (event, on) => {
   // Only the site's own window may change it.
@@ -202,6 +208,8 @@ if (!app.requestSingleInstanceLock()) {
     if (process.platform === 'darwin') app.dock?.setIcon(ICON);
     await startServer();
     createWindow();
+    // The window opens with the right icon straight away, before the site says so.
+    if (process.platform !== 'darwin' && inChristmasSeason()) applyIcon(true);
     setTimeout(() => void checkForUpdate(), 5000);
     app.on('activate', () => {
       if (!BrowserWindow.getAllWindows().length) createWindow();
