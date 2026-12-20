@@ -43,7 +43,14 @@ import { planFix, shouldTryAnother, type Problem } from './report';
 import type { PlayRequest } from './context';
 import { estimateBandwidth } from './device';
 import { Icon, type IconName } from './icons';
-import { loadPrefs, savePrefs, SUBTITLE_SIZES, type PlayerPrefs } from './prefs';
+import {
+  loadPrefs,
+  savePrefs,
+  SUBTITLE_SIZES,
+  VIDEO_FIT_CLASS,
+  VIDEO_FITS,
+  type PlayerPrefs,
+} from './prefs';
 import {
   fingerprintOf,
   isPlayable,
@@ -54,11 +61,9 @@ import {
   type Candidate,
   type RankedStream,
 } from './ranking';
-import { AltPlayer } from './AltPlayer';
 import { pickSubtitleOption } from './subtitlePref';
 import { originalAudioIndex } from './audioTrack';
 import { AUDIO_CHECK_SECONDS, PREFLIGHT_MAX_MS, audioVerdict, subtitlesSettled } from './preflight';
-import { advanceClock, ALT_PLAYER_HOST, clockTime, parseAltEvent, type AltClock } from './altEmbed';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
 import {
   fetchStreamsForId,
@@ -126,11 +131,6 @@ export function Player({
   );
   const titleKey = titleKeyOf(request.kind, request.tmdbId);
   const [serverUrl, setServerState] = useState(getServerUrl);
-  /** The addons' sources by default; the embedded player when asked for (or as a fallback). */
-  const [engine, setEngine] = useState<'addons' | 'alt'>('addons');
-  /** The viewer came back from the embedded player: don't send them there again. */
-  const [altDismissed, setAltDismissed] = useState(false);
-  const [altAt, setAltAt] = useState(request.startAt ?? 0);
 
   // Pre-flight: a source plays muted behind the loader until its sound and subtitles are
   // checked; one that fails is swapped for the next, and only then does the viewer see it.
@@ -236,7 +236,7 @@ export function Player({
   // is skipped in a second or two instead of waiting for the start timeout.
   const [probed, setProbed] = useState<ReadonlySet<string>>(new Set());
   const probing = Boolean(best && best.kind === 'direct' && !chosen && !probed.has(best.href));
-  const current = probing || engine !== 'addons' ? null : best;
+  const current = probing ? null : best;
 
   const loadingStreams = streamsQ.isPending || serverQ.isPending || probing;
   const noStreams = !loadingStreams && (streamsQ.isError || (streamsQ.data?.length ?? 0) === 0);
@@ -246,23 +246,9 @@ export function Player({
     Boolean(ranked?.some((s) => s.kind === 'torrent')) &&
     !ranked?.some(isPlayable);
   // Not while direct links are still being checked (`current` is empty meanwhile).
-  const exhausted = engine === 'addons' && Boolean(ranked) && !current && !probing && !noStreams;
-  /** No addon source can be played at all: the embedded player takes over (once). */
+  const exhausted = Boolean(ranked) && !current && !probing && !noStreams;
+  /** No addon source can be played at all. */
   const noSourceLeft = noStreams || exhausted || onlyTorrentsNoServer;
-  const showAlt = engine === 'alt' || (noSourceLeft && !altDismissed);
-  /** Position of the embedded player, kept from its messages (see altEmbed.ts). */
-  const altClock = useRef<AltClock | null>(null);
-  useEffect(() => {
-    if (!showAlt) return;
-    altClock.current = null;
-    const onMessage = (e: MessageEvent) => {
-      if (e.origin !== ALT_PLAYER_HOST) return;
-      const tick = parseAltEvent(e.data);
-      if (tick) altClock.current = advanceClock(altClock.current, tick, performance.now());
-    };
-    window.addEventListener('message', onMessage);
-    return () => window.removeEventListener('message', onMessage);
-  }, [showAlt]);
   useEffect(() => {
     if (!probing || !best || !ranked) return;
     const ctrl = new AbortController();
@@ -1055,11 +1041,7 @@ export function Player({
     let raf = 0;
     let last: string | null = null;
     const tick = () => {
-      const at = showAlt
-        ? altClock.current
-          ? clockTime(altClock.current, performance.now())
-          : null
-        : (video.current?.currentTime ?? null);
+      const at = video.current?.currentTime ?? null;
       const text =
         at === null ? null : (cueAt(cues, cueTime(at, timing, subtitleDelay))?.text ?? null);
       if (text !== last) {
@@ -1070,7 +1052,7 @@ export function Player({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [cuesQ.data, activeSub, subtitleDelay, timing, showAlt]);
+  }, [cuesQ.data, activeSub, subtitleDelay, timing]);
 
   const chooseSubtitle = (id: string | null) => {
     setSubtitleChoice(id);
@@ -1396,15 +1378,6 @@ export function Player({
     setTried(new Set());
   };
 
-  // ── Alternative player (embedded, opened by the viewer) ────────────────────
-  const openAlt = () => {
-    const el = video.current;
-    el?.pause();
-    setMenu(null);
-    setAltAt(el?.currentTime ?? 0);
-    setEngine('alt');
-  };
-
   // ── What to show ───────────────────────────────────────────────────────────
   const status = loadingStreams
     ? t('player.findingSource')
@@ -1473,7 +1446,7 @@ export function Player({
         playsInline
         autoPlay
         muted={!verified || prefs.muted}
-        className="absolute inset-0 size-full bg-transparent object-contain"
+        className={`absolute inset-0 size-full bg-transparent ${VIDEO_FIT_CLASS[prefs.videoFit] ?? 'object-contain'}`}
         onClick={onTap}
         onDoubleClick={mobile.touch ? undefined : toggleFullscreen}
         onPlaying={onPlaying}
@@ -1510,7 +1483,7 @@ export function Player({
       />
 
       {/* Pre-flight: the video plays under this until its sound and subtitles are checked. */}
-      {!verified && hasStarted && !noSourceLeft && !showAlt && (
+      {!verified && hasStarted && !noSourceLeft && (
         <div className="absolute inset-0 z-[70] bg-black">
           {request.backdrop && (
             <img
@@ -1534,11 +1507,7 @@ export function Player({
       {cueText && (
         <div
           className={`pointer-events-none absolute inset-x-0 z-[55] flex justify-center px-6 text-center transition-[bottom] ${
-            showAlt
-              ? 'bottom-20 sm:bottom-24'
-              : showControls
-                ? 'bottom-28 sm:bottom-32'
-                : 'bottom-10 sm:bottom-14'
+            showControls ? 'bottom-28 sm:bottom-32' : 'bottom-10 sm:bottom-14'
           }`}
         >
           <p
@@ -1569,7 +1538,7 @@ export function Player({
           </div>
         )}
       {/* Phones: big back / play / forward in the middle, under the thumbs. */}
-      {mobile.touch && hasStarted && verified && !buffering && menu === null && !showAlt && (
+      {mobile.touch && hasStarted && verified && !buffering && menu === null && (
         <div
           className={`pointer-events-none absolute inset-0 z-[56] flex items-center justify-center gap-10 transition-opacity ${
             showControls && countdown === null ? 'opacity-100' : 'invisible opacity-0'
@@ -1601,29 +1570,8 @@ export function Player({
           </button>
         )}
 
-      {showAlt && (
-        <AltPlayer
-          title={request.title}
-          request={{
-            kind: request.kind,
-            tmdbId: request.tmdbId,
-            season: ep?.season,
-            episode: ep?.episode,
-            // Its own subtitle search only when ours has nothing (no doubled subtitles).
-            lang: subtitleOptions.length ? undefined : (wantedLang ?? lang).split('-')[0],
-            startAt: altAt,
-          }}
-          auto={engine !== 'alt'}
-          onClose={() => {
-            setEngine('addons');
-            setAltDismissed(true);
-          }}
-          onSubtitles={() => setMenu(menu ? null : 'subtitles')}
-        />
-      )}
-
       {/* Problems */}
-      {noSourceLeft && !showAlt && (
+      {noSourceLeft && (
         <div className="absolute inset-0 grid place-items-center overflow-y-auto p-6">
           <div className="flex w-full max-w-md flex-col gap-4 rounded-2xl bg-neutral-900/90 p-6 ring-1 ring-white/10">
             {onlyTorrentsNoServer ? (
@@ -1638,7 +1586,6 @@ export function Player({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {exhausted && <PillButton onClick={retryAll}>{t('common.retry')}</PillButton>}
-                  <PillButton onClick={openAlt}>{t('player.altTry')}</PillButton>
                   <PillButton onClick={close}>{t('common.close')}</PillButton>
                 </div>
               </>
@@ -1801,6 +1748,16 @@ export function Player({
             />
           )}
           <CtrlButton
+            icon="aspect"
+            label={t(`player.fit.${prefs.videoFit}`)}
+            onClick={() => {
+              const next =
+                VIDEO_FITS[(VIDEO_FITS.indexOf(prefs.videoFit) + 1) % VIDEO_FITS.length]!;
+              setPrefs({ videoFit: next });
+              setNotice(t(`player.fit.${next}`));
+            }}
+          />
+          <CtrlButton
             icon="settings"
             label={t('player.settings')}
             onClick={() => setMenu(menu ? null : 'main')}
@@ -1829,9 +1786,8 @@ export function Player({
         </div>
       </div>
 
-      {menu && (ranked || showAlt) && (
+      {menu && ranked && (
         <SettingsMenu
-          floating={showAlt}
           page={menu}
           onPage={setMenu}
           subtitles={subtitleOptions}
@@ -1848,7 +1804,6 @@ export function Player({
           subtitleSpeed={activeSub ? subtitleSpeed : null}
           subtitleAutoSpeed={autoSpeedLabel}
           onSubtitleSpeed={(speed) => setSpeedPick({ url: activeSub, speed })}
-          onAltPlayer={openAlt}
           onReport={(problem) => void fixProblem(problem)}
           qualities={hlsInfo.levels}
           qualityId={hlsInfo.levelId}
