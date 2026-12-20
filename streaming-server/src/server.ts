@@ -28,6 +28,7 @@ import { hashUrl } from './hash.ts';
 import { HlsManager } from './hls.ts';
 import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
 import { log } from './log.ts';
+import { assertPublicUrl } from './netguard.ts';
 import { ffmpegPath, mimeOf, probe, type MediaInfo } from './media.ts';
 import { SubtitleExtractor } from './subs.ts';
 import { syncSubtitles, type Cue } from './sync.ts';
@@ -272,6 +273,7 @@ async function hlsInput(src: string | null): Promise<string> {
   }
   if (url.protocol !== 'http:' && url.protocol !== 'https:')
     throw new StreamError('bad_src', 400, 'Invalid src');
+  await assertPublicUrl(url);
   return url.toString();
 }
 
@@ -384,7 +386,32 @@ async function embeddedSubtitles(
 async function subtitles(res: ServerResponse, raw: string | null): Promise<void> {
   if (!raw || !/^https?:\/\//i.test(raw))
     throw new StreamError('bad_url', 400, 'Invalid subtitle URL');
-  const upstream = await fetch(raw, { signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  // Follow redirects by hand so every hop is checked, not only the first address.
+  let target = new URL(raw);
+  let upstream: Response | null = null;
+  for (let hop = 0; hop < 4; hop++) {
+    await assertPublicUrl(target);
+    upstream = await fetch(target, {
+      signal: AbortSignal.timeout(10_000),
+      redirect: 'manual',
+    }).catch(() => null);
+    const next =
+      upstream?.status && upstream.status >= 300 && upstream.status < 400
+        ? upstream.headers.get('location')
+        : null;
+    if (!next) break;
+    try {
+      target = new URL(next, target);
+    } catch {
+      upstream = null;
+      break;
+    }
+    if (!/^https?:$/.test(target.protocol)) {
+      upstream = null;
+      break;
+    }
+    upstream = null;
+  }
   if (!upstream?.ok)
     throw new StreamError('upstream_failed', 502, 'Could not download the subtitles');
   const buf = Buffer.from(await upstream.arrayBuffer());
