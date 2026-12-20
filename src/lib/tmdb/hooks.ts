@@ -3,6 +3,7 @@ import { TMDB_REGION } from '@/i18n/i18n';
 import { useI18n } from '@/i18n/i18n';
 import { tomorrow } from '@/features/upcoming/release';
 import { tmdbGet, type Params } from './client';
+import { isAnime } from './types';
 import type {
   Genre,
   MediaKind,
@@ -38,7 +39,8 @@ export function useTmdb<T>(
 }
 
 /** Paged list with "load more". Drops people from multi-search results. */
-export function useTmdbPaged(path: string | null, params: Params = {}) {
+/** `noAnime` keeps Japanese animation out of a list (it has its own section). */
+export function useTmdbPaged(path: string | null, params: Params = {}, noAnime = false) {
   const { lang } = useI18n();
   return useInfiniteQuery({
     queryKey: ['tmdb-paged', lang, path, params],
@@ -52,7 +54,9 @@ export function useTmdbPaged(path: string | null, params: Params = {}) {
     placeholderData: keepPreviousData,
     select: (data) => ({
       ...data,
-      items: dedupe(data.pages.flatMap((p) => p.results)).filter((m) => m.media_type !== 'person'),
+      items: dedupe(data.pages.flatMap((p) => p.results)).filter(
+        (m) => m.media_type !== 'person' && !(noAnime && isAnime(m)),
+      ),
       total: data.pages[0]?.total_results ?? 0,
     }),
   });

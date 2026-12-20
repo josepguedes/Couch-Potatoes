@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { newsEnabled } from '@/lib/desktop';
 import { env } from '@/lib/env';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
@@ -100,12 +101,14 @@ export function HelpPage() {
           ) : (
             <p className="bg-surface rounded-xl px-4 py-3 text-sm">{t('help.askAdmin')}</p>
           )}
-          <Link
-            to="/news"
-            className="border-border hover:border-accent hover:text-accent rounded-full border px-5 py-2.5 text-sm font-semibold transition-colors"
-          >
-            {t('nav.news')}
-          </Link>
+          {newsEnabled && (
+            <Link
+              to="/news"
+              className="border-border hover:border-accent hover:text-accent rounded-full border px-5 py-2.5 text-sm font-semibold transition-colors"
+            >
+              {t('nav.news')}
+            </Link>
+          )}
         </div>
       </section>
     </div>

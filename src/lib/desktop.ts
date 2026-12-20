@@ -2,6 +2,9 @@
 export const inDesktopApp =
   typeof navigator !== 'undefined' && /Electron\//.test(navigator.userAgent);
 
+/** The news page is for the website only: the desktop app doesn't show it. */
+export const newsEnabled = !inDesktopApp;
+
 /**
  * Watching on the website is paused during the beta: the player works in the desktop app
  * only. Nothing is removed; set VITE_WEB_PLAYER=on to bring it back (e.g. while developing).

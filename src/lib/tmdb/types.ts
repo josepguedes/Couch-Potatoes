@@ -1,5 +1,9 @@
 /** The subset of TMDB response shapes the app uses. */
 
+/** Japanese animation: it lives in the Anime section, not among the series and films. */
+export const isAnime = (m: { genre_ids?: number[]; original_language?: string }): boolean =>
+  m.original_language === 'ja' && Boolean(m.genre_ids?.includes(16));
+
 export type MediaKind = 'movie' | 'tv';
 
 export type Paged<T> = { page: number; results: T[]; total_pages: number; total_results: number };

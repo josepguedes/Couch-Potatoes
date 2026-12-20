@@ -11,7 +11,7 @@ import { useNow } from '@/lib/clock';
 import { useImagesReady, usePageReady } from '@/lib/preload';
 import { HOME_ROWS, LIVE_MS, useMovie, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
 import { heroImage, posterImage } from '@/lib/tmdb/images';
-import type { MediaSummary, Paged } from '@/lib/tmdb/types';
+import { isAnime, type MediaSummary, type Paged } from '@/lib/tmdb/types';
 import { ChristmasBanner } from '@/features/christmas/ChristmasBanner';
 import { Hero } from './Hero';
 import { HomeSection } from './HomeSection';
@@ -38,7 +38,9 @@ function Row({ row }: { row: RowDef }) {
   return (
     <MediaRow
       title={t(row.titleKey)}
-      items={data?.results.filter((m) => m.media_type !== 'person')}
+      items={data?.results.filter(
+        (m) => m.media_type !== 'person' && (row.id.startsWith('anime') || !isAnime(m)),
+      )}
       kind={row.kind}
       loading={isPending}
       error={isError}

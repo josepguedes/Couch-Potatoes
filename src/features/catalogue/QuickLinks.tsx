@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { NavIcon, type NavIconName } from '@/components/NavIcons';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { newsEnabled } from '@/lib/desktop';
 
 const LINKS: { to: string; icon: NavIconName; label: MessageKey }[] = [
   { to: '/movies', icon: 'movies', label: 'nav.movies' },
@@ -18,7 +19,7 @@ export function QuickLinks() {
   return (
     <nav aria-label={t('home.quickLinks')} className="-mx-4 lg:-mx-8">
       <ul className="flex [scrollbar-width:none] gap-3 overflow-x-auto px-4 pb-1 lg:px-8 [&::-webkit-scrollbar]:hidden">
-        {LINKS.map((l) => (
+        {LINKS.filter((l) => newsEnabled || l.to !== '/news').map((l) => (
           <li key={l.to} className="shrink-0">
             <Link
               to={l.to}

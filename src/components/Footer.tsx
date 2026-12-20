@@ -3,9 +3,9 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { useChristmas, useSnow, useSnowAllowed } from '@/features/christmas/christmas';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
-import { DOWNLOAD_URLS, inDesktopApp } from '@/lib/desktop';
+import { DOWNLOAD_URLS, inDesktopApp, newsEnabled } from '@/lib/desktop';
 
-const EXPLORE: { to: string; key: MessageKey }[] = [
+const ALL_EXPLORE: { to: string; key: MessageKey }[] = [
   { to: '/home', key: 'nav.home' },
   { to: '/movies', key: 'nav.movies' },
   { to: '/series', key: 'nav.series' },
@@ -14,6 +14,8 @@ const EXPLORE: { to: string; key: MessageKey }[] = [
   { to: '/news', key: 'nav.news' },
   { to: '/search', key: 'nav.search' },
 ];
+
+const EXPLORE = ALL_EXPLORE.filter((l) => newsEnabled || l.to !== '/news');
 
 const TIPS: { keys: string[]; label: MessageKey }[] = [
   { keys: ['/'], label: 'footer.tip.search' },

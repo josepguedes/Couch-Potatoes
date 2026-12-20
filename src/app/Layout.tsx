@@ -12,18 +12,21 @@ import { ChristmasLights } from '@/features/christmas/ChristmasLights';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { useChristmas } from '@/features/christmas/christmas';
 import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
+import { newsEnabled } from '@/lib/desktop';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 
-const NAV: { to: string; key: MessageKey; icon: NavIconName }[] = [
+const ALL_NAV: { to: string; key: MessageKey; icon: NavIconName }[] = [
   { to: '/home', key: 'nav.home', icon: 'home' },
   { to: '/movies', key: 'nav.movies', icon: 'movies' },
   { to: '/series', key: 'nav.series', icon: 'series' },
   { to: '/anime', key: 'nav.anime', icon: 'anime' },
   { to: '/news', key: 'nav.news', icon: 'news' },
 ];
+
+const NAV = ALL_NAV.filter((item) => newsEnabled || item.to !== '/news');
 
 // Rounded pills: the page you are on is filled, the others light up when you point at them.
 const linkClass = ({ isActive }: { isActive: boolean }) =>
@@ -111,7 +114,8 @@ export function Layout() {
         {/* Mobile bottom tab bar */}
         <nav
           aria-label={t('nav.main')}
-          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          style={{ gridTemplateColumns: `repeat(${NAV.length + 1}, minmax(0, 1fr))` }}
+          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
         >
           {[...NAV, { to: '/search', key: 'nav.search' as const, icon: 'search' as const }].map(
             (item) => (

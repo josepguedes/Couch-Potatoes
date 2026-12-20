@@ -5,7 +5,7 @@ import { useI18n } from '@/i18n/i18n';
 import { detectOs, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
 import { Callout, Card, Chip, IconBadge, Steps } from './cards';
 import { lk, primaryBtn, secondaryBtn, sectionTitle, wrap } from './shared';
-import { PageHeader } from './ui';
+import { HeroMockup } from './home/HeroMockup';
 
 function CommandBox({ command }: { command: string }) {
   const { t } = useI18n();
@@ -34,107 +34,157 @@ const WHY = [
   { n: '3', icon: '🎞️' },
 ] as const;
 
+type Tab = 'mac' | 'win';
+
 export function DownloadPage() {
   const { t } = useI18n();
   const os = detectOs(typeof navigator === 'undefined' ? '' : navigator.userAgent);
-  const steps = (kind: 'mac' | 'win') =>
+  const [tab, setTab] = useState<Tab>(os === 'windows' ? 'win' : 'mac');
+  const steps = (kind: Tab) =>
     (kind === 'mac' ? (['1', '2', '3', '4'] as const) : (['1', '2', '3'] as const)).map((n) =>
       t(lk(`dl.install.${kind}.${n}`)),
     );
 
+  const macBtn = (
+    <a href={DOWNLOAD_URLS.macArm} className={os === 'windows' ? secondaryBtn : primaryBtn}>
+      <AppleIcon /> {t(lk('dl.mac.arm'))}
+    </a>
+  );
+  const winBtn = (
+    <a href={DOWNLOAD_URLS.windows} className={os === 'windows' ? primaryBtn : secondaryBtn}>
+      <WindowsIcon /> {t(lk('dl.win.btn'))}
+    </a>
+  );
+
   return (
     <>
-      <PageHeader title={lk('dl.title')} sub={lk('dl.sub')} />
-
-      <section className={`${wrap} pb-14`}>
-        <div className="grid gap-4 md:grid-cols-2">
-          <Card highlight={os === 'mac'}>
-            <div className="flex items-center gap-4">
-              <IconBadge className="size-14">
-                <AppleIcon className="size-7" />
-              </IconBadge>
-              <div>
-                <h2 className="text-2xl font-bold">{t(lk('dl.mac.title'))}</h2>
-                <Chip>{t(lk('dl.mac.text'))}</Chip>
-              </div>
-            </div>
-            <div className="flex flex-col gap-3">
-              <a href={DOWNLOAD_URLS.macArm} className={os === 'mac' ? primaryBtn : secondaryBtn}>
-                <AppleIcon /> {t(lk('dl.mac.arm'))}
-              </a>
-              <a href={DOWNLOAD_URLS.macIntel} className={secondaryBtn}>
-                <AppleIcon /> {t(lk('dl.mac.intel'))}
-              </a>
-            </div>
-            <div className="border-border mt-1 border-t pt-5">
-              <h3 className="text-muted mb-4 text-xs font-bold tracking-[0.2em] uppercase">
-                {t(lk('dl.install.title'))}
-              </h3>
-              <Steps items={steps('mac')} />
-              <div className="mt-6 flex flex-col gap-2">
-                <h4 className="text-sm font-bold">{t(lk('dl.mac.terminal.title'))}</h4>
-                <p className="text-muted text-sm leading-relaxed">
-                  {t(lk('dl.mac.terminal.text'))}
-                </p>
-                <CommandBox command={MAC_INSTALL_COMMAND} />
-              </div>
-            </div>
-          </Card>
-
-          <Card highlight={os === 'windows'}>
-            <div className="flex items-center gap-4">
-              <IconBadge className="size-14">
-                <WindowsIcon className="size-6" />
-              </IconBadge>
-              <div>
-                <h2 className="text-2xl font-bold">{t(lk('dl.win.title'))}</h2>
-                <Chip>{t(lk('dl.win.text'))}</Chip>
-              </div>
-            </div>
-            <div className="flex flex-col gap-3">
-              <a
-                href={DOWNLOAD_URLS.windows}
-                className={os === 'windows' ? primaryBtn : secondaryBtn}
-              >
-                <WindowsIcon /> {t(lk('dl.win.btn'))}
-              </a>
-            </div>
-            <div className="border-border mt-1 border-t pt-5">
-              <h3 className="text-muted mb-4 text-xs font-bold tracking-[0.2em] uppercase">
-                {t(lk('dl.install.title'))}
-              </h3>
-              <Steps items={steps('win')} />
-            </div>
-          </Card>
+      {/* Top: what it is, the button for your computer, and a peek at the app. */}
+      <section
+        className={`${wrap} grid grid-cols-[minmax(0,1fr)] items-center gap-12 pt-12 pb-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:pt-20`}
+      >
+        <div className="flex flex-col items-start gap-6">
+          <Chip>Beta</Chip>
+          <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
+            {t(lk('dl.title'))}
+          </h1>
+          <p className="text-muted max-w-lg text-lg leading-relaxed">{t(lk('dl.sub'))}</p>
+          <div className="flex flex-wrap gap-3">
+            {os === 'windows' ? [winBtn, macBtn] : [macBtn, winBtn]}
+          </div>
+          <a
+            href={DOWNLOAD_URLS.macIntel}
+            className="text-muted hover:text-text -mt-2 text-sm underline underline-offset-4"
+          >
+            {t(lk('dl.mac.intel'))}
+          </a>
         </div>
-
-        <div className="mx-auto mt-6 flex max-w-3xl flex-col gap-4">
-          <Callout tone="info" title={t('beta.download.title')}>
-            {t('beta.download.text')}
-          </Callout>
-          <Callout tone="warn" title={t(lk('dl.first.title'))}>
-            {t(lk('app.help'))}
-          </Callout>
-        </div>
-        <p className="text-muted mt-6 text-center text-sm">{t(lk('dl.other'))}</p>
+        <HeroMockup />
       </section>
 
+      {/* How to install: one card, switch between Mac and Windows. */}
       <section className="bg-surface/40 border-border/60 border-y">
-        <div className={`${wrap} py-16`}>
-          <h2 className={`${sectionTitle} mb-8 text-center`}>{t(lk('dl.why.title'))}</h2>
-          <div className="grid gap-4 md:grid-cols-3">
-            {WHY.map((w) => (
-              <Card key={w.n} className="items-start">
-                <IconBadge>{w.icon}</IconBadge>
-                <p className="font-semibold">{t(lk(`dl.why.${w.n}`))}</p>
-              </Card>
-            ))}
+        <div className={`${wrap} py-14`}>
+          <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-6">
+            <div
+              role="tablist"
+              aria-label={t(lk('dl.install.title'))}
+              className="bg-surface border-border mx-auto flex gap-1 rounded-2xl border p-1"
+            >
+              {(
+                [
+                  ['mac', AppleIcon, 'dl.mac.title'],
+                  ['win', WindowsIcon, 'dl.win.title'],
+                ] as const
+              ).map(([id, Icon, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={tab === id}
+                  onClick={() => setTab(id)}
+                  className={`flex min-h-11 items-center gap-2.5 rounded-xl px-6 text-sm font-bold transition-colors ${
+                    tab === id ? 'bg-accent text-bg' : 'text-muted hover:text-text'
+                  }`}
+                >
+                  <Icon className="size-4" /> {t(lk(label))}
+                </button>
+              ))}
+            </div>
+
+            <Card>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-xs font-bold tracking-[0.2em] uppercase">
+                  {t(lk('dl.install.title'))}
+                </h2>
+                <Chip>{t(lk(tab === 'mac' ? 'dl.mac.text' : 'dl.win.text'))}</Chip>
+              </div>
+              <Steps items={steps(tab)} />
+
+              {tab === 'mac' && (
+                <details className="border-border group mt-2 rounded-2xl border">
+                  <summary className="flex min-h-12 cursor-pointer items-center justify-between gap-3 px-4 text-sm font-bold">
+                    {t(lk('dl.mac.terminal.title'))}
+                    <span
+                      aria-hidden
+                      className="text-muted transition-transform group-open:rotate-180"
+                    >
+                      ▾
+                    </span>
+                  </summary>
+                  <div className="flex flex-col gap-3 px-4 pb-4">
+                    <p className="text-muted text-sm leading-relaxed">
+                      {t(lk('dl.mac.terminal.text'))}
+                    </p>
+                    <CommandBox command={MAC_INSTALL_COMMAND} />
+                  </div>
+                </details>
+              )}
+
+              <div className="flex flex-wrap gap-3 pt-1">
+                {tab === 'mac' ? (
+                  <>
+                    <a href={DOWNLOAD_URLS.macArm} className={primaryBtn}>
+                      <AppleIcon /> {t(lk('dl.mac.arm'))}
+                    </a>
+                    <a href={DOWNLOAD_URLS.macIntel} className={secondaryBtn}>
+                      <AppleIcon /> {t(lk('dl.mac.intel'))}
+                    </a>
+                  </>
+                ) : (
+                  <a href={DOWNLOAD_URLS.windows} className={primaryBtn}>
+                    <WindowsIcon /> {t(lk('dl.win.btn'))}
+                  </a>
+                )}
+              </div>
+            </Card>
+
+            <div className="grid gap-4 md:grid-cols-2">
+              <Callout tone="info" title={t('beta.download.title')}>
+                {t('beta.download.text')}
+              </Callout>
+              <Callout tone="warn" title={t(lk('dl.first.title'))}>
+                {t(lk('app.help'))}
+              </Callout>
+            </div>
+            <p className="text-muted text-center text-sm">{t(lk('dl.other'))}</p>
           </div>
-          <div className="mt-8 flex justify-center">
-            <Link to="/faq" className={secondaryBtn}>
-              {t(lk('nav.faq'))}
-            </Link>
-          </div>
+        </div>
+      </section>
+
+      <section className={`${wrap} py-16`}>
+        <h2 className={`${sectionTitle} mb-8 text-center`}>{t(lk('dl.why.title'))}</h2>
+        <div className="grid gap-4 md:grid-cols-3">
+          {WHY.map((w) => (
+            <Card key={w.n} className="items-start">
+              <IconBadge>{w.icon}</IconBadge>
+              <p className="font-semibold">{t(lk(`dl.why.${w.n}`))}</p>
+            </Card>
+          ))}
+        </div>
+        <div className="mt-8 flex justify-center">
+          <Link to="/faq" className={secondaryBtn}>
+            {t(lk('nav.faq'))}
+          </Link>
         </div>
       </section>
     </>

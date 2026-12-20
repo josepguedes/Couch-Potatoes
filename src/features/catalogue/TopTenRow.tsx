@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { TMDB_REGION, useI18n } from '@/i18n/i18n';
 import { useTmdb } from '@/lib/tmdb/hooks';
-import { kindOf, type MediaKind, type MediaSummary, type Paged } from '@/lib/tmdb/types';
+import { isAnime, kindOf, type MediaKind, type MediaSummary, type Paged } from '@/lib/tmdb/types';
 import { ROW_ITEM, ScrollRow } from './MediaRow';
 import { PosterCard, PosterSkeleton } from './PosterCard';
 import { rankTitles, readSnapshot, writeSnapshot } from './topTen';
@@ -55,7 +55,7 @@ export function TopTenRow({ kind }: { kind: MediaKind }) {
     () =>
       loaded.every((q) => q.data || q.isError)
         ? rankTitles(
-            [today, week, recent].map((q) => q.data?.results ?? []),
+            [today, week, recent].map((q) => (q.data?.results ?? []).filter((m) => !isAnime(m))),
             new Date(),
             new Set(
               [...(recent.data?.results ?? []), ...(recent2.data?.results ?? [])].map((m) => m.id),

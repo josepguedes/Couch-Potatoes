@@ -40,7 +40,7 @@ export function BrowsePage({ section }: Props) {
 
   const base = discoverParams(kind, filters);
   const query = section === 'anime' ? { ...base, ...animeParams(filters.genre) } : base;
-  const list = useTmdbPaged(`discover/${kind}`, query);
+  const list = useTmdbPaged(`discover/${kind}`, query, section !== 'anime');
 
   return (
     <div className="flex flex-col gap-6">

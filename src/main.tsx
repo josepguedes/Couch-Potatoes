@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SetupNeeded } from '@/components/SetupNeeded';
 import { missingEnv } from '@/lib/env';
+import '@fontsource-variable/inter';
 import '@/styles/index.css';
 
 const root = createRoot(document.getElementById('root')!);

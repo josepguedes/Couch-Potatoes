@@ -1,4 +1,5 @@
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { newsEnabled } from '@/lib/desktop';
 import { NotFound } from '@/components/NotFound';
 import { RequireAdmin, RequireMember } from '@/features/admin/guards';
 import { AuthLayout } from '@/features/auth/AuthLayout';
@@ -85,8 +86,15 @@ export const router = createBrowserRouter([
               { path: 'series', element: <BrowsePage section="series" /> },
               { path: 'anime', element: <AnimePage /> },
               { path: 'coming-soon', element: <ComingSoonPage /> },
-              { path: 'news', element: <NewsPage /> },
-              { path: 'news/read', element: <ArticlePage /> },
+              // The news is for the website; the desktop app sends you home instead.
+              {
+                path: 'news',
+                element: newsEnabled ? <NewsPage /> : <Navigate to="/home" replace />,
+              },
+              {
+                path: 'news/read',
+                element: newsEnabled ? <ArticlePage /> : <Navigate to="/home" replace />,
+              },
               { path: 'help', element: <HelpPage /> },
               { path: 'search', element: <SearchPage /> },
               { path: 'movie/:id', element: <DetailsPage kind="movie" /> },
