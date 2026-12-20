@@ -11,6 +11,7 @@ import { christmasFaviconHref } from '@/components/potato';
 import { ChristmasLights } from '@/features/christmas/ChristmasLights';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { useChristmas } from '@/features/christmas/christmas';
+import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
@@ -105,6 +106,7 @@ export function Layout() {
         </main>
 
         <Footer />
+        <DesktopUpdateBanner />
 
         {/* Mobile bottom tab bar */}
         <nav

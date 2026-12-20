@@ -2,10 +2,22 @@ import { useEffect } from 'react';
 import { useChristmas } from '@/features/christmas/christmas';
 import { inDesktopApp } from '@/lib/desktop';
 
+/** The desktop app's own update, as the app reports it (see desktop/updater.cjs). */
+export type DesktopUpdate = {
+  status: 'idle' | 'downloading' | 'ready' | 'manual';
+  version?: string;
+  percent?: number;
+};
+
 declare global {
   interface Window {
     /** Only present inside the desktop app (see desktop/preload.cjs). */
-    couchDesktop?: { setChristmas: (on: boolean) => void };
+    couchDesktop?: {
+      setChristmas: (on: boolean) => void;
+      getUpdate?: () => Promise<DesktopUpdate>;
+      onUpdate?: (callback: (state: DesktopUpdate) => void) => () => void;
+      installUpdate?: () => void;
+    };
   }
 }
 

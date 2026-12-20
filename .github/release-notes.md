@@ -61,5 +61,5 @@ Requires Windows 10 or 11, 64-bit.
 
 - **Why the warnings?** The app is not code-signed (that costs money every year), so Mac and Windows warn the first time. It is safe if you downloaded it from this page. · **Porquê os avisos?** A app não está assinada (custa dinheiro todos os anos), por isso o Mac e o Windows avisam à primeira.
 - **Everything runs on your computer.** The app starts its own streaming server while it is open and stops it when you close it, so sources and subtitles work without anything else running. · **Tudo corre no teu computador.** A app liga o seu próprio servidor de streaming enquanto está aberta e desliga-o ao fechar.
-- **Updating:** download the newest version here and install it over the old one. · **Atualizar:** descarrega a versão mais recente aqui e instala por cima.
+- **Updating:** from this version on the app tells you when a new one is out and updates itself: press **Restart and update**. Older versions need this one installed by hand, once. · **Atualizar:** a partir desta versão a app avisa quando há uma nova e atualiza-se sozinha: carrega em **Reiniciar e atualizar**. As versões antigas precisam de instalar esta à mão, uma vez.
 - **Problems?** See the Support page on the website. · **Problemas?** Vê a página de Suporte no site.
