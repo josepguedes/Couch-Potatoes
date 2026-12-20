@@ -96,9 +96,7 @@ export function DownloadPage() {
                 role="status"
                 className="border-accent/40 bg-accent/10 flex max-w-lg flex-col gap-3 rounded-2xl border p-4"
               >
-                <p className="text-sm leading-relaxed">
-                  {t(`download.locked.${access}`)}
-                </p>
+                <p className="text-sm leading-relaxed">{t(`download.locked.${access}`)}</p>
                 {access === 'guest' && (
                   <div className="flex flex-wrap gap-2">
                     <Link to={loginPath('/download')} className={primaryBtn}>

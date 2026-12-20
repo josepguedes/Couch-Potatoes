@@ -45,6 +45,13 @@ export function Layout() {
   useProfileLanguageSync();
   const { pathname } = useLocation();
   const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false);
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
@@ -62,18 +69,33 @@ export function Layout() {
 
   return (
     <PlayerProvider>
-      <div className="min-h-dvh lg:pl-60">
+      <div className="min-h-dvh">
         <ScrollRestoration />
         <Snowfall />
 
-        {/* Computer: a calm side menu. */}
-        <aside className="border-border/60 bg-bg fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r lg:flex">
+        {/* The menu stays hidden until asked for: the logo in the bar opens it. */}
+        {open && (
+          <div
+            className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+            onClick={() => setOpen(false)}
+            aria-hidden
+          />
+        )}
+        <aside
+          aria-label={t('nav.main')}
+          aria-hidden={!open}
+          inert={!open}
+          onClick={(e) => (e.target as HTMLElement).closest('a') && setOpen(false)}
+          className={`border-border/60 bg-bg fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col border-r shadow-2xl shadow-black/60 transition-transform duration-300 ${
+            open ? 'translate-x-0' : '-translate-x-full'
+          }`}
+        >
           <Link to="/home" className="flex h-16 items-center gap-2.5 px-5 font-semibold">
             <PotatoLogo className="size-8" />
             <span>{t('app.name')}</span>
             <BetaBadge />
           </Link>
-          <nav aria-label={t('nav.main')} className="flex flex-1 flex-col gap-1 px-3 py-2">
+          <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-2">
             {group(MAIN)}
             <div className="bg-border/60 my-3 h-px" />
             {group(YOURS)}
@@ -92,10 +114,17 @@ export function Layout() {
           }`}
         >
           <ChristmasLights />
-          <div className="flex h-16 items-center gap-3 px-4 lg:px-8">
-            <Link to="/home" className="flex items-center gap-2 font-semibold lg:hidden">
+          <div className="mx-auto flex h-16 max-w-[1700px] items-center gap-3 px-4 lg:px-8">
+            <button
+              type="button"
+              onClick={() => setOpen(true)}
+              aria-label={t('nav.main')}
+              className="flex items-center gap-2 rounded-xl py-1 pr-3 pl-1 font-semibold transition-colors hover:bg-white/5"
+            >
               <PotatoLogo className="size-8" />
-            </Link>
+              <span className="hidden sm:inline">{t('app.name')}</span>
+              <BetaBadge />
+            </button>
             <div className="ml-auto flex items-center gap-2">
               <SearchBox />
               <ProfileMenu />

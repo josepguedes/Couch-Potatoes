@@ -1,7 +1,8 @@
 name: Desktop app
 
 # Builds the Mac (Apple Silicon + Intel) and Windows installers, then publishes one
-# GitHub Release with notes (.github/release-notes.md) and the three files.
+# GitHub Release with generated notes (what was added) and the three files; only the 2 newest
+# releases are kept.
 # Run it from the Actions tab (pick a version like v0.1.0), or push a tag `desktop-v*`.
 on:
   workflow_dispatch:
@@ -72,8 +73,26 @@ jobs:
     name: Publish the release
     needs: build
     runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Write the notes (only what was added since the last release)
+        run: |
+          prev=$(git tag --list 'desktop-v*' --sort=-v:refname | grep -vx "$TAG" | head -n1 || true)
+          {
+            echo "## What's new"
+            echo
+            range="HEAD"
+            [ -n "$prev" ] && range="$prev..HEAD"
+            git log "$range" --no-merges --pretty='- %s' | grep -vi '^- \(Merge\|Revert\|Release\)' | head -n 30 || true
+            echo
+            echo "Mac: open the .dmg and drag the app to Applications. Windows: run the .exe. If the app is already installed, use the Update button inside it."
+          } > notes.md
+          cat notes.md
       - uses: actions/download-artifact@v4
         with:
           path: installers
@@ -84,6 +103,13 @@ jobs:
         with:
           tag_name: ${{ github.event.inputs.tag || github.ref_name }}
           name: Couch Potatoes for desktop ${{ github.event.inputs.tag || github.ref_name }}
-          body_path: .github/release-notes.md
+          body_path: notes.md
           files: installers/*
           fail_on_unmatched_files: true
+      - name: Keep only the 2 newest releases (and delete the older ones with their tags)
+        run: |
+          gh release list --limit 100 --json tagName,createdAt \
+            --jq 'map(select(.tagName | startswith("desktop-v"))) | sort_by(.createdAt) | reverse | .[2:][].tagName' \
+            | while read -r old; do
+              [ -n "$old" ] && gh release delete "$old" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
+            done

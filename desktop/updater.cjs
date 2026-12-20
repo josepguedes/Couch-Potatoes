@@ -1,7 +1,8 @@
 /**
  * In-app updates. The site itself updates by itself (the app only shows it); this brings the
- * app's own shell up to date: it checks the latest GitHub release, downloads the installer in
- * the background, checks it, and on "Restart and update" swaps it in and reopens the app.
+ * app's own shell up to date: it checks the latest GitHub release and only tells the person.
+ * Nothing is downloaded until they press "Update"; then it downloads, checks the file, swaps it
+ * in and reopens the app.
  *
  *   Mac:     the new .app is staged next to the old one, then swapped in after this one quits.
  *   Windows: the installer runs silently after this one quits and reopens the app.
@@ -122,6 +123,7 @@ async function stageMac(dmg) {
 }
 
 let prepared = null;
+let pending = null;
 
 async function check() {
   if (busy) return;
@@ -137,20 +139,37 @@ async function check() {
     const release = await res.json();
     const version = String(release.tag_name ?? '').replace(/^\D*/, '');
     if (!version || !isNewer(version, app.getVersion())) return;
-    if (state.status === 'ready' && state.version === version) return;
+    if (state.status === 'downloading' || state.status === 'ready') return;
 
     const asset = (release.assets ?? []).find((a) => a.name === name);
     if (!asset) return setState({ status: 'manual', version });
+    // Only announce it: the person decides when to download.
+    pending = { asset, version };
+    setState({ status: 'available', version });
+  } catch (err) {
+    console.error('update:', err instanceof Error ? err.message : err);
+  } finally {
+    busy = false;
+  }
+}
 
+/** The person pressed "Update": download, check, then restart into the new version. */
+async function begin() {
+  if (!pending || busy) return;
+  busy = true;
+  const { asset, version } = pending;
+  try {
     setState({ status: 'downloading', version, percent: 0 });
     const file = await download(asset, version);
     if (process.platform === 'darwin') prepared = await stageMac(file);
     else prepared = { installer: file };
     setState({ status: 'ready', version });
+    busy = false;
+    install();
   } catch (err) {
     console.error('update:', err instanceof Error ? err.message : err);
     // Couldn't do it by itself (offline, no write access…): the viewer can still get it by hand.
-    if (state.status === 'downloading') setState({ status: 'manual', version: state.version });
+    setState({ status: 'manual', version });
   } finally {
     busy = false;
   }
@@ -158,6 +177,7 @@ async function check() {
 
 /** Swaps the new version in after this app has quit, and opens it. */
 function install() {
+  if (state.status === 'available') return void begin();
   if (state.status === 'manual') return void shell.openExternal(PAGE);
   if (state.status !== 'ready' || !prepared) return;
   const dir = updateDir();

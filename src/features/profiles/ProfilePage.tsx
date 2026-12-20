@@ -1,9 +1,4 @@
-import {
-  useState,
-  type ChangeEvent,
-  type FormEvent,
-  type ReactNode,
-} from 'react';
+import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/Avatar';
@@ -85,7 +80,7 @@ export function ProfilePage() {
       />
       <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[1fr_21rem]">
         {/* The approval comes first on a phone, and sits on the side on a computer. */}
-        <div className="flex flex-col gap-5 sm:gap-6 lg:order-2 lg:sticky lg:top-24">
+        <div className="flex flex-col gap-5 sm:gap-6 lg:sticky lg:top-24 lg:order-2">
           <ApprovalCard role={profile.role} />
           {isAdminRole(profile.role) && !inDesktopApp && (
             <Link
@@ -210,7 +205,10 @@ function ApprovalCard({ role }: { role: AppRole }) {
       key: 'profile.approval.step.review',
       state: decision === 'pending' ? 'now' : 'done',
     },
-    { key: `profile.approval.step.${decision}` as MessageKey, state: decision === 'pending' ? 'todo' : 'now' },
+    {
+      key: `profile.approval.step.${decision}` as MessageKey,
+      state: decision === 'pending' ? 'todo' : 'now',
+    },
   ];
 
   return (

@@ -5,13 +5,12 @@ import { inDesktopApp } from '@/lib/desktop';
 import type { DesktopUpdate } from './DesktopIconSync';
 
 /**
- * Desktop app only: tells the person a newer app is out. The app downloads it in the
- * background; one click restarts it already updated.
+ * Desktop app only: tells the person a newer app is out. Nothing is downloaded until they
+ * press Update; then the app downloads it and restarts already updated.
  */
 export function DesktopUpdateBanner() {
   const { t } = useI18n();
   const [update, setUpdate] = useState<DesktopUpdate>({ status: 'idle' });
-  const [restarting, setRestarting] = useState(false);
   const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
@@ -23,7 +22,8 @@ export function DesktopUpdateBanner() {
 
   if (!inDesktopApp || hidden || update.status === 'idle') return null;
 
-  const ready = update.status === 'ready' || update.status === 'manual';
+  const busy = update.status === 'downloading' || update.status === 'ready';
+  const canAct = update.status === 'available' || update.status === 'manual';
   return (
     <div
       role="status"
@@ -31,26 +31,20 @@ export function DesktopUpdateBanner() {
     >
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">
-          {t(ready ? 'update.ready' : 'update.downloading', { version: update.version ?? '' })}
+          {t(busy ? 'update.downloading' : 'update.available', { version: update.version ?? '' })}
         </p>
         <p className="text-muted text-xs">
-          {update.status === 'downloading'
+          {busy
             ? t('update.progress', { percent: update.percent ?? 0 })
-            : t(update.status === 'manual' ? 'update.manualHint' : 'update.readyHint')}
+            : t(update.status === 'manual' ? 'update.manualHint' : 'update.availableHint')}
         </p>
       </div>
-      {ready && (
-        <Button
-          loading={restarting}
-          onClick={() => {
-            setRestarting(update.status === 'ready');
-            window.couchDesktop?.installUpdate?.();
-          }}
-        >
-          {t(update.status === 'manual' ? 'update.download' : 'update.restart')}
+      {canAct && (
+        <Button onClick={() => window.couchDesktop?.installUpdate?.()}>
+          {t(update.status === 'manual' ? 'update.download' : 'update.now')}
         </Button>
       )}
-      {!restarting && (
+      {!busy && (
         <button
           type="button"
           onClick={() => setHidden(true)}
