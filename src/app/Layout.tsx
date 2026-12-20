@@ -128,7 +128,7 @@ export function Layout() {
           }`}
         >
           <ChristmasLights />
-          <div className="mx-auto flex h-16 max-w-[1700px] items-center gap-3 px-4 lg:px-8">
+          <div className="flex h-16 w-full items-center gap-3 px-4 lg:px-8">
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -159,7 +159,7 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1700px] px-4 py-4 pb-28 lg:px-8 lg:pb-10">
+        <main className="w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
           <Suspense fallback={<PageLoader />}>
             {/* Each page eases in when you move between them. */}
             <div key={pathname} className="animate-[cp-appear_.35s_ease-out]">

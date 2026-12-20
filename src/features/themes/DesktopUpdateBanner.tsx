@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/Button';
+import { LogoLoader } from '@/components/ui/LogoLoader';
 import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
 import type { DesktopUpdate } from './DesktopIconSync';
 
 /**
- * Desktop app only: tells the person a newer app is out. Nothing is downloaded until they
- * press Update; then the app downloads it and restarts already updated.
+ * Desktop app only. When the app opens and a newer one is out, a bar at the bottom asks
+ * whether to update. Choosing Update covers the app with a loading screen until the new
+ * version is in and the app restarts by itself; Later just closes the bar.
  */
 export function DesktopUpdateBanner() {
   const { t } = useI18n();
   const [update, setUpdate] = useState<DesktopUpdate>({ status: 'idle' });
-  const [hidden, setHidden] = useState(false);
+  const [later, setLater] = useState(false);
 
   useEffect(() => {
     const desktop = window.couchDesktop;
@@ -20,42 +22,60 @@ export function DesktopUpdateBanner() {
     return desktop.onUpdate(setUpdate);
   }, []);
 
-  if (!inDesktopApp || hidden || update.status === 'idle') return null;
+  if (!inDesktopApp || update.status === 'idle') return null;
 
-  const busy = update.status === 'downloading' || update.status === 'ready';
-  const canAct = update.status === 'available' || update.status === 'manual';
+  // Downloading or installing: the app waits, nothing else to do.
+  if (update.status === 'downloading' || update.status === 'ready') {
+    return (
+      <div
+        role="alertdialog"
+        aria-busy
+        className="bg-bg fixed inset-0 z-[100] grid place-items-center p-6"
+      >
+        <div className="flex max-w-sm flex-col items-center gap-5 text-center">
+          <LogoLoader />
+          <div>
+            <p className="text-lg font-bold">
+              {t('update.downloading', { version: update.version ?? '' })}
+            </p>
+            <p className="text-muted mt-1 text-sm">
+              {update.required ? t('update.required') : t('update.wait')}
+            </p>
+          </div>
+          <div className="h-1.5 w-64 overflow-hidden rounded-full bg-white/10">
+            <div
+              className="bg-accent h-full rounded-full transition-[width] duration-300"
+              style={{ width: `${update.status === 'ready' ? 100 : (update.percent ?? 0)}%` }}
+            />
+          </div>
+          <p className="text-muted text-xs tabular-nums">
+            {update.status === 'ready' ? t('update.restarting') : `${update.percent ?? 0}%`}
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  if (later) return null;
   return (
     <div
       role="status"
-      className="border-border bg-surface/95 fixed right-4 bottom-4 z-50 flex max-w-sm items-center gap-3 rounded-2xl border p-4 shadow-2xl shadow-black/50 backdrop-blur"
+      className="border-border bg-surface/95 fixed inset-x-0 bottom-0 z-50 flex flex-wrap items-center gap-3 border-t px-4 py-3 shadow-2xl shadow-black/60 backdrop-blur-xl lg:px-8"
     >
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">
-          {t(busy ? 'update.downloading' : 'update.available', { version: update.version ?? '' })}
+          {t('update.available', { version: update.version ?? '' })}
         </p>
         <p className="text-muted text-xs">
-          {update.required
-            ? t('update.required')
-            : busy
-              ? t('update.progress', { percent: update.percent ?? 0 })
-              : t(update.status === 'manual' ? 'update.manualHint' : 'update.availableHint')}
+          {t(update.status === 'manual' ? 'update.manualHint' : 'update.availableHint')}
         </p>
       </div>
-      {canAct && (
-        <Button onClick={() => window.couchDesktop?.installUpdate?.()}>
-          {t(update.status === 'manual' ? 'update.download' : 'update.now')}
-        </Button>
-      )}
-      {!busy && (
-        <button
-          type="button"
-          onClick={() => setHidden(true)}
-          aria-label={t('common.close')}
-          className="text-muted hover:text-text -mr-1 grid size-8 shrink-0 place-items-center rounded-full hover:bg-white/10"
-        >
-          ✕
-        </button>
-      )}
+      <Button variant="ghost" onClick={() => setLater(true)}>
+        {t('update.later')}
+      </Button>
+      <Button onClick={() => window.couchDesktop?.installUpdate?.()}>
+        {t(update.status === 'manual' ? 'update.download' : 'update.now')}
+      </Button>
     </div>
   );
 }

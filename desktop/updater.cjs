@@ -251,7 +251,7 @@ function install() {
 /** `onState` hears every change (and is how the site's window learns about them). */
 function start(onState) {
   emit = onState;
-  setTimeout(() => void check(), 5000);
+  setTimeout(() => void check(), 1500);
   timer = setInterval(() => void check(), CHECK_EVERY_MS);
   timer.unref?.();
 }
