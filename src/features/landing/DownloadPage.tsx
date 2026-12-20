@@ -1,10 +1,32 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppleIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
-import { detectOs, DOWNLOAD_URLS } from '@/lib/desktop';
+import { detectOs, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
 import { Callout, Card, Chip, IconBadge, Steps } from './cards';
 import { lk, primaryBtn, secondaryBtn, sectionTitle, wrap } from './shared';
 import { PageHeader } from './ui';
+
+function CommandBox({ command }: { command: string }) {
+  const { t } = useI18n();
+  const [copied, setCopied] = useState(false);
+  const copy = () => {
+    void navigator.clipboard?.writeText(command).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  };
+  return (
+    <div className="border-border bg-bg rounded-2xl border p-3">
+      <code className="text-muted block max-h-20 overflow-hidden text-xs leading-relaxed break-all">
+        {command}
+      </code>
+      <button type="button" onClick={copy} className={`${secondaryBtn} mt-3 w-full`}>
+        {copied ? `✓ ${t(lk('tv.copied'))}` : t(lk('dl.mac.terminal.copy'))}
+      </button>
+    </div>
+  );
+}
 
 const WHY = [
   { n: '1', icon: '💬' },
@@ -49,6 +71,13 @@ export function DownloadPage() {
                 {t(lk('dl.install.title'))}
               </h3>
               <Steps items={steps('mac')} />
+              <div className="mt-6 flex flex-col gap-2">
+                <h4 className="text-sm font-bold">{t(lk('dl.mac.terminal.title'))}</h4>
+                <p className="text-muted text-sm leading-relaxed">
+                  {t(lk('dl.mac.terminal.text'))}
+                </p>
+                <CommandBox command={MAC_INSTALL_COMMAND} />
+              </div>
             </div>
           </Card>
 

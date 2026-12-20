@@ -38,6 +38,9 @@
 
   html {
     color-scheme: dark;
+    /* Slim scrollbar in the theme's colours instead of the system's wide grey one. */
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-border) transparent;
     background-color: var(--color-bg);
     color: var(--color-text);
     -webkit-tap-highlight-color: transparent;
@@ -531,4 +534,12 @@ li:hover > .cp-rank {
   to {
     transform: scaleX(0);
   }
+}
+
+/* The desktop app has no page scrollbar: wheel, trackpad and keys still scroll. */
+html.in-app {
+  scrollbar-width: none;
+}
+html.in-app::-webkit-scrollbar {
+  display: none;
 }

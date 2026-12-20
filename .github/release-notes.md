@@ -27,6 +27,12 @@ Não sabes que Mac tens? Menu Apple → **Acerca deste Mac**: "Chip: Apple M…"
 4. Open **System Settings → Privacy & Security**, scroll to **Security** and click **Open Anyway** next to Couch Potatoes Beta. Confirm with your password. Only the first time.
 5. Open the app again and sign in with your approved account.
 
+**No warnings at all (Terminal):** open **Terminal**, paste this and press Enter. It downloads and installs the right version for your Mac, and macOS shows no warning:
+
+```
+curl -fL -o ~/Downloads/CouchPotatoesBeta.dmg https://github.com/josepguedes/Couch-Potatoes/releases/latest/download/Couch-Potatoes-mac-$([ "$(uname -m)" = arm64 ] && echo arm64 || echo x64).dmg && hdiutil attach -nobrowse -quiet -mountpoint /tmp/cp-install ~/Downloads/CouchPotatoesBeta.dmg && cp -R "/tmp/cp-install/Couch Potatoes Beta.app" /Applications/ && hdiutil detach -quiet /tmp/cp-install && open -a "Couch Potatoes Beta"
+```
+
 If macOS says the app is **damaged** and offers to move it to the Bin, it is not damaged: macOS just doesn't trust apps that aren't from the App Store. Open **Terminal** and run this once, then open the app again:
 
 ```

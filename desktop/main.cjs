@@ -68,6 +68,7 @@ function createWindow() {
     minWidth: 800,
     minHeight: 560,
     backgroundColor: '#0b0b10',
+    autoHideMenuBar: true,
     title: 'Couch Potatoes Beta',
     icon: ICON,
     webPreferences: {
@@ -126,14 +127,18 @@ if (!app.requestSingleInstanceLock()) {
     }
   });
   app.whenReady().then(async () => {
-    Menu.setApplicationMenu(
-      Menu.buildFromTemplate([
-        { role: 'appMenu' },
-        { role: 'editMenu' },
-        { role: 'viewMenu' },
-        { role: 'windowMenu' },
-      ]),
-    );
+    // Windows: no "Edit / View / Window" bar over the site. The Mac keeps its system menu,
+    // which it needs for the app name and for copy and paste.
+    if (process.platform !== 'darwin') Menu.setApplicationMenu(null);
+    else
+      Menu.setApplicationMenu(
+        Menu.buildFromTemplate([
+          { role: 'appMenu' },
+          { role: 'editMenu' },
+          { role: 'viewMenu' },
+          { role: 'windowMenu' },
+        ]),
+      );
     if (process.platform === 'darwin') app.dock?.setIcon(ICON);
     await startServer();
     createWindow();
