@@ -10,9 +10,6 @@ export const AboutPage = lazy(() =>
 export const DownloadPage = lazy(() =>
   import('@/features/landing/DownloadPage').then((m) => ({ default: m.DownloadPage })),
 );
-export const SmartTvPage = lazy(() =>
-  import('@/features/landing/SmartTvPage').then((m) => ({ default: m.SmartTvPage })),
-);
 export const FaqPage = lazy(() =>
   import('@/features/landing/FaqPage').then((m) => ({ default: m.FaqPage })),
 );
@@ -72,6 +69,9 @@ export const AdminPage = lazy(() =>
 );
 export const ThemesAdminPage = lazy(() =>
   import('@/features/themes/ThemesAdminPage').then((m) => ({ default: m.ThemesAdminPage })),
+);
+export const SupportAdminPage = lazy(() =>
+  import('@/features/support/SupportAdminPage').then((m) => ({ default: m.SupportAdminPage })),
 );
 export const DiagnosePage = lazy(() =>
   import('@/features/admin/DiagnosePage').then((m) => ({ default: m.DiagnosePage })),

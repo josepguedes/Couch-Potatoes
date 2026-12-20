@@ -7,6 +7,7 @@ const NAV: { to: string; key: MessageKey; icon: string; end?: boolean }[] = [
   { to: '/admin', key: 'admin.nav.users', icon: '👥', end: true },
   { to: '/admin/addons', key: 'admin.nav.addons', icon: '🧩' },
   { to: '/admin/themes', key: 'admin.nav.themes', icon: '🎨' },
+  { to: '/admin/support', key: 'admin.nav.support', icon: '✉️' },
   { to: '/admin/diagnose', key: 'admin.nav.diagnose', icon: '🔎' },
 ];
 

@@ -3,6 +3,7 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { useChristmas, useSnow, useSnowAllowed } from '@/features/christmas/christmas';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { DownloadLink } from '@/features/landing/DownloadLink';
 import { DOWNLOAD_URLS, inDesktopApp, newsEnabled } from '@/lib/desktop';
 
 const ALL_EXPLORE: { to: string; key: MessageKey }[] = [
@@ -100,9 +101,9 @@ export function Footer() {
             <ul className="flex flex-col gap-2.5">
               {DOWNLOADS.map((d) => (
                 <li key={d.href}>
-                  <a href={d.href} className={linkClass}>
+                  <DownloadLink href={d.href} className={linkClass}>
                     ⬇ {t(d.key)}
-                  </a>
+                  </DownloadLink>
                 </li>
               ))}
             </ul>

@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom';
 import { AppleIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
 import { detectOs, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
+import { loginPath } from '@/features/auth/redirect';
 import { Callout, Card, Chip, IconBadge, Steps } from './cards';
+import { DownloadLink } from './DownloadLink';
+import { useDownloadAccess } from './useDownloadAccess';
 import { lk, primaryBtn, secondaryBtn, sectionTitle, wrap } from './shared';
 import { HeroMockup } from './home/HeroMockup';
 
@@ -39,6 +42,7 @@ type Tab = 'mac' | 'win';
 export function DownloadPage() {
   const { t } = useI18n();
   const os = detectOs(typeof navigator === 'undefined' ? '' : navigator.userAgent);
+  const access = useDownloadAccess();
   const [tab, setTab] = useState<Tab>(os === 'windows' ? 'win' : 'mac');
   const steps = (kind: Tab) =>
     (kind === 'mac' ? (['1', '2', '3', '4'] as const) : (['1', '2', '3'] as const)).map((n) =>
@@ -46,14 +50,20 @@ export function DownloadPage() {
     );
 
   const macBtn = (
-    <a href={DOWNLOAD_URLS.macArm} className={os === 'windows' ? secondaryBtn : primaryBtn}>
+    <DownloadLink
+      href={DOWNLOAD_URLS.macArm}
+      className={os === 'windows' ? secondaryBtn : primaryBtn}
+    >
       <AppleIcon /> {t(lk('dl.mac.arm'))}
-    </a>
+    </DownloadLink>
   );
   const winBtn = (
-    <a href={DOWNLOAD_URLS.windows} className={os === 'windows' ? primaryBtn : secondaryBtn}>
+    <DownloadLink
+      href={DOWNLOAD_URLS.windows}
+      className={os === 'windows' ? primaryBtn : secondaryBtn}
+    >
       <WindowsIcon /> {t(lk('dl.win.btn'))}
-    </a>
+    </DownloadLink>
   );
 
   return (
@@ -71,12 +81,33 @@ export function DownloadPage() {
           <div className="flex flex-wrap gap-3">
             {os === 'windows' ? [winBtn, macBtn] : [macBtn, winBtn]}
           </div>
-          <a
+          <DownloadLink
             href={DOWNLOAD_URLS.macIntel}
             className="text-muted hover:text-text -mt-2 text-sm underline underline-offset-4"
           >
             {t(lk('dl.mac.intel'))}
-          </a>
+          </DownloadLink>
+          {(access === 'guest' || access === 'pending') && (
+            <div
+              id="access"
+              role="status"
+              className="border-accent/40 bg-accent/10 flex max-w-lg flex-col gap-3 rounded-2xl border p-4"
+            >
+              <p className="text-sm leading-relaxed">
+                {t(access === 'guest' ? 'download.locked.guest' : 'download.locked.pending')}
+              </p>
+              {access === 'guest' && (
+                <div className="flex flex-wrap gap-2">
+                  <Link to={loginPath('/download')} className={primaryBtn}>
+                    {t(lk('nav.signin'))}
+                  </Link>
+                  <Link to="/signup" className={secondaryBtn}>
+                    {t(lk('hero.join'))}
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
         </div>
         <HeroMockup />
       </section>
@@ -135,7 +166,11 @@ export function DownloadPage() {
                     <p className="text-muted text-sm leading-relaxed">
                       {t(lk('dl.mac.terminal.text'))}
                     </p>
-                    <CommandBox command={MAC_INSTALL_COMMAND} />
+                    {access === 'member' ? (
+                      <CommandBox command={MAC_INSTALL_COMMAND} />
+                    ) : (
+                      <p className="text-muted text-sm">{t('download.locked.command')}</p>
+                    )}
                   </div>
                 </details>
               )}
@@ -143,17 +178,17 @@ export function DownloadPage() {
               <div className="flex flex-wrap gap-3 pt-1">
                 {tab === 'mac' ? (
                   <>
-                    <a href={DOWNLOAD_URLS.macArm} className={primaryBtn}>
+                    <DownloadLink href={DOWNLOAD_URLS.macArm} className={primaryBtn}>
                       <AppleIcon /> {t(lk('dl.mac.arm'))}
-                    </a>
-                    <a href={DOWNLOAD_URLS.macIntel} className={secondaryBtn}>
+                    </DownloadLink>
+                    <DownloadLink href={DOWNLOAD_URLS.macIntel} className={secondaryBtn}>
                       <AppleIcon /> {t(lk('dl.mac.intel'))}
-                    </a>
+                    </DownloadLink>
                   </>
                 ) : (
-                  <a href={DOWNLOAD_URLS.windows} className={primaryBtn}>
+                  <DownloadLink href={DOWNLOAD_URLS.windows} className={primaryBtn}>
                     <WindowsIcon /> {t(lk('dl.win.btn'))}
-                  </a>
+                  </DownloadLink>
                 )}
               </div>
             </Card>

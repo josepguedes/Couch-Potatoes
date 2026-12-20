@@ -5,6 +5,11 @@ export const en = {
   'beta.web.body':
     'For now Couch Potatoes only plays in the desktop app for Mac and Windows. Download it, then sign in with this same account.',
   'beta.web.admin': 'Open the back office',
+  'download.locked.guest': 'Downloads are for approved accounts. Sign in to download the app.',
+  'download.locked.pending':
+    'Your account is waiting for approval. The downloads unlock as soon as the owner approves it.',
+  'download.locked.command':
+    'The install command shows up here once you are signed in with an approved account.',
   'beta.download.title': 'Beta version',
   'beta.download.text':
     'The app is still being tested, so you may run into bugs. For now it is the only way to watch. Tell us what you find.',
@@ -62,6 +67,14 @@ export const en = {
     'Couch Potatoes is a private, non-commercial initiative. It was made to help people who can’t afford streaming subscriptions have a place to find something to watch and enjoy it with the people they love.',
   'landing.about.text2':
     'There are no ads and nothing to pay. To keep it small and well looked after, access is by approval: you create an account, join the waiting list, and the owner lets people in.',
+  'landing.about.made.1':
+    'Pick a title and press play. Couch Potatoes looks through the available sources and starts the one most likely to play well, so nobody has to guess between dozens of links.',
+  'landing.about.made.2':
+    'The subtitles come in Portuguese (PT and BR), English and many more languages, lined up with the film you are watching. If they drift, you can nudge the delay and speed, or let the app match them to the speech. Audio tracks, subtitle size and position, keyboard shortcuts and full screen are all there too.',
+  'landing.about.made.3':
+    'Everyone has their own profile, list and watch history, and your place is saved, so you can start on one screen and carry on later on another. Movies, series and anime each have a place of their own, with what is trending and what is coming soon.',
+  'landing.about.how':
+    'Create an account with your email and confirm it. Your account joins the waiting list until the owner approves it, which can take a little while. Once you are approved, sign in on the desktop app, choose a title and watch: the sources are already set up, and your subtitles and progress take care of themselves.',
   'landing.features.title': 'Made for the couch',
   'landing.features.sub': 'Everything you need to pick something and settle in.',
   'landing.f1.title': 'Smart source pick',
@@ -146,7 +159,6 @@ export const en = {
   'landing.footer.product': 'Product',
   'landing.footer.help': 'Help',
   'landing.footer.note': 'A private, non-commercial initiative. No media is hosted here.',
-  'landing.nav.tv': 'Smart TV',
   'landing.learn': 'Learn more',
   'landing.dl.title': 'Download the desktop app',
   'landing.dl.sub': 'Free for Mac and Windows. You still need an approved account to sign in.',
@@ -172,24 +184,6 @@ export const en = {
   'landing.dl.why.2': 'Subtitles matched to the exact file you are watching.',
   'landing.dl.why.3': 'More video formats, played on your own computer.',
   'landing.dl.other': 'On Linux, iPhone or Android? Use the web version in your browser.',
-  'landing.tv.title': 'Couch Potatoes on your Smart TV',
-  'landing.tv.sub': 'There is no TV app yet, but the website works on a big screen with a remote.',
-  'landing.tv.browser.title': 'Open it in the TV’s browser',
-  'landing.tv.browser.text':
-    'Most Smart TVs have a web browser (Samsung, LG, Android TV and Google TV, Fire TV and more). Open it, go to this address and sign in with your approved account.',
-  'landing.tv.address': 'Address',
-  'landing.tv.cast.title': 'Or send it from your phone or computer',
-  'landing.tv.cast.text':
-    'Open Couch Potatoes on your phone or computer and cast the browser tab to the TV (Chromecast or AirPlay), or connect with an HDMI cable.',
-  'landing.tv.tips.title': 'Tips for the big screen',
-  'landing.tv.tips.1': 'Use your remote’s pointer or arrow keys to move around and OK to select.',
-  'landing.tv.tips.2': 'Press the full-screen button in the player.',
-  'landing.tv.tips.3':
-    'The site scales up on large screens, so text stays easy to read from the sofa.',
-  'landing.tv.limits.title': 'Good to know',
-  'landing.tv.limits.text':
-    'A TV browser cannot read subtitles built into the video file. Pick a language from the subtitle list instead, or use the desktop app on a computer connected to the TV.',
-  'landing.tv.card.text': 'Open it in your TV’s browser, or cast it from your phone or computer.',
   'landing.footer.legal': 'Trust',
   'landing.nav.contact': 'Contact',
   'landing.nav.privacy': 'Privacy',
@@ -445,6 +439,33 @@ export const en = {
   'admin.nav.users': 'People',
   'admin.nav.addons': 'Addons',
   'admin.nav.themes': 'Themes',
+  'admin.nav.support': 'Support',
+  'admin.support.title': 'Support messages',
+  'admin.support.hint': 'What people sent from the Support page. Answer them by email.',
+  'admin.support.empty': 'No messages yet.',
+  'admin.support.error': 'Could not load the messages.',
+  'admin.support.markDone': 'Mark as done',
+  'admin.support.reopen': 'Reopen',
+  'admin.support.delete': 'Delete',
+  'admin.support.confirmDelete': 'Delete this message for good?',
+  'landing.support.form.sub': 'Tell us what is wrong and we will answer by email.',
+  'support.form.name': 'Your name',
+  'support.form.email': 'Your email',
+  'support.form.topic': 'What is it about?',
+  'support.form.message': 'Your message',
+  'support.form.placeholder':
+    'What happened? Which title or device? The more you tell us, the faster we can help.',
+  'support.form.send': 'Send message',
+  'support.form.privacy': 'We only use your email to answer you.',
+  'support.form.sentTitle': 'Message sent',
+  'support.form.sentText': 'Thank you. We will answer by email as soon as we can.',
+  'support.form.error': 'Could not send the message. Try again in a moment.',
+  'support.form.wait': 'You just sent one. Wait a minute before sending another.',
+  'support.topic.account': 'My account',
+  'support.topic.watching': 'Watching',
+  'support.topic.subtitles': 'Subtitles',
+  'support.topic.app': 'The app',
+  'support.topic.other': 'Something else',
   'admin.nav.diagnose': 'Check a title',
   'admin.title': 'Back office',
   'admin.subtitle': 'Approve new sign-ups, manage family members and install addons.',

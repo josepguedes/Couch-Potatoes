@@ -2,6 +2,7 @@ import { AppleIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
 import { detectOs, DOWNLOAD_URLS } from '@/lib/desktop';
 import type { MessageKey } from '@/i18n/en';
+import { DownloadLink } from './DownloadLink';
 import { lk, primaryBtn, secondaryBtn } from './shared';
 
 /** Page title block used at the top of each public page. */
@@ -20,29 +21,33 @@ export function DownloadButtons({ withIntel = false }: { withIntel?: boolean }) 
   const { t } = useI18n();
   const os = detectOs(typeof navigator === 'undefined' ? '' : navigator.userAgent);
   const mac = (
-    <a key="mac" href={DOWNLOAD_URLS.macArm} className={os === 'mac' ? primaryBtn : secondaryBtn}>
+    <DownloadLink
+      key="mac"
+      href={DOWNLOAD_URLS.macArm}
+      className={os === 'mac' ? primaryBtn : secondaryBtn}
+    >
       <AppleIcon /> {t('footer.desktop.mac')}
-    </a>
+    </DownloadLink>
   );
   const win = (
-    <a
+    <DownloadLink
       key="win"
       href={DOWNLOAD_URLS.windows}
       className={os === 'windows' ? primaryBtn : secondaryBtn}
     >
       <WindowsIcon /> {t('footer.desktop.windows')}
-    </a>
+    </DownloadLink>
   );
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-3">{os === 'windows' ? [win, mac] : [mac, win]}</div>
       {withIntel && (
-        <a
+        <DownloadLink
           href={DOWNLOAD_URLS.macIntel}
           className="text-muted hover:text-text w-fit text-xs underline"
         >
           {t(lk('app.macIntel'))}
-        </a>
+        </DownloadLink>
       )}
     </div>
   );

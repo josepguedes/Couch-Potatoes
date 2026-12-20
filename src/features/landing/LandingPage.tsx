@@ -158,7 +158,7 @@ export function LandingPage() {
           <h2 className={sectionTitle}>{t(lk('everywhere.title'))}</h2>
           <p className="text-muted mx-auto mt-3 max-w-xl">{t(lk('everywhere.sub'))}</p>
         </Reveal>
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="mx-auto grid max-w-4xl gap-4 lg:grid-cols-2">
           <Reveal>
             <article className="cp-tile border-border bg-surface flex h-full flex-col gap-4 rounded-3xl border p-7">
               <span className="bg-surface-2 grid size-14 place-items-center rounded-2xl text-3xl">
@@ -188,20 +188,6 @@ export function LandingPage() {
                   <AppleIcon className="size-4" />
                   <WindowsIcon className="size-4" />
                   {t(lk('nav.download'))}
-                </Link>
-              </div>
-            </article>
-          </Reveal>
-          <Reveal delay={0.2}>
-            <article className="cp-tile border-border bg-surface flex h-full flex-col gap-4 rounded-3xl border p-7">
-              <span className="bg-surface-2 grid size-14 place-items-center rounded-2xl">
-                <TvIcon className="size-7" />
-              </span>
-              <h3 className="text-xl font-bold">{t(lk('nav.tv'))}</h3>
-              <p className="text-muted flex-1 text-sm leading-relaxed">{t(lk('tv.card.text'))}</p>
-              <div>
-                <Link to="/smart-tv" className={secondaryBtn}>
-                  {t(lk('learn'))}
                 </Link>
               </div>
             </article>

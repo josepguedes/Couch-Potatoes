@@ -118,6 +118,20 @@ export type SiteTheme = {
   updated_at: string;
 };
 
+export type SupportTopic = 'account' | 'watching' | 'subtitles' | 'app' | 'other';
+export type SupportStatus = 'open' | 'done';
+
+export type SupportRequest = {
+  id: number;
+  created_at: string;
+  user_id: string | null;
+  name: string;
+  email: string;
+  topic: SupportTopic;
+  message: string;
+  status: SupportStatus;
+};
+
 type AddonFields = Omit<
   Addon,
   'id' | 'enabled' | 'position' | 'added_by' | 'created_at' | 'updated_at'
@@ -161,6 +175,11 @@ export type Database = {
         Addon,
         AddonFields & Partial<Pick<Addon, 'enabled' | 'position'>>,
         Partial<AddonFields & Pick<Addon, 'enabled' | 'position'>>
+      >;
+      support_requests: Table<
+        SupportRequest,
+        Pick<SupportRequest, 'name' | 'email' | 'topic' | 'message'>,
+        Partial<Pick<SupportRequest, 'status'>>
       >;
       site_themes: Table<SiteTheme, never, Partial<Pick<SiteTheme, 'mode' | 'snow'>>>;
     };

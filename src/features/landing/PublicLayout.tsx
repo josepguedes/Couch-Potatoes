@@ -12,7 +12,6 @@ import { lk, primaryBtn, webCta, wrap } from './shared';
 const NAV = [
   { to: '/about', key: 'nav.about' },
   { to: '/download', key: 'nav.download' },
-  { to: '/smart-tv', key: 'nav.tv' },
   { to: '/faq', key: 'nav.faq' },
   { to: '/support', key: 'nav.support' },
 ] as const;
@@ -115,9 +114,6 @@ export function PublicLayout() {
             </Link>
             <Link to="/download" className="text-muted hover:text-text">
               {t(lk('nav.download'))}
-            </Link>
-            <Link to="/smart-tv" className="text-muted hover:text-text">
-              {t(lk('nav.tv'))}
             </Link>
           </nav>
           <nav aria-label={t(lk('footer.help'))} className="flex flex-col gap-2 text-sm">

@@ -8,6 +8,12 @@ export const pt: Record<MessageKey, string> = {
   'beta.web.body':
     'Para já, o Couch Potatoes só reproduz na app para Mac e Windows. Descarrega-a e entra com esta mesma conta.',
   'beta.web.admin': 'Abrir o backoffice',
+  'download.locked.guest':
+    'Os downloads são para contas aprovadas. Entra na tua conta para descarregar a app.',
+  'download.locked.pending':
+    'A tua conta está à espera de aprovação. Os downloads abrem assim que o dono a aprovar.',
+  'download.locked.command':
+    'O comando de instalação aparece aqui depois de entrares com uma conta aprovada.',
   'beta.download.title': 'Versão beta',
   'beta.download.text':
     'A app ainda está em testes, por isso podes encontrar erros. Para já é a única forma de ver. Diz-nos o que encontrares.',
@@ -65,6 +71,14 @@ export const pt: Record<MessageKey, string> = {
     'O Couch Potatoes é uma iniciativa privada e sem fins comerciais. Nasceu para ajudar quem não consegue pagar subscrições de streaming a ter um sítio onde encontrar algo para ver e desfrutar com quem mais gosta.',
   'landing.about.text2':
     'Não há anúncios nem nada a pagar. Para o manter pequeno e bem cuidado, o acesso é por aprovação: crias uma conta, entras na lista de espera e o dono vai deixando entrar.',
+  'landing.about.made.1':
+    'Escolhe um título e carrega em play. O Couch Potatoes procura nas fontes disponíveis e começa pela que tem mais probabilidade de funcionar bem, para ninguém ter de adivinhar entre dezenas de links.',
+  'landing.about.made.2':
+    'As legendas vêm em português (PT e BR), inglês e muitas outras línguas, alinhadas com o filme que estás a ver. Se saírem do sítio, podes acertar o atraso e a velocidade, ou deixar a app ajustá-las à fala. Também há faixas de áudio, tamanho e posição das legendas, atalhos de teclado e ecrã inteiro.',
+  'landing.about.made.3':
+    'Cada pessoa tem o seu perfil, a sua lista e o seu histórico, e o sítio onde ficaste fica guardado, por isso podes começar num ecrã e continuar mais tarde noutro. Filmes, séries e anime têm cada um o seu lugar, com o que está em alta e o que vem aí.',
+  'landing.about.how':
+    'Cria uma conta com o teu email e confirma-o. A conta entra na lista de espera até o dono a aprovar, o que pode demorar um pouco. Depois de aprovado, entra na app de desktop, escolhe um título e vê: as fontes já estão configuradas, e as legendas e o teu progresso tratam-se sozinhos.',
   'landing.features.title': 'Feito para o sofá',
   'landing.features.sub': 'Tudo o que precisas para escolher e ficar à vontade.',
   'landing.f1.title': 'Escolha inteligente de fonte',
@@ -150,7 +164,6 @@ export const pt: Record<MessageKey, string> = {
   'landing.footer.help': 'Ajuda',
   'landing.footer.note':
     'Uma iniciativa privada e sem fins comerciais. Aqui não se aloja nenhum conteúdo.',
-  'landing.nav.tv': 'Smart TV',
   'landing.learn': 'Saber mais',
   'landing.dl.title': 'Descarrega a app para computador',
   'landing.dl.sub':
@@ -178,25 +191,6 @@ export const pt: Record<MessageKey, string> = {
   'landing.dl.why.2': 'Legendas ajustadas ao ficheiro exato que estás a ver.',
   'landing.dl.why.3': 'Mais formatos de vídeo, tocados no teu próprio computador.',
   'landing.dl.other': 'Tens Linux, iPhone ou Android? Usa a versão web no browser.',
-  'landing.tv.title': 'Couch Potatoes na tua Smart TV',
-  'landing.tv.sub': 'Ainda não há app para TV, mas o site funciona num ecrã grande com o comando.',
-  'landing.tv.browser.title': 'Abre-o no browser da TV',
-  'landing.tv.browser.text':
-    'A maioria das Smart TVs tem um browser (Samsung, LG, Android TV e Google TV, Fire TV e outras). Abre-o, vai a este endereço e entra com a tua conta aprovada.',
-  'landing.tv.address': 'Endereço',
-  'landing.tv.cast.title': 'Ou envia do telemóvel ou do computador',
-  'landing.tv.cast.text':
-    'Abre o Couch Potatoes no telemóvel ou no computador e transmite o separador do browser para a TV (Chromecast ou AirPlay), ou liga com um cabo HDMI.',
-  'landing.tv.tips.title': 'Dicas para o ecrã grande',
-  'landing.tv.tips.1': 'Usa o ponteiro ou as setas do comando para te mexeres e OK para escolher.',
-  'landing.tv.tips.2': 'Carrega no botão de ecrã inteiro no leitor.',
-  'landing.tv.tips.3':
-    'O site aumenta em ecrãs grandes, para o texto continuar fácil de ler do sofá.',
-  'landing.tv.limits.title': 'Bom saber',
-  'landing.tv.limits.text':
-    'O browser de uma TV não lê as legendas dentro do ficheiro de vídeo. Escolhe um idioma na lista de legendas, ou usa a app para computador num computador ligado à TV.',
-  'landing.tv.card.text':
-    'Abre-o no browser da tua TV, ou transmite-o do telemóvel ou do computador.',
   'landing.footer.legal': 'Confiança',
   'landing.nav.contact': 'Contacto',
   'landing.nav.privacy': 'Privacidade',
@@ -455,6 +449,33 @@ export const pt: Record<MessageKey, string> = {
   'admin.nav.users': 'Pessoas',
   'admin.nav.addons': 'Addons',
   'admin.nav.themes': 'Temas',
+  'admin.nav.support': 'Suporte',
+  'admin.support.title': 'Mensagens de suporte',
+  'admin.support.hint': 'O que as pessoas enviaram pela página de Suporte. Responde por email.',
+  'admin.support.empty': 'Ainda não há mensagens.',
+  'admin.support.error': 'Não foi possível carregar as mensagens.',
+  'admin.support.markDone': 'Marcar como resolvida',
+  'admin.support.reopen': 'Reabrir',
+  'admin.support.delete': 'Apagar',
+  'admin.support.confirmDelete': 'Apagar esta mensagem para sempre?',
+  'landing.support.form.sub': 'Conta-nos o que se passa e respondemos por email.',
+  'support.form.name': 'O teu nome',
+  'support.form.email': 'O teu email',
+  'support.form.topic': 'Sobre o quê?',
+  'support.form.message': 'A tua mensagem',
+  'support.form.placeholder':
+    'O que aconteceu? Que título ou aparelho? Quanto mais nos contares, mais depressa ajudamos.',
+  'support.form.send': 'Enviar mensagem',
+  'support.form.privacy': 'Só usamos o teu email para te responder.',
+  'support.form.sentTitle': 'Mensagem enviada',
+  'support.form.sentText': 'Obrigado. Respondemos por email assim que pudermos.',
+  'support.form.error': 'Não foi possível enviar a mensagem. Tenta outra vez daqui a pouco.',
+  'support.form.wait': 'Acabaste de enviar uma. Espera um minuto antes de enviar outra.',
+  'support.topic.account': 'A minha conta',
+  'support.topic.watching': 'Ver conteúdos',
+  'support.topic.subtitles': 'Legendas',
+  'support.topic.app': 'A app',
+  'support.topic.other': 'Outra coisa',
   'admin.nav.diagnose': 'Verificar um título',
   'admin.title': 'Backoffice',
   'admin.subtitle': 'Aprova novos registos, gere os membros da família e instala addons.',
