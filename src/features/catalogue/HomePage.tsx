@@ -16,7 +16,6 @@ import { ChristmasBanner } from '@/features/christmas/ChristmasBanner';
 import { Hero } from './Hero';
 import { HomeSection } from './HomeSection';
 import { MediaRow } from './MediaRow';
-import { QuickLinks } from './QuickLinks';
 import { TopTenRow } from './TopTenRow';
 
 /** Where a row's own "See all" goes, when that differs from its section's. */
@@ -114,10 +113,9 @@ export function HomePage() {
     <>
       {!ready && <PageLoader />}
       <div
-        className={`flex flex-col gap-10 ${ready ? 'animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
+        className={`flex flex-col gap-12 ${ready ? 'animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
       >
         <Hero items={heroes} />
-        <QuickLinks />
         <ChristmasBanner />
 
         {/* Yours: where you left off, and what you saved. */}
@@ -133,6 +131,7 @@ export function HomePage() {
           title={t('nav.movies')}
           hint={t('home.section.moviesHint')}
           href="/movies"
+          icon="movies"
           seeAll={t('home.seeAll')}
         >
           {MOVIE_ROWS.map((row) => (
@@ -146,6 +145,7 @@ export function HomePage() {
           title={t('home.section.series')}
           hint={t('home.section.seriesHint')}
           href="/series"
+          icon="series"
           seeAll={t('home.seeAll')}
         >
           {SERIES_ROWS.map((row) => (
@@ -159,6 +159,7 @@ export function HomePage() {
           title={t('nav.anime')}
           hint={t('home.section.animeHint')}
           href="/anime"
+          icon="anime"
           seeAll={t('home.seeAll')}
         >
           {ANIME_ROWS.map((row) => (

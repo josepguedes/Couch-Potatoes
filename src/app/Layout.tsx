@@ -1,9 +1,8 @@
 import { Suspense, useEffect, useState } from 'react';
-import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
+import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { NavIcon, type NavIconName } from '@/components/NavIcons';
 import { ProfileMenu } from '@/components/ProfileMenu';
-import { Footer } from '@/components/Footer';
 import { SearchBox } from '@/components/SearchBox';
 import { BetaBadge } from '@/components/BetaBadge';
 import { PotatoLogo } from '@/components/PotatoLogo';
@@ -16,71 +15,87 @@ import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 
-const ALL_NAV: { to: string; key: MessageKey; icon: NavIconName }[] = [
+type Item = { to: string; key: MessageKey; icon: NavIconName };
+
+/** What you watch: one place for each kind, plus what is yours. */
+const MAIN: Item[] = [
   { to: '/home', key: 'nav.home', icon: 'home' },
   { to: '/movies', key: 'nav.movies', icon: 'movies' },
   { to: '/series', key: 'nav.series', icon: 'series' },
   { to: '/anime', key: 'nav.anime', icon: 'anime' },
-  { to: '/news', key: 'nav.news', icon: 'news' },
+  ...(newsEnabled ? [{ to: '/news', key: 'nav.news', icon: 'news' } as Item] : []),
+];
+const YOURS: Item[] = [
+  { to: '/library', key: 'nav.library', icon: 'later' },
+  { to: '/coming-soon', key: 'nav.comingSoon', icon: 'soon' },
+];
+const MOBILE: Item[] = [
+  ...MAIN.slice(0, 4),
+  { to: '/library', key: 'nav.library', icon: 'later' },
+  { to: '/search', key: 'nav.search', icon: 'search' },
 ];
 
-const NAV = ALL_NAV.filter((item) => newsEnabled || item.to !== '/news');
-
-// Rounded pills: the page you are on is filled, the others light up when you point at them.
-const linkClass = ({ isActive }: { isActive: boolean }) =>
-  `rounded-full px-4 py-2 text-sm font-medium transition-[background-color,color] duration-200 ${
-    isActive ? 'bg-accent/15 text-accent' : 'text-muted hover:bg-white/5 hover:text-text'
+const side = ({ isActive }: { isActive: boolean }) =>
+  `group flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm font-semibold transition-colors ${
+    isActive ? 'bg-accent text-bg' : 'text-muted hover:bg-white/5 hover:text-text'
   }`;
 
 export function Layout() {
   const { t } = useI18n();
   useProfileLanguageSync();
   const { pathname } = useLocation();
-  // The bar gets a shadow once the page has moved, so it reads as floating over the content.
   const [scrolled, setScrolled] = useState(false);
-  // Scrolling down tucks the bar away for more room; scrolling up brings it straight back.
-  const [hidden, setHidden] = useState(false);
   useEffect(() => {
-    let last = window.scrollY;
-    const onScroll = () => {
-      const y = window.scrollY;
-      setScrolled(y > 8);
-      if (Math.abs(y - last) > 8) {
-        setHidden(y > last && y > 160);
-        last = y;
-      }
-    };
+    const onScroll = () => setScrolled(window.scrollY > 8);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
+  const group = (items: Item[]) =>
+    items.map((item) => (
+      <NavLink key={item.to} to={item.to} end={item.to === '/home'} className={side}>
+        <NavIcon name={item.icon} className="size-5" />
+        {t(item.key)}
+      </NavLink>
+    ));
+
   return (
     <PlayerProvider>
-      <div className="flex min-h-dvh flex-col">
+      <div className="min-h-dvh lg:pl-60">
         <ScrollRestoration />
         <Snowfall />
+
+        {/* Computer: a calm side menu. */}
+        <aside className="border-border/60 bg-bg fixed inset-y-0 left-0 z-40 hidden w-60 flex-col border-r lg:flex">
+          <Link to="/home" className="flex h-16 items-center gap-2.5 px-5 font-semibold">
+            <PotatoLogo className="size-8" />
+            <span>{t('app.name')}</span>
+            <BetaBadge />
+          </Link>
+          <nav aria-label={t('nav.main')} className="flex flex-1 flex-col gap-1 px-3 py-2">
+            {group(MAIN)}
+            <div className="bg-border/60 my-3 h-px" />
+            {group(YOURS)}
+          </nav>
+          <div className="border-border/60 border-t p-3">
+            <NavLink to="/help" className={side}>
+              <NavIcon name="help" className="size-5" />
+              {t('nav.help')}
+            </NavLink>
+          </div>
+        </aside>
+
         <header
-          className={`border-border/60 sticky top-0 z-40 border-b backdrop-blur transition-[background-color,box-shadow,transform] duration-300 ${
-            scrolled ? 'bg-bg/95 shadow-lg shadow-black/40' : 'bg-bg/70'
-          } ${hidden ? '-translate-y-full' : ''}`}
+          className={`sticky top-0 z-30 backdrop-blur transition-[background-color,box-shadow] duration-300 ${
+            scrolled ? 'bg-bg/95 shadow-lg shadow-black/40' : 'bg-bg/60'
+          }`}
         >
           <ChristmasLights />
-          <div className="mx-auto flex h-16 max-w-screen-2xl items-center gap-4 px-4 lg:px-8">
-            <NavLink to="/home" className="text-text flex items-center gap-2 font-semibold">
+          <div className="flex h-16 items-center gap-3 px-4 lg:px-8">
+            <Link to="/home" className="flex items-center gap-2 font-semibold lg:hidden">
               <PotatoLogo className="size-8" />
-              <span className="hidden sm:inline">{t('app.name')}</span>
-              <BetaBadge />
-            </NavLink>
-
-            <nav aria-label={t('nav.main')} className="hidden flex-1 items-center gap-1 md:flex">
-              {NAV.map((item) => (
-                <NavLink key={item.to} to={item.to} end={item.to === '/home'} className={linkClass}>
-                  {t(item.key)}
-                </NavLink>
-              ))}
-            </nav>
-
+            </Link>
             <div className="ml-auto flex items-center gap-2">
               <SearchBox />
               <ProfileMenu />
@@ -88,7 +103,7 @@ export function Layout() {
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-screen-2xl flex-1 px-4 py-6 pb-24 md:pb-6 lg:px-8">
+        <main className="mx-auto w-full max-w-[1700px] px-4 py-4 pb-24 lg:px-8 lg:pb-10">
           <Suspense fallback={<PageLoader />}>
             {/* Each page eases in when you move between them. */}
             <div key={pathname} className="animate-[cp-appear_.35s_ease-out]">
@@ -97,42 +112,39 @@ export function Layout() {
           </Suspense>
         </main>
 
-        <Footer />
         <DesktopUpdateBanner />
 
-        {/* Mobile bottom tab bar */}
+        {/* Phone: tabs at the thumb */}
         <nav
           aria-label={t('nav.main')}
-          style={{ gridTemplateColumns: `repeat(${NAV.length + 1}, minmax(0, 1fr))` }}
-          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid border-t pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden"
+          style={{ gridTemplateColumns: `repeat(${MOBILE.length}, minmax(0, 1fr))` }}
+          className="border-border/60 bg-bg/95 fixed inset-x-0 bottom-0 z-40 grid border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
         >
-          {[...NAV, { to: '/search', key: 'nav.search' as const, icon: 'search' as const }].map(
-            (item) => (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === '/home'}
-                className={({ isActive }) =>
-                  `group flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-                    isActive ? 'text-accent' : 'text-muted'
-                  }`
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    <span
-                      className={`grid h-7 w-12 place-items-center rounded-full transition-[background-color,transform] duration-300 group-active:scale-90 ${
-                        isActive ? 'bg-accent/15' : ''
-                      }`}
-                    >
-                      <NavIcon name={item.icon} className="size-5" />
-                    </span>
-                    <span className="max-w-full truncate px-0.5">{t(item.key)}</span>
-                  </>
-                )}
-              </NavLink>
-            ),
-          )}
+          {MOBILE.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              end={item.to === '/home'}
+              className={({ isActive }) =>
+                `group flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+                  isActive ? 'text-accent' : 'text-muted'
+                }`
+              }
+            >
+              {({ isActive }) => (
+                <>
+                  <span
+                    className={`grid h-7 w-12 place-items-center rounded-full transition-[background-color,transform] duration-300 group-active:scale-90 ${
+                      isActive ? 'bg-accent/15' : ''
+                    }`}
+                  >
+                    <NavIcon name={item.icon} className="size-5" />
+                  </span>
+                  <span className="max-w-full truncate px-0.5">{t(item.key)}</span>
+                </>
+              )}
+            </NavLink>
+          ))}
         </nav>
       </div>
     </PlayerProvider>

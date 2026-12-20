@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { MiniPotato } from '@/components/ui/LogoLoader';
+import { useInWatchlist, useToggleWatchlist } from '@/features/library/hooks';
 import { Countdown } from '@/features/upcoming/Countdown';
 import { formatRelease, isUnreleased } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
@@ -40,60 +41,88 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
   const title = titleOf(item);
   const k = kindOf(item, kind);
   const src = tmdbImage(item.poster_path, 'w342');
+  const saved = useInWatchlist(item.id, k);
+  const toggle = useToggleWatchlist();
 
   return (
-    <Link
-      to={detailsPath(k, item.id)}
-      className={`group block rounded-xl focus-visible:outline-offset-4 ${className}`}
-      title={title}
-    >
-      <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl shadow-lg shadow-black/30 transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05]">
-        {src ? (
-          <LoadingImage
-            src={src}
-            srcSet={posterSrcSet(item.poster_path)}
-            sizes={POSTER_SIZES}
-            alt=""
-            loading={eager ? 'eager' : 'lazy'}
-            decoding="async"
-            className="size-full object-cover"
-          />
-        ) : (
-          <div className="text-muted grid size-full place-items-center p-3 text-center text-sm">
-            {title}
+    <div className={`group relative ${className}`}>
+      <Link
+        to={detailsPath(k, item.id)}
+        className="block rounded-xl focus-visible:outline-offset-4"
+        title={title}
+      >
+        <div className="bg-surface-2 relative aspect-[2/3] overflow-hidden rounded-xl shadow-lg shadow-black/30 transition-transform duration-200 group-hover:scale-[1.03] group-focus-visible:scale-[1.05]">
+          {src ? (
+            <LoadingImage
+              src={src}
+              srcSet={posterSrcSet(item.poster_path)}
+              sizes={POSTER_SIZES}
+              alt=""
+              loading={eager ? 'eager' : 'lazy'}
+              decoding="async"
+              className="size-full object-cover"
+            />
+          ) : (
+            <div className="text-muted grid size-full place-items-center p-3 text-center text-sm">
+              {title}
+            </div>
+          )}
+          <div className="absolute top-2 left-2">
+            <Rating value={item.vote_average} />
           </div>
-        )}
-        <div className="absolute top-2 left-2">
-          <Rating value={item.vote_average} />
-        </div>
-        {/* On hover or focus: a short synopsis and a play mark. */}
-        <div
-          aria-hidden
-          className="absolute inset-0 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
-        >
-          <span className="bg-accent/95 text-bg grid size-11 translate-y-2 place-items-center rounded-full text-lg shadow-lg transition-transform duration-200 group-hover:translate-y-0">
-            ▶
-          </span>
-          {item.overview && (
-            <p className="line-clamp-4 text-center text-[11px] leading-snug text-white/90">
-              {item.overview}
-            </p>
+          {/* On hover or focus: a short synopsis and a play mark. */}
+          <div
+            aria-hidden
+            className="absolute inset-0 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+          >
+            <span className="bg-accent/95 text-bg grid size-11 translate-y-2 place-items-center rounded-full text-lg shadow-lg transition-transform duration-200 group-hover:translate-y-0">
+              ▶
+            </span>
+            {item.overview && (
+              <p className="line-clamp-4 text-center text-[11px] leading-snug text-white/90">
+                {item.overview}
+              </p>
+            )}
+          </div>
+          {upcoming && (
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pt-6 pb-2">
+              <span className="bg-accent text-bg inline-block rounded px-1.5 py-0.5 text-[11px] font-bold uppercase">
+                {t('comingSoon.releases', { date: formatRelease(date, lang) })}
+              </span>
+              <span className="mt-1 block text-[11px] font-semibold text-white">
+                ⏳ <Countdown date={date} compact />
+              </span>
+            </div>
           )}
         </div>
-        {upcoming && (
-          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pt-6 pb-2">
-            <span className="bg-accent text-bg inline-block rounded px-1.5 py-0.5 text-[11px] font-bold uppercase">
-              {t('comingSoon.releases', { date: formatRelease(date, lang) })}
-            </span>
-            <span className="mt-1 block text-[11px] font-semibold text-white">
-              ⏳ <Countdown date={date} compact />
-            </span>
-          </div>
-        )}
-      </div>
-      <p className="text-text mt-2 line-clamp-1 text-sm font-medium">{title}</p>
-      <p className="text-muted text-xs">{yearOf(item) || ' '}</p>
-    </Link>
+        <p className="text-text mt-2 line-clamp-1 text-sm font-medium">{title}</p>
+        <p className="text-muted text-xs">{yearOf(item) || ' '}</p>
+      </Link>
+      {/* Save for later, without opening the title. Always visible once saved, on touch too. */}
+      <button
+        type="button"
+        aria-pressed={saved}
+        aria-label={t(saved ? 'library.remove' : 'watchlist.add')}
+        title={t(saved ? 'library.remove' : 'watchlist.add')}
+        onClick={() => toggle.mutate({ tmdbId: item.id, mediaType: k, add: !saved })}
+        className={`absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full backdrop-blur transition-[opacity,background-color,transform] hover:scale-110 focus-visible:opacity-100 active:scale-95 ${
+          saved
+            ? 'bg-accent text-bg'
+            : 'bg-black/65 text-white hover:bg-black/85 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100'
+        }`}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          className="size-4"
+          fill={saved ? 'currentColor' : 'none'}
+          stroke="currentColor"
+          strokeWidth="2"
+          strokeLinejoin="round"
+        >
+          <path d="M6 3h12v18l-6-4-6 4z" />
+        </svg>
+      </button>
+    </div>
   );
 }
 

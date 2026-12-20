@@ -7,6 +7,7 @@ import { isAdminRole } from '@/features/admin/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { useMyProfile } from '@/features/profiles/hooks';
 import { useI18n } from '@/i18n/i18n';
+import { inDesktopApp } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 
 /** The avatar in the header opens a small menu: edit profile, back office (admins), sign out. */
@@ -36,7 +37,7 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
   const name = profile?.display_name ?? meta?.display_name ?? user?.email ?? '';
   const items: { to: string; label: string; icon: NavIconName }[] = [
     { to: '/profile', label: t('profile.edit'), icon: 'user' },
-    ...(isAdminRole(profile?.role)
+    ...(isAdminRole(profile?.role) && !inDesktopApp
       ? [{ to: '/admin', label: t('nav.admin'), icon: 'admin' as const }]
       : []),
   ];

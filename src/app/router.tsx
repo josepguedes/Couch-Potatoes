@@ -84,22 +84,27 @@ export const router = createBrowserRouter([
         element: <RequireMember />,
         children: [
           // The back office has its own shell: no player, no links to the films.
-          {
-            element: <RequireAdmin />,
-            children: [
-              {
-                path: 'admin',
-                element: <AdminLayout />,
-                children: [
-                  { index: true, element: <AdminPage /> },
-                  { path: 'addons', element: <AddonsAdminPage /> },
-                  { path: 'themes', element: <ThemesAdminPage /> },
-                  { path: 'support', element: <SupportAdminPage /> },
-                  { path: 'diagnose', element: <DiagnosePage /> },
-                ],
-              },
-            ],
-          },
+          // Web only: the app has no back office.
+          ...(inDesktopApp
+            ? []
+            : [
+                {
+                  element: <RequireAdmin />,
+                  children: [
+                    {
+                      path: 'admin',
+                      element: <AdminLayout />,
+                      children: [
+                        { index: true, element: <AdminPage /> },
+                        { path: 'addons', element: <AddonsAdminPage /> },
+                        { path: 'themes', element: <ThemesAdminPage /> },
+                        { path: 'support', element: <SupportAdminPage /> },
+                        { path: 'diagnose', element: <DiagnosePage /> },
+                      ],
+                    },
+                  ],
+                },
+              ]),
           {
             element: <Layout />,
             children: [

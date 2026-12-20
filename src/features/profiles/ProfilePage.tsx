@@ -21,7 +21,7 @@ import { field, MIN_PASSWORD_LENGTH, useFormStatus } from '@/features/auth/useFo
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import type { AppRole, Language } from '@/lib/database.types';
-import { webPlayerEnabled } from '@/lib/desktop';
+import { inDesktopApp, webPlayerEnabled } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import {
@@ -87,7 +87,7 @@ export function ProfilePage() {
         {/* The approval comes first on a phone, and sits on the side on a computer. */}
         <div className="flex flex-col gap-5 sm:gap-6 lg:order-2 lg:sticky lg:top-24">
           <ApprovalCard role={profile.role} />
-          {isAdminRole(profile.role) && (
+          {isAdminRole(profile.role) && !inDesktopApp && (
             <Link
               to="/admin"
               className="border-accent/40 bg-accent/10 hover:bg-accent/15 flex items-center justify-between gap-3 rounded-2xl border p-4 transition-colors"
