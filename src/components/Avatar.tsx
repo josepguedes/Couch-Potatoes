@@ -14,9 +14,11 @@ type Props = {
   url?: string | null;
   size?: keyof typeof SIZES;
   className?: string;
+  /** 1 shows just the first letter of the name; 2 (default) first and last. */
+  letters?: 1 | 2;
 };
 
-export function Avatar({ name, url, size = 'md', className = '' }: Props) {
+export function Avatar({ name, url, size = 'md', className = '', letters = 2 }: Props) {
   const base = `inline-grid shrink-0 place-items-center overflow-hidden rounded-full font-semibold ${SIZES[size]} ${className}`;
 
   if (isTrustedAvatarUrl(url, env.supabaseUrl)) {
@@ -36,7 +38,7 @@ export function Avatar({ name, url, size = 'md', className = '' }: Props) {
 
   return (
     <span aria-hidden className={`${base} text-bg`} style={{ backgroundColor: avatarColor(name) }}>
-      {initials(name)}
+      {letters === 1 ? [...initials(name)][0] : initials(name)}
     </span>
   );
 }

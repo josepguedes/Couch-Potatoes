@@ -2,7 +2,8 @@ import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom
 import { FullScreenSpinner } from '@/components/ui/Spinner';
 import { useI18n } from '@/i18n/i18n';
 import { useAuth } from './auth-context';
-import { loginPath, safeNext } from './redirect';
+import { inDesktopApp } from '@/lib/desktop';
+import { afterLoginPath, loginPath } from './redirect';
 
 /** Renders child routes only for signed-in users; otherwise sends them to /login?next=… */
 export function RequireAuth() {
@@ -24,6 +25,6 @@ export function GuestOnly() {
   const { t } = useI18n();
 
   if (loading) return <FullScreenSpinner label={t('common.loading')} />;
-  if (session) return <Navigate to={safeNext(params.get('next'))} replace />;
+  if (session) return <Navigate to={afterLoginPath(params.get('next'), inDesktopApp)} replace />;
   return <Outlet />;
 }

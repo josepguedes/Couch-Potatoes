@@ -3,7 +3,9 @@ import { Link, NavLink, Navigate, Outlet, ScrollRestoration, useLocation } from 
 import { BetaBadge } from '@/components/BetaBadge';
 import { LanguageToggle } from '@/components/LanguageToggle';
 import { PotatoLogo } from '@/components/PotatoLogo';
+import { ProfileMenu } from '@/components/ProfileMenu';
 import { PageLoader } from '@/components/ui/LogoLoader';
+import { useAuth } from '@/features/auth/auth-context';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
@@ -25,6 +27,7 @@ const navClass = ({ isActive }: { isActive: boolean }) =>
 export function PublicLayout() {
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const { session } = useAuth();
   // On the front page the bar floats over the hero until the page moves.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -69,12 +72,16 @@ export function PublicLayout() {
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <LanguageToggle />
-            <Link
-              to="/login"
-              className="text-muted hover:text-text hidden text-sm font-medium sm:inline"
-            >
-              {t(lk('nav.signin'))}
-            </Link>
+            {session ? (
+              <ProfileMenu variant="public" />
+            ) : (
+              <Link
+                to="/login"
+                className="text-muted hover:text-text hidden text-sm font-medium sm:inline"
+              >
+                {t(lk('nav.signin'))}
+              </Link>
+            )}
             <Link to={webCta.to} className={primaryBtn}>
               {t(webCta.key)}
             </Link>

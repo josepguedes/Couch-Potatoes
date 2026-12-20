@@ -8,7 +8,8 @@ import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
 import { authErrorKey } from './errors';
-import { safeNext } from './redirect';
+import { inDesktopApp } from '@/lib/desktop';
+import { afterLoginPath } from './redirect';
 import { markSignedIn } from './sessionPolicy';
 import { field, MIN_PASSWORD_LENGTH, useFormStatus } from './useFormStatus';
 
@@ -16,7 +17,7 @@ export function SignupPage() {
   const { t, lang } = useI18n();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const next = safeNext(params.get('next'));
+  const next = afterLoginPath(params.get('next'), inDesktopApp);
   const { status, loading, start, fail, done } = useFormStatus();
   const [mismatch, setMismatch] = useState(false);
   const [password, setPassword] = useState('');

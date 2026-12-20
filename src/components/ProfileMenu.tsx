@@ -9,7 +9,7 @@ import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
 
 /** The avatar in the header opens a menu: profile, library, back office, sign out. */
-export function ProfileMenu() {
+export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' }) {
   const { t, lang } = useI18n();
   const changeLanguage = useChangeLanguage();
   const { data: profile } = useMyProfile();
@@ -30,16 +30,20 @@ export function ProfileMenu() {
     };
   }, [open]);
 
-  const items: { to: string; label: string; icon: NavIconName }[] = [
-    { to: '/profile', label: t('nav.profile'), icon: 'user' },
-    { to: '/library', label: t('nav.library'), icon: 'library' },
-    { to: '/library#later', label: t('home.myList'), icon: 'later' },
-    { to: '/coming-soon', label: t('nav.comingSoon'), icon: 'soon' },
-    { to: '/help', label: t('nav.help'), icon: 'help' },
-    ...(isAdminRole(profile?.role)
-      ? [{ to: '/admin', label: t('nav.admin'), icon: 'admin' as const }]
-      : []),
-  ];
+  const pub = variant === 'public';
+  const adminItem = isAdminRole(profile?.role)
+    ? [{ to: '/admin', label: t('nav.admin'), icon: 'admin' as const }]
+    : [];
+  const items: { to: string; label: string; icon: NavIconName }[] = pub
+    ? [{ to: '/download', label: t('landing.nav.download'), icon: 'later' }, ...adminItem]
+    : [
+        { to: '/profile', label: t('nav.profile'), icon: 'user' },
+        { to: '/library', label: t('nav.library'), icon: 'library' },
+        { to: '/library#later', label: t('home.myList'), icon: 'later' },
+        { to: '/coming-soon', label: t('nav.comingSoon'), icon: 'soon' },
+        { to: '/help', label: t('nav.help'), icon: 'help' },
+        ...adminItem,
+      ];
 
   return (
     <div ref={root} className="relative">
@@ -55,6 +59,7 @@ export function ProfileMenu() {
           name={profile?.display_name ?? ''}
           url={profile?.avatar_url}
           size="sm"
+          letters={pub ? 1 : 2}
           className={`ring-1 transition-shadow ${
             open ? 'ring-white/60' : 'ring-white/20 group-hover:ring-white/50'
           }`}
