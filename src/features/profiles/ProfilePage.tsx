@@ -2,10 +2,10 @@ import {
   useState,
   type ChangeEvent,
   type FormEvent,
-  type KeyboardEvent,
   type ReactNode,
 } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { useQueryClient } from '@tanstack/react-query';
+import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/Avatar';
 import { RoleBadge } from '@/components/RoleBadge';
 import { isAdminRole } from '@/features/admin/permissions';
@@ -21,6 +21,7 @@ import { field, MIN_PASSWORD_LENGTH, useFormStatus } from '@/features/auth/useFo
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import type { AppRole, Language } from '@/lib/database.types';
+import { webPlayerEnabled } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import {
@@ -29,6 +30,7 @@ import {
   useChangeLanguage,
   useFamily,
   useMyProfile,
+  profileKeys,
   useUpdateProfile,
 } from './hooks';
 import { AvatarError } from './resizeAvatar';
@@ -74,152 +76,203 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-6">
-      <ProfileHeader name={profile.display_name} url={profile.avatar_url} role={profile.role} />
-      <ProfileSections
-        panels={{
-          overview: (
-            <div className="flex flex-col gap-6">
-              {isAdminRole(profile.role) && (
-                <Link
-                  to="/admin"
-                  className="border-accent/40 bg-accent/10 hover:bg-accent/15 flex items-center justify-between rounded-2xl border p-5"
-                >
-                  <span>
-                    <span className="text-accent block font-semibold">{t('nav.admin')}</span>
-                    <span className="text-muted text-sm">{t('admin.subtitle')}</span>
-                  </span>
-                  <span aria-hidden className="text-accent text-2xl">
-                    →
-                  </span>
-                </Link>
-              )}
-              <StatsRow />
-              <FamilyCard />
-            </div>
-          ),
-          profile: (
-            <div className="flex flex-col gap-6">
-              <AvatarCard
-                name={profile.display_name}
-                url={profile.avatar_url}
-                role={profile.role}
-              />
-              <DetailsCard
-                key={profile.updated_at}
-                displayName={profile.display_name}
-                language={profile.preferred_language}
-              />
-            </div>
-          ),
-          playback: <PlaybackCard />,
-          security: (
-            <div className="flex flex-col gap-6">
-              <PasswordCard />
-              <SignOutCard />
-            </div>
-          ),
-        }}
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-5 px-4 py-6 sm:gap-6 sm:py-10">
+      <ProfileHero
+        name={profile.display_name}
+        url={profile.avatar_url}
+        role={profile.role}
+        since={profile.created_at}
       />
+      <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[1fr_21rem]">
+        {/* The approval comes first on a phone, and sits on the side on a computer. */}
+        <div className="flex flex-col gap-5 sm:gap-6 lg:order-2 lg:sticky lg:top-24">
+          <ApprovalCard role={profile.role} />
+          {isAdminRole(profile.role) && (
+            <Link
+              to="/admin"
+              className="border-accent/40 bg-accent/10 hover:bg-accent/15 flex items-center justify-between gap-3 rounded-2xl border p-4 transition-colors"
+            >
+              <span className="min-w-0">
+                <span className="text-accent block font-semibold">{t('nav.admin')}</span>
+                <span className="text-muted block truncate text-sm">{t('admin.subtitle')}</span>
+              </span>
+              <span aria-hidden className="text-accent text-2xl">
+                →
+              </span>
+            </Link>
+          )}
+        </div>
+        <div className="flex min-w-0 flex-col gap-5 sm:gap-6 lg:order-1">
+          <AvatarCard name={profile.display_name} url={profile.avatar_url} />
+          <DetailsCard
+            key={profile.updated_at}
+            displayName={profile.display_name}
+            language={profile.preferred_language}
+          />
+          {webPlayerEnabled && (
+            <>
+              <StatsRow />
+              <PlaybackCard />
+              <FamilyCard />
+            </>
+          )}
+          <PasswordCard />
+          <SignOutCard />
+        </div>
+      </div>
     </div>
   );
 }
 
-const SECTIONS = [
-  { id: 'overview', label: 'profile.tabs.overview' },
-  { id: 'profile', label: 'profile.tabs.profile' },
-  { id: 'playback', label: 'profile.tabs.playback' },
-  { id: 'security', label: 'profile.tabs.security' },
-] as const satisfies readonly { id: string; label: MessageKey }[];
-type SectionId = (typeof SECTIONS)[number]['id'];
-
-/** Who you are, always visible: picture, name, role and e-mail. */
-function ProfileHeader({ name, url, role }: { name: string; url: string | null; role: AppRole }) {
+/** Who you are, always visible: picture, name, role, e-mail and since when. */
+function ProfileHero({
+  name,
+  url,
+  role,
+  since,
+}: {
+  name: string;
+  url: string | null;
+  role: AppRole;
+  since: string;
+}) {
   const user = useUser();
+  const { t, lang } = useI18n();
+  const date = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB', {
+    month: 'long',
+    year: 'numeric',
+  }).format(new Date(since));
   return (
-    <header className="border-border bg-surface flex items-center gap-4 rounded-2xl border p-4 sm:gap-5 sm:p-5">
-      <Avatar name={name} url={url} size="lg" />
-      <div className="min-w-0">
-        <h1 className="flex flex-wrap items-center gap-2 text-2xl font-bold sm:text-3xl">
-          <span className="truncate">{name}</span> <RoleBadge role={role} />
-        </h1>
-        <p className="text-muted truncate text-sm">{user.email}</p>
+    <header className="border-border bg-surface relative overflow-hidden rounded-3xl border">
+      <div
+        aria-hidden
+        className="from-accent/30 via-accent/10 h-24 bg-gradient-to-br to-transparent sm:h-32"
+      />
+      <div className="-mt-12 flex flex-col items-center gap-3 px-5 pb-6 text-center sm:-mt-14 sm:flex-row sm:items-end sm:gap-5 sm:px-8 sm:text-left">
+        <Avatar name={name} url={url} size="lg" className="ring-surface shrink-0 ring-4" />
+        <div className="min-w-0 sm:pb-1">
+          <h1 className="flex flex-wrap items-center justify-center gap-2 text-2xl font-bold sm:justify-start sm:text-3xl">
+            <span className="max-w-full truncate">{name}</span>
+            <RoleBadge role={role} />
+          </h1>
+          <p className="text-muted mt-0.5 truncate text-sm">
+            {user.email} · {t('profile.since', { date })}
+          </p>
+        </div>
       </div>
     </header>
   );
 }
 
-/** The sections of the profile, one at a time; the one open is kept in the address (?tab=). */
-function ProfileSections({ panels }: { panels: Record<SectionId, ReactNode> }) {
-  const { t } = useI18n();
-  const [params, setParams] = useSearchParams();
-  const asked = params.get('tab');
-  const active: SectionId = SECTIONS.some((x) => x.id === asked)
-    ? (asked as SectionId)
-    : 'overview';
-  const open = (id: SectionId) =>
-    setParams(id === 'overview' ? {} : { tab: id }, { replace: true });
+type Decision = 'pending' | 'accepted' | 'rejected';
 
-  // Arrow keys move between sections, as in any tab list.
-  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    const step =
-      e.key === 'ArrowRight' || e.key === 'ArrowDown'
-        ? 1
-        : e.key === 'ArrowLeft' || e.key === 'ArrowUp'
-          ? -1
-          : 0;
-    if (!step) return;
-    e.preventDefault();
-    const i = SECTIONS.findIndex((x) => x.id === active);
-    const next = SECTIONS[(i + step + SECTIONS.length) % SECTIONS.length]!;
-    open(next.id);
-    document.getElementById(`profile-tab-${next.id}`)?.focus();
-  };
+/** The owner decides: waiting → accepted, or rejected. The role in the database is the truth. */
+function decisionOf(role: AppRole): Decision {
+  if (role === 'pending') return 'pending';
+  if (role === 'banned') return 'rejected';
+  return 'accepted';
+}
+
+const DECISION_STYLE: Record<Decision, { pill: string; dot: string; ring: string }> = {
+  pending: {
+    pill: 'border-orange-500/40 bg-orange-500/15 text-orange-300',
+    dot: 'bg-orange-400',
+    ring: 'border-orange-500/30',
+  },
+  accepted: {
+    pill: 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300',
+    dot: 'bg-emerald-400',
+    ring: 'border-emerald-500/30',
+  },
+  rejected: {
+    pill: 'border-red-500/40 bg-red-500/15 text-red-300',
+    dot: 'bg-red-400',
+    ring: 'border-red-500/30',
+  },
+};
+
+function ApprovalCard({ role }: { role: AppRole }) {
+  const { t } = useI18n();
+  const queryClient = useQueryClient();
+  const [checking, setChecking] = useState(false);
+  const decision = decisionOf(role);
+  const style = DECISION_STYLE[decision];
+
+  async function checkAgain() {
+    setChecking(true);
+    await queryClient.invalidateQueries({ queryKey: profileKeys.all });
+    setChecking(false);
+  }
+
+  const steps: { key: MessageKey; state: 'done' | 'now' | 'todo' }[] = [
+    { key: 'profile.approval.step.sent', state: 'done' },
+    {
+      key: 'profile.approval.step.review',
+      state: decision === 'pending' ? 'now' : 'done',
+    },
+    { key: `profile.approval.step.${decision}` as MessageKey, state: decision === 'pending' ? 'todo' : 'now' },
+  ];
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[13rem_1fr]">
-      <div
-        role="tablist"
-        aria-label={t('nav.profile')}
-        aria-orientation="vertical"
-        onKeyDown={onKeyDown}
-        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 lg:sticky lg:top-24 lg:mx-0 lg:flex-col lg:self-start lg:overflow-visible lg:px-0"
-      >
-        {SECTIONS.map((x) => {
-          const on = x.id === active;
+    <section
+      aria-live="polite"
+      className={`bg-surface rounded-2xl border p-5 sm:p-6 ${style.ring}`}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-lg font-semibold">{t('profile.approval.title')}</h2>
+        <span
+          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${style.pill}`}
+        >
+          <span className={`size-1.5 rounded-full ${style.dot}`} />
+          {t(`profile.approval.${decision}`)}
+        </span>
+      </div>
+
+      <ol className="mt-5 flex flex-col gap-0">
+        {steps.map((step, i) => {
+          const last = i === steps.length - 1;
+          const filled = step.state !== 'todo';
           return (
-            <button
-              key={x.id}
-              id={`profile-tab-${x.id}`}
-              type="button"
-              role="tab"
-              aria-selected={on}
-              aria-controls={`profile-panel-${x.id}`}
-              tabIndex={on ? 0 : -1}
-              onClick={() => open(x.id)}
-              className={`min-h-11 shrink-0 rounded-full px-5 text-left text-sm font-semibold whitespace-nowrap transition-colors lg:rounded-xl ${
-                on ? 'bg-accent text-bg' : 'text-muted hover:bg-surface hover:text-text'
-              }`}
-            >
-              {t(x.label)}
-            </button>
+            <li key={step.key} className="flex gap-3">
+              <div className="flex flex-col items-center">
+                <span
+                  className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold ${
+                    step.state === 'done'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : step.state === 'now'
+                        ? `${style.dot} text-bg`
+                        : 'bg-surface-2 text-muted'
+                  }`}
+                >
+                  {step.state === 'done' ? '✓' : i + 1}
+                </span>
+                {!last && (
+                  <span className={`my-1 w-px flex-1 ${filled ? 'bg-border' : 'bg-border/40'}`} />
+                )}
+              </div>
+              <p
+                className={`pb-4 text-sm leading-6 ${
+                  step.state === 'todo' ? 'text-muted' : 'font-medium'
+                }`}
+              >
+                {t(step.key)}
+              </p>
+            </li>
           );
         })}
-      </div>
-      <div
-        key={active}
-        id={`profile-panel-${active}`}
-        role="tabpanel"
-        aria-labelledby={`profile-tab-${active}`}
-        className="max-w-2xl min-w-0 animate-[cp-appear_.3s_ease-out]"
-      >
-        {panels[active]}
-      </div>
-    </div>
+      </ol>
+
+      <p className="text-muted text-sm leading-relaxed">{t(`profile.approval.${decision}.body`)}</p>
+      {decision === 'pending' && (
+        <Button variant="secondary" loading={checking} onClick={checkAgain} className="mt-4 w-full">
+          {t('pending.check')}
+        </Button>
+      )}
+    </section>
   );
 }
 
-function AvatarCard({ name, url }: { name: string; url: string | null; role: AppRole }) {
+function AvatarCard({ name, url }: { name: string; url: string | null }) {
   const { t } = useI18n();
   const upload = useAvatarUpload();
   const remove = useAvatarRemove();

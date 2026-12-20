@@ -12,6 +12,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let active = true;
+    let lastUser: string | null = null;
 
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
@@ -32,7 +33,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     } = supabase.auth.onAuthStateChange((event, next) => {
       setSession(next);
       setLoading(false);
+      // A new sign-in must show up everywhere at once (header avatar, role), no refresh needed.
+      // Deferred: calling supabase from inside this callback can deadlock.
+      if (event === 'SIGNED_IN' && next && lastUser !== next.user.id) {
+        lastUser = next.user.id;
+        setTimeout(() => void queryClient.invalidateQueries({ queryKey: ['profiles'] }), 0);
+      }
       if (event === 'SIGNED_OUT') {
+        lastUser = null;
         clearSignedIn();
         queryClient.clear();
       }

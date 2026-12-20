@@ -1,5 +1,5 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
-import { newsEnabled } from '@/lib/desktop';
+import { homePath, inDesktopApp, newsEnabled } from '@/lib/desktop';
 import { NotFound } from '@/components/NotFound';
 import { RequireAdmin, RequireMember } from '@/features/admin/guards';
 import { AuthLayout } from '@/features/auth/AuthLayout';
@@ -52,6 +52,12 @@ export const router = createBrowserRouter([
       { path: 'privacy', element: <InfoPage kind="privacy" /> },
       { path: 'safety', element: <InfoPage kind="safety" /> },
       { path: 'terms', element: <InfoPage kind="terms" /> },
+      // Website: the profile lives in the public shell, open to pending and rejected accounts too.
+      ...(inDesktopApp
+        ? []
+        : [
+            { element: <RequireAuth />, children: [{ path: 'profile', element: <ProfilePage /> }] },
+          ]),
     ],
   },
   // Public: account pages
@@ -77,6 +83,23 @@ export const router = createBrowserRouter([
       {
         element: <RequireMember />,
         children: [
+          // The back office has its own shell: no player, no links to the films.
+          {
+            element: <RequireAdmin />,
+            children: [
+              {
+                path: 'admin',
+                element: <AdminLayout />,
+                children: [
+                  { index: true, element: <AdminPage /> },
+                  { path: 'addons', element: <AddonsAdminPage /> },
+                  { path: 'themes', element: <ThemesAdminPage /> },
+                  { path: 'support', element: <SupportAdminPage /> },
+                  { path: 'diagnose', element: <DiagnosePage /> },
+                ],
+              },
+            ],
+          },
           {
             element: <Layout />,
             children: [
@@ -88,11 +111,11 @@ export const router = createBrowserRouter([
               // The news is for the website; the desktop app sends you home instead.
               {
                 path: 'news',
-                element: newsEnabled ? <NewsPage /> : <Navigate to="/home" replace />,
+                element: newsEnabled ? <NewsPage /> : <Navigate to={homePath} replace />,
               },
               {
                 path: 'news/read',
-                element: newsEnabled ? <ArticlePage /> : <Navigate to="/home" replace />,
+                element: newsEnabled ? <ArticlePage /> : <Navigate to={homePath} replace />,
               },
               { path: 'help', element: <HelpPage /> },
               { path: 'search', element: <SearchPage /> },
@@ -100,23 +123,7 @@ export const router = createBrowserRouter([
               { path: 'tv/:id', element: <DetailsPage kind="tv" /> },
               { path: 'imdb/:imdbId', element: <ImdbRedirect /> },
               { path: 'library', element: <LibraryPage /> },
-              { path: 'profile', element: <ProfilePage /> },
-              {
-                element: <RequireAdmin />,
-                children: [
-                  {
-                    path: 'admin',
-                    element: <AdminLayout />,
-                    children: [
-                      { index: true, element: <AdminPage /> },
-                      { path: 'addons', element: <AddonsAdminPage /> },
-                      { path: 'themes', element: <ThemesAdminPage /> },
-                      { path: 'support', element: <SupportAdminPage /> },
-                      { path: 'diagnose', element: <DiagnosePage /> },
-                    ],
-                  },
-                ],
-              },
+              ...(inDesktopApp ? [{ path: 'profile', element: <ProfilePage /> }] : []),
               { path: '*', element: <NotFound /> },
             ],
           },
