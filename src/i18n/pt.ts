@@ -79,6 +79,42 @@ export const pt: Record<MessageKey, string> = {
     'Cada pessoa tem o seu perfil, a sua lista e o seu histórico, e o sítio onde ficaste fica guardado, por isso podes começar num ecrã e continuar mais tarde noutro. Filmes, séries e anime têm cada um o seu lugar, com o que está em alta e o que vem aí.',
   'landing.about.how':
     'Cria uma conta com o teu email e confirma-o. A conta entra na lista de espera até o dono a aprovar, o que pode demorar um pouco. Depois de aprovado, entra na app de desktop, escolhe um título e vê: as fontes já estão configuradas, e as legendas e o teu progresso tratam-se sozinhos.',
+  'landing.cmp.title': 'Porquê usar o Couch Potatoes?',
+  'landing.cmp.sub':
+    'Feito para tocar sem problemas, seja qual for a tua ligação e o teu computador.',
+  'landing.cmp.col.feature': 'O que importa',
+  'landing.cmp.col.others': 'A maioria dos sites de streaming grátis',
+  'landing.cmp.1.feature': 'A tua internet',
+  'landing.cmp.1.us':
+    'Mede a tua ligação e escolhe a melhor qualidade que consegue tocar sem engasgar, e adapta-se enquanto vês.',
+  'landing.cmp.1.others':
+    'Uma qualidade fixa, por isso vai a carregar sem parar numa ligação lenta.',
+  'landing.cmp.2.feature': 'O teu computador',
+  'landing.cmp.2.us':
+    'Escolhe fontes que o teu aparelho consegue descodificar e converte as restantes na hora, para a imagem e o som funcionarem.',
+  'landing.cmp.2.others': 'Há ficheiros que não tocam, ou tocam sem som.',
+  'landing.cmp.3.feature': 'Legendas sincronizadas',
+  'landing.cmp.3.us':
+    'Encontra legendas feitas para o ficheiro exato que estás a ver e consegue alinhá-las com o diálogo sozinho.',
+  'landing.cmp.3.others':
+    'As legendas muitas vezes saem do sítio, e arranjá-las fica por tua conta.',
+  'landing.cmp.4.feature': 'Verificado antes de veres',
+  'landing.cmp.4.us':
+    'Testa o som e as legendas primeiro e troca uma fonte má pela seguinte antes de a veres.',
+  'landing.cmp.4.others': 'Só descobres a meio do filme.',
+  'landing.cmp.5.feature': 'Arranca depressa',
+  'landing.cmp.5.us':
+    'Experimenta várias fontes ao mesmo tempo e fica com a que estiver pronta primeiro.',
+  'landing.cmp.5.others': 'Um só link: esperas, ou falha.',
+  'landing.cmp.6.feature': 'O lugar da família',
+  'landing.cmp.6.us':
+    'Cada pessoa tem perfil, lista e histórico, e continua onde ficou em qualquer ecrã.',
+  'landing.cmp.6.others': 'Sem perfis, e perde-se facilmente o sítio onde ficaste.',
+  'landing.cmp.7.feature': 'Anúncios e custo',
+  'landing.cmp.7.us': 'Sem anúncios e sem nada para pagar.',
+  'landing.cmp.7.others': 'Muitas vezes cheios de anúncios e pop-ups.',
+  'landing.cmp.note':
+    'A coluna da direita descreve como os sites de streaming grátis costumam ser, não um em particular.',
   'landing.features.title': 'Feito para o sofá',
   'landing.features.sub': 'Tudo o que precisas para escolher e ficar à vontade.',
   'landing.f1.title': 'Escolha inteligente de fonte',

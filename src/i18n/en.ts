@@ -75,6 +75,38 @@ export const en = {
     'Everyone has their own profile, list and watch history, and your place is saved, so you can start on one screen and carry on later on another. Movies, series and anime each have a place of their own, with what is trending and what is coming soon.',
   'landing.about.how':
     'Create an account with your email and confirm it. Your account joins the waiting list until the owner approves it, which can take a little while. Once you are approved, sign in on the desktop app, choose a title and watch: the sources are already set up, and your subtitles and progress take care of themselves.',
+  'landing.cmp.title': 'Why use Couch Potatoes?',
+  'landing.cmp.sub': 'Made so it just plays, whatever your connection and your computer.',
+  'landing.cmp.col.feature': 'What matters',
+  'landing.cmp.col.others': 'Most free streaming sites',
+  'landing.cmp.1.feature': 'Your internet',
+  'landing.cmp.1.us':
+    'Measures your connection and picks the best quality it can play smoothly, and adapts while you watch.',
+  'landing.cmp.1.others': 'One fixed quality, so it keeps buffering on a slow connection.',
+  'landing.cmp.2.feature': 'Your computer',
+  'landing.cmp.2.us':
+    'Chooses sources your device can decode and converts the rest on the fly, so the picture and sound just work.',
+  'landing.cmp.2.others': 'Some files simply do not play, or play without sound.',
+  'landing.cmp.3.feature': 'Subtitles in sync',
+  'landing.cmp.3.us':
+    'Finds subtitles made for the exact file you are watching and can line them up with the dialogue by itself.',
+  'landing.cmp.3.others': 'Subtitles often drift, and fixing them is up to you.',
+  'landing.cmp.4.feature': 'Checked before you watch',
+  'landing.cmp.4.us':
+    'Tests the sound and subtitles first and swaps a bad source for the next one before you see it.',
+  'landing.cmp.4.others': 'You find out halfway through the film.',
+  'landing.cmp.5.feature': 'Starts fast',
+  'landing.cmp.5.us': 'Tries several sources at once and keeps the one that is ready first.',
+  'landing.cmp.5.others': 'One link: you wait, or it fails.',
+  'landing.cmp.6.feature': 'Your family’s place',
+  'landing.cmp.6.us':
+    'Each person has a profile, a list and a watch history, and carries on where they stopped on any screen.',
+  'landing.cmp.6.others': 'No profiles, and your place is easily lost.',
+  'landing.cmp.7.feature': 'Ads and cost',
+  'landing.cmp.7.us': 'No ads and nothing to pay.',
+  'landing.cmp.7.others': 'Often full of ads and pop-ups.',
+  'landing.cmp.note':
+    'The right-hand column describes how free streaming sites usually are, not any one in particular.',
   'landing.features.title': 'Made for the couch',
   'landing.features.sub': 'Everything you need to pick something and settle in.',
   'landing.f1.title': 'Smart source pick',

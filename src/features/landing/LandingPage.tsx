@@ -4,6 +4,7 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { PosterWall } from '@/features/auth/PosterWall';
 import { useI18n } from '@/i18n/i18n';
 import { Bento } from './home/Bento';
+import { Comparison } from './home/Comparison';
 import { HeroMockup } from './home/HeroMockup';
 import { Reveal } from './home/Reveal';
 import { webPlayerEnabled } from '@/lib/desktop';
@@ -100,6 +101,9 @@ export function LandingPage() {
               {t(lk('learn'))}
             </Link>
           </div>
+        </Reveal>
+        <Reveal>
+          <Comparison />
         </Reveal>
       </section>
 
