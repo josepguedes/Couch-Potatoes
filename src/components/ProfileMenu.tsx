@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/Avatar';
 import { NavIcon, type NavIconName } from '@/components/NavIcons';
@@ -6,6 +6,7 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { isAdminRole } from '@/features/admin/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { useMyProfile } from '@/features/profiles/hooks';
+import { ViewerContext } from '@/features/viewers/context';
 import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
@@ -15,6 +16,7 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
   const { t } = useI18n();
   const { user } = useAuth();
   const { data: profile } = useMyProfile();
+  const viewer = useContext(ViewerContext); // not there on the public pages
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
 
@@ -88,6 +90,21 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
                 {item.label}
               </Link>
             ))}
+            {variant === 'app' && viewer?.active && (
+              <button
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  viewer.switchViewer();
+                }}
+                className="hover:bg-surface-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium"
+              >
+                <Avatar name={viewer.active.name} size="sm" className="size-5! text-[9px]!" />
+                <span className="min-w-0 flex-1 truncate text-left">{t('viewers.switch')}</span>
+                <span className="text-muted max-w-24 truncate text-xs">{viewer.active.name}</span>
+              </button>
+            )}
             <div className="bg-border my-1.5 h-px" />
             <button
               type="button"

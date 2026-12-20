@@ -14,6 +14,8 @@ import { PlayerProvider } from '@/features/player/PlayerProvider';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { useViewers } from '@/features/viewers/context';
+import { ViewerPicker } from '@/features/viewers/ViewerPicker';
 
 type Item = { to: string; key: MessageKey; icon: NavIconName };
 
@@ -46,6 +48,7 @@ export function Layout() {
   const { t } = useI18n();
   useProfileLanguageSync();
   const { pathname } = useLocation();
+  const { needsPick } = useViewers();
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const onHome = pathname === '/home';
@@ -75,6 +78,7 @@ export function Layout() {
       <div className="min-h-dvh">
         <ScrollRestoration />
         <Snowfall />
+        {needsPick && <ViewerPicker />}
 
         {/* The menu stays hidden until asked for: the logo in the bar opens it. */}
         {open && (

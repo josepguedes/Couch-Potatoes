@@ -1,3 +1,4 @@
+import { ViewerProvider } from '@/features/viewers/ViewerProvider';
 import { Navigate, Outlet, useLocation, useSearchParams } from 'react-router-dom';
 import { FullScreenSpinner } from '@/components/ui/Spinner';
 import { useI18n } from '@/i18n/i18n';
@@ -15,7 +16,11 @@ export function RequireAuth() {
   if (!session) {
     return <Navigate to={loginPath(location.pathname + location.search)} replace />;
   }
-  return <Outlet />;
+  return (
+    <ViewerProvider>
+      <Outlet />
+    </ViewerProvider>
+  );
 }
 
 /** For /login and /signup: signed-in users go straight to where they were heading. */

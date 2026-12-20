@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/toast/toast';
 import { useUser } from '@/features/auth/auth-context';
+import { useActiveViewerId } from '@/features/viewers/context';
 import { useI18n } from '@/i18n/i18n';
 import type { MediaType, WatchlistItem, WatchProgress } from '@/lib/database.types';
 import {
@@ -15,17 +16,18 @@ import {
 } from './api';
 
 export const libraryKeys = {
-  watchlist: (userId: string) => ['library', userId, 'watchlist'] as const,
-  progress: (userId: string) => ['library', userId, 'progress'] as const,
+  watchlist: (viewerId: string | null) => ['library', viewerId, 'watchlist'] as const,
+  progress: (viewerId: string | null) => ['library', viewerId, 'progress'] as const,
 };
 
 // ─── Watchlist ────────────────────────────────────────────────────────────────
 
 export function useWatchlist() {
-  const user = useUser();
+  const viewerId = useActiveViewerId();
   return useQuery({
-    queryKey: libraryKeys.watchlist(user.id),
-    queryFn: () => fetchMyWatchlist(user.id),
+    queryKey: libraryKeys.watchlist(viewerId),
+    queryFn: () => fetchMyWatchlist(viewerId!),
+    enabled: Boolean(viewerId),
   });
 }
 
@@ -36,8 +38,9 @@ export function useInWatchlist(tmdbId: number, mediaType: MediaType): boolean {
 
 export function useToggleWatchlist() {
   const user = useUser();
+  const viewerId = useActiveViewerId() ?? '';
   const queryClient = useQueryClient();
-  const key = libraryKeys.watchlist(user.id);
+  const key = libraryKeys.watchlist(viewerId);
   const { t } = useI18n();
   const mutation = useMutation({
     mutationFn: ({
@@ -49,7 +52,9 @@ export function useToggleWatchlist() {
       mediaType: MediaType;
       add: boolean;
     }) =>
-      add ? addToWatchlist(tmdbId, mediaType) : removeFromWatchlist(user.id, tmdbId, mediaType),
+      add
+        ? addToWatchlist(viewerId, tmdbId, mediaType)
+        : removeFromWatchlist(viewerId, tmdbId, mediaType),
     onMutate: async ({ tmdbId, mediaType, add }) => {
       await queryClient.cancelQueries({ queryKey: key });
       const previous = queryClient.getQueryData<WatchlistItem[]>(key);
@@ -59,6 +64,7 @@ export function useToggleWatchlist() {
               {
                 id: -Date.now(),
                 user_id: user.id,
+                viewer_id: viewerId,
                 tmdb_id: tmdbId,
                 media_type: mediaType,
                 added_at: new Date().toISOString(),
@@ -95,10 +101,11 @@ export function useToggleWatchlist() {
 // ─── Continue watching ────────────────────────────────────────────────────────
 
 export function useMyProgress() {
-  const user = useUser();
+  const viewerId = useActiveViewerId();
   return useQuery({
-    queryKey: libraryKeys.progress(user.id),
-    queryFn: () => fetchMyProgress(user.id),
+    queryKey: libraryKeys.progress(viewerId),
+    queryFn: () => fetchMyProgress(viewerId!),
+    enabled: Boolean(viewerId),
   });
 }
 
@@ -110,8 +117,9 @@ export function useTitleProgress(tmdbId: number, mediaType: MediaType): WatchPro
 /** Writes progress and keeps the cached list in step (no refetch on every save). */
 export function useProgressWriter() {
   const user = useUser();
+  const viewerId = useActiveViewerId() ?? '';
   const queryClient = useQueryClient();
-  const key = libraryKeys.progress(user.id);
+  const key = libraryKeys.progress(viewerId);
 
   const patchCache = (fn: (old: WatchProgress[]) => WatchProgress[]) =>
     queryClient.setQueryData<WatchProgress[]>(key, (old = []) => fn(old));
@@ -119,21 +127,21 @@ export function useProgressWriter() {
   return {
     save: async (p: ProgressInput) => {
       patchCache((old) => [
-        { ...p, user_id: user.id, updated_at: new Date().toISOString() },
+        { ...p, user_id: user.id, viewer_id: viewerId, updated_at: new Date().toISOString() },
         ...old.filter((o) => !(o.tmdb_id === p.tmdb_id && o.media_type === p.media_type)),
       ]);
-      await saveProgress(user.id, p);
+      await saveProgress(user.id, viewerId, p);
     },
     remove: async (tmdbId: number, mediaType: MediaType) => {
       patchCache((old) => old.filter((o) => !(o.tmdb_id === tmdbId && o.media_type === mediaType)));
-      await deleteProgress(user.id, tmdbId, mediaType);
+      await deleteProgress(viewerId, tmdbId, mediaType);
     },
     markWatched: (
       tmdbId: number,
       mediaType: MediaType,
       season: number | null,
       episode: number | null,
-    ) => markWatched(user.id, tmdbId, mediaType, season, episode),
+    ) => markWatched(user.id, viewerId, tmdbId, mediaType, season, episode),
   };
 }
 

@@ -43,9 +43,17 @@ export type AdminStats = {
   recommendations: number;
 };
 
+export type Viewer = {
+  id: string;
+  account_id: string;
+  name: string;
+  created_at: string;
+};
+
 export type WatchlistItem = {
   id: number;
   user_id: string;
+  viewer_id: string;
   tmdb_id: number;
   media_type: MediaType;
   added_at: string;
@@ -54,6 +62,7 @@ export type WatchlistItem = {
 export type WatchHistoryItem = {
   id: number;
   user_id: string;
+  viewer_id: string;
   tmdb_id: number;
   media_type: MediaType;
   season: number | null;
@@ -74,6 +83,7 @@ export type Recommendation = {
 
 export type WatchProgress = {
   user_id: string;
+  viewer_id: string;
   tmdb_id: number;
   media_type: MediaType;
   season: number | null;
@@ -147,15 +157,19 @@ export type Database = {
       >;
       watchlist: Table<
         WatchlistItem,
-        Pick<WatchlistItem, 'tmdb_id' | 'media_type'> & { user_id?: string; added_at?: string }
+        Pick<WatchlistItem, 'tmdb_id' | 'media_type' | 'viewer_id'> & {
+          user_id?: string;
+          added_at?: string;
+        }
       >;
       watch_history: Table<
         WatchHistoryItem,
-        Pick<WatchHistoryItem, 'tmdb_id' | 'media_type'> &
+        Pick<WatchHistoryItem, 'tmdb_id' | 'media_type' | 'viewer_id'> &
           Partial<
             Pick<WatchHistoryItem, 'user_id' | 'season' | 'episode' | 'rating' | 'watched_at'>
           >
       >;
+      viewers: Table<Viewer, Pick<Viewer, 'name'>, Pick<Viewer, 'name'>>;
       recommendations: Table<
         Recommendation,
         Pick<Recommendation, 'tmdb_id' | 'media_type'> &
@@ -163,7 +177,7 @@ export type Database = {
       >;
       watch_progress: Table<
         WatchProgress,
-        Pick<WatchProgress, 'tmdb_id' | 'media_type'> &
+        Pick<WatchProgress, 'tmdb_id' | 'media_type' | 'viewer_id'> &
           Partial<
             Pick<
               WatchProgress,
@@ -192,6 +206,8 @@ export type Database = {
       admin_set_role: { Args: { target: string; new_role: AppRole }; Returns: undefined };
       admin_remove_user: { Args: { target: string }; Returns: undefined };
       admin_stats: { Args: Record<string, never>; Returns: AdminStats };
+      claim_stream: { Args: { device: string }; Returns: boolean };
+      release_stream: { Args: { device: string }; Returns: undefined };
       admin_reorder_addons: { Args: { ids: string[] }; Returns: undefined };
     };
     Enums: { media_type: MediaType; app_role: AppRole };
