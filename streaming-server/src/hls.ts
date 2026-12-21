@@ -134,6 +134,9 @@ class HlsSession {
       '-loglevel',
       'error',
       '-nostdin',
+      // Windows can't pause ffmpeg, so it would convert the whole film flat out and take
+      // the PC with it: there it reads at 3× playback speed after a first minute.
+      ...(canSignal ? [] : ['-readrate', '3', '-readrate_initial_burst', '60']),
       '-ss',
       String(startSec),
       '-copyts',

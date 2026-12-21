@@ -300,16 +300,24 @@ export async function fetchSubtitles(
     if (!cues.length && complete) throw new Error('No subtitles in the file');
     return { cues, complete };
   };
-  if (!serverUrl || isEmbeddedSubtitleUrl(url)) return get(url, 8_000);
+  if (isEmbeddedSubtitleUrl(url)) return get(url, 8_000);
 
-  // Straight from the host, but a blocked (CORS) or slow one must not cost seconds: the
-  // streaming server is asked too as soon as the first try fails, or hasn't answered in
-  // 1.5 s, and whichever returns a file first wins.
+  // Straight from the host, but a blocked (CORS) or slow one must not cost seconds: a proxy
+  // is asked too as soon as the first try fails, or hasn't answered in 1.5 s, and whichever
+  // returns a file first wins. The proxy is the streaming server, or the site's own one when
+  // this computer has no server (or its server can't reach the host).
   const loser = new AbortController();
   const direct = get(url, 8_000, loser.signal);
-  const viaServer = () => get(subtitleProxyUrl(serverUrl, url), 8_000, loser.signal);
+  const viaSite = () => get(`/api/subtitles?url=${encodeURIComponent(url)}`, 8_000, loser.signal);
+  const viaProxy = () =>
+    serverUrl
+      ? get(subtitleProxyUrl(serverUrl, url), 8_000, loser.signal).catch((err: unknown) => {
+          if (loser.signal.aborted) throw err;
+          return viaSite();
+        })
+      : viaSite();
   const hedge = new Promise<SubtitleFile>((resolve, reject) => {
-    const start = () => viaServer().then(resolve, reject);
+    const start = () => viaProxy().then(resolve, reject);
     const timer = setTimeout(start, 1_500);
     direct.catch((err: unknown) => {
       clearTimeout(timer);

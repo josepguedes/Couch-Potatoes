@@ -17,7 +17,7 @@
  *   GET  /health
  */
 import { createReadStream } from 'node:fs';
-import { mkdir, readdir, rm } from 'node:fs/promises';
+import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -501,10 +501,25 @@ const server = createServer((req, res) => {
 });
 
 // Leftovers from a crash or kill -9. Only folders this server creates are touched.
+// On Windows the app can't ask the server to stop (it is simply ended), so this happens on
+// every start there. It must neither delay nor break the start: a file held by an antivirus
+// can't be deleted. Folders are moved aside at once and deleted afterwards.
 await mkdir(config.dataDir, { recursive: true });
 for (const name of await readdir(config.dataDir)) {
-  if (name === 'hls' || name === 'subs' || /^[a-f0-9]{40}$/.test(name))
-    await rm(path.join(config.dataDir, name), { recursive: true, force: true });
+  if (!/^(trash-.+|hls|subs|[a-f0-9]{40})$/.test(name)) continue;
+  let target = path.join(config.dataDir, name);
+  if (!name.startsWith('trash-')) {
+    const aside = path.join(config.dataDir, `trash-${Date.now()}-${name}`);
+    await rename(target, aside).then(
+      () => (target = aside),
+      (err) => log(`leftover ${name}: ${String(err)}`),
+    );
+    // Not moved: leave it, a new stream may be about to use that folder.
+    if (target !== aside) continue;
+  }
+  rm(target, { recursive: true, force: true, maxRetries: 3 }).catch((err) =>
+    log(`leftover ${name}: ${String(err)}`),
+  );
 }
 server.listen(config.port, config.host, () => {
   log(`Couch Potatoes streaming server on http://${config.host}:${config.port}`);

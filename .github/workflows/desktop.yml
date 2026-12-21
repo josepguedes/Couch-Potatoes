@@ -63,6 +63,25 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not code-signed
         run: npx electron-builder ${{ matrix.args }} --publish never $ICON_ARGS
+      - name: Streaming server tests
+        working-directory: streaming-server
+        run: |
+          npm ci
+          npm test
+      - name: Check ffmpeg converts, at a limited speed, from the middle of a film
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: streaming-server
+        run: |
+          ff=node_modules/ffmpeg-static/ffmpeg.exe
+          "$ff" -loglevel error -f lavfi -i testsrc=size=640x360:rate=24 -f lavfi -i sine -t 600 -c:v libx264 -preset ultrafast -c:a aac "$RUNNER_TEMP/in.mkv"
+          start=$(date +%s)
+          "$ff" -loglevel error -nostdin -readrate 3 -readrate_initial_burst 60 -ss 300 -copyts -i "$RUNNER_TEMP/in.mkv" -to 420 -c:v libx264 -preset ultrafast -c:a aac -f mpegts "$RUNNER_TEMP/out.ts"
+          took=$(( $(date +%s) - start ))
+          echo "120 s of film in $took s"
+          test -s "$RUNNER_TEMP/out.ts"
+          # 60 s burst, then 60 s at 3x = about 20 s. No stall after the seek, and really limited.
+          test "$took" -ge 12 && test "$took" -le 60
       - name: Check the packaged streaming server starts
         shell: bash
         working-directory: desktop

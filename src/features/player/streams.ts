@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useEnabledAddons } from '@/features/addons/hooks';
 import { stremioType, supports, videoId, type StreamSubtitle } from '@/features/addons/stremio';
 import { checkServer, getServerUrl } from '@/features/addons/streamingServer';
+import { inDesktopApp } from '@/lib/desktop';
 import { searchSources } from './sourceSearch';
 import type { Addon } from '@/lib/database.types';
 import type { MediaKind } from '@/lib/tmdb/types';
@@ -114,7 +115,10 @@ export function useServerAvailable() {
   return useQuery({
     queryKey: ['streaming-server', getServerUrl()],
     queryFn: () => checkServer(getServerUrl()),
-    staleTime: 5 * 60 * 1000,
+    // "Not there" is never trusted for long: on a slow PC the desktop app's server is still
+    // starting (antivirus checking it) when the page first asks.
+    staleTime: (q) => (q.state.data ? 5 * 60 * 1000 : 0),
+    refetchInterval: (q) => (q.state.data === false ? (inDesktopApp ? 3_000 : 30_000) : false),
     retry: false,
   });
 }
