@@ -18,7 +18,7 @@ function write(key: string, a: Attempts) {
 }
 
 /** `wait` is the seconds left before the form can be sent again (0 when it can). */
-export function useAttemptLimit(name: 'login' | 'signup' | 'forgot') {
+export function useAttemptLimit(name: 'login' | 'signup' | 'forgot' | 'code') {
   const key = `cp.attempts.${name}`;
   const [attempts, setAttempts] = useState(() => read(key));
   const [now, setNow] = useState(() => Date.now());

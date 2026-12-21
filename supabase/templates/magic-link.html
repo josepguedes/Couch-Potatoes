@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<body style="margin:0;padding:0;background:#0b0d12;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#0b0d12" style="background:#0b0d12;">
+    <tr><td align="center" style="padding:32px 16px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#151923;border:1px solid #262b38;border-radius:24px;">
+        <tr><td align="center" style="padding:36px 32px 0;">
+          <img src="https://raw.githubusercontent.com/josepguedes/Couch-Potatoes/main/desktop/assets/icon.png" width="96" height="96" alt="Couch Potatoes" style="display:block;border:0;">
+          <p style="margin:12px 0 24px;color:#f4b544;font-size:13px;font-weight:700;letter-spacing:3px;">COUCH POTATOES</p>
+        </td></tr>
+        <tr><td align="center" style="padding:0 32px 36px;">
+          {{ if eq .Data.preferred_language "pt" }}
+            <h1 style="margin:0 0 12px;font-size:26px;line-height:1.3;color:#ffffff;">Olá, {{ .Data.display_name }}! 🍿</h1>
+            <p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:#b7bccb;">Escreve este código na app para entrares.</p>
+            <p style="margin:0 0 24px;font-size:36px;font-weight:700;letter-spacing:8px;color:#f4b544;">{{ .Token }}</p>
+            <p style="margin:0;font-size:13px;line-height:1.6;color:#8a90a2;"><a href="{{ .ConfirmationURL }}" style="color:#f4b544;">Ou entra pelo browser</a></p>
+            <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #262b38;font-size:13px;line-height:1.6;color:#8a90a2;">O código é válido durante 1 hora. Se não o pediste, ignora este email.</p>
+          {{ else }}
+            <h1 style="margin:0 0 12px;font-size:26px;line-height:1.3;color:#ffffff;">Hi, {{ .Data.display_name }}! 🍿</h1>
+            <p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:#b7bccb;">Type this code in the app to sign in.</p>
+            <p style="margin:0 0 24px;font-size:36px;font-weight:700;letter-spacing:8px;color:#f4b544;">{{ .Token }}</p>
+            <p style="margin:0;font-size:13px;line-height:1.6;color:#8a90a2;"><a href="{{ .ConfirmationURL }}" style="color:#f4b544;">Or sign in through the browser</a></p>
+            <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #262b38;font-size:13px;line-height:1.6;color:#8a90a2;">The code works for 1 hour. If you didn't ask for it, ignore this email.</p>
+          {{ end }}
+        </td></tr>
+      </table>
+      <p style="margin:20px 0 0;font-size:12px;color:#5d6375;">Couch Potatoes · Beta</p>
+    </td></tr>
+  </table>
+</body>
+</html>

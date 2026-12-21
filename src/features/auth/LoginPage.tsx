@@ -2,10 +2,10 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
-import { SuccessMark } from '@/components/ui/SuccessMark';
 import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
+import { CodeForm } from './CodeForm';
 import { authErrorKey } from './errors';
 import { inDesktopApp } from '@/lib/desktop';
 import { afterLoginPath } from './redirect';
@@ -13,7 +13,9 @@ import { markSignedIn } from './sessionPolicy';
 import { useAttemptLimit } from './useAttemptLimit';
 import { field, useFormStatus } from './useFormStatus';
 
-type Mode = 'password' | 'magic';
+type Mode = 'password' | 'code';
+/** Which email the code came from, so "send again" repeats the same one. */
+type Sent = { email: string; kind: 'signin' | 'signup' };
 
 export function LoginPage() {
   const { t } = useI18n();
@@ -21,8 +23,17 @@ export function LoginPage() {
   const [params] = useSearchParams();
   const next = afterLoginPath(params.get('next'), inDesktopApp);
   const [mode, setMode] = useState<Mode>('password');
-  const { status, loading, start, fail, done, reset } = useFormStatus();
+  const { status, loading, start, fail, reset } = useFormStatus();
   const limit = useAttemptLimit('login');
+  const [sent, setSent] = useState<Sent | null>(null);
+
+  const sendCode = ({ email, kind }: Sent) =>
+    kind === 'signup'
+      ? supabase.auth.resend({ type: 'signup', email })
+      : supabase.auth.signInWithOtp({
+          email,
+          options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${next}` },
+        });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,21 +52,29 @@ export function LoginPage() {
         markSignedIn();
         navigate(next, { replace: true });
       } else {
-        const { error } = await supabase.auth.signInWithOtp({
-          email,
-          options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${next}` },
-        });
+        const { error } = await sendCode({ email, kind: 'signin' });
         if (error) throw error;
-        done();
+        reset();
+        setSent({ email, kind: 'signin' });
       }
     } catch (err) {
+      const key = authErrorKey(err);
+      // Right password, address never confirmed: send a fresh code and ask for it here.
+      if (key === 'auth.error.emailNotConfirmed') {
+        const { error } = await sendCode({ email, kind: 'signup' });
+        if (error) return fail(authErrorKey(error));
+        reset();
+        setSent({ email, kind: 'signup' });
+        return;
+      }
       limit.count();
-      fail(authErrorKey(err));
+      fail(key);
     }
   }
 
   const switchMode = (m: Mode) => {
     setMode(m);
+    setSent(null);
     reset();
   };
 
@@ -70,10 +89,10 @@ export function LoginPage() {
         <span
           aria-hidden
           className={`bg-surface-2 absolute inset-y-1 left-1 w-[calc(50%-0.25rem)] rounded-md shadow transition-transform duration-300 ease-out ${
-            mode === 'magic' ? 'translate-x-full' : ''
+            mode === 'code' ? 'translate-x-full' : ''
           }`}
         />
-        {(['password', 'magic'] as const).map((m) => (
+        {(['password', 'code'] as const).map((m) => (
           <button
             key={m}
             type="button"
@@ -84,13 +103,18 @@ export function LoginPage() {
               mode === m ? 'text-text' : 'text-muted hover:text-text'
             }`}
           >
-            {t(m === 'password' ? 'auth.login.withPassword' : 'auth.login.withMagicLink')}
+            {t(m === 'password' ? 'auth.login.withPassword' : 'auth.login.withCode')}
           </button>
         ))}
       </div>
 
-      {status.kind === 'done' ? (
-        <SuccessMark title={t('auth.done')}>{t('auth.login.magicLinkSent')}</SuccessMark>
+      {sent ? (
+        <CodeForm
+          email={sent.email}
+          next={next}
+          onResend={() => sendCode(sent)}
+          onBack={() => setSent(null)}
+        />
       ) : (
         <form onSubmit={onSubmit} className="cp-stagger flex flex-col gap-4" noValidate={false}>
           <TextField
@@ -119,7 +143,7 @@ export function LoginPage() {
           )}
 
           <Button type="submit" loading={loading} disabled={limit.wait > 0}>
-            {t(mode === 'password' ? 'auth.login.submit' : 'auth.login.sendLink')}
+            {t(mode === 'password' ? 'auth.login.submit' : 'auth.login.sendCode')}
           </Button>
 
           {mode === 'password' && (

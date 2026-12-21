@@ -3,10 +3,10 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { StrengthMeter } from '@/components/ui/StrengthMeter';
-import { SuccessMark } from '@/components/ui/SuccessMark';
 import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
+import { CodeForm } from './CodeForm';
 import { authErrorKey } from './errors';
 import { inDesktopApp } from '@/lib/desktop';
 import { afterLoginPath } from './redirect';
@@ -19,23 +19,19 @@ export function SignupPage() {
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const next = afterLoginPath(params.get('next'), inDesktopApp);
-  const { status, loading, start, fail, done } = useFormStatus();
+  const { status, loading, start, fail, reset } = useFormStatus();
   const limit = useAttemptLimit('signup');
   const [mismatch, setMismatch] = useState(false);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [sentTo, setSentTo] = useState('');
-  const [resent, setResent] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
 
-  async function resend() {
-    setResent('sending');
-    const { error } = await supabase.auth.resend({
+  const resend = () =>
+    supabase.auth.resend({
       type: 'signup',
       email: sentTo,
       options: { emailRedirectTo: `${window.location.origin}${next}` },
     });
-    setResent(error ? 'failed' : 'sent');
-  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -70,8 +66,8 @@ export function SignupPage() {
         markSignedIn();
         navigate(next, { replace: true });
       } else {
+        reset();
         setSentTo(email);
-        done();
       }
     } catch (err) {
       fail(authErrorKey(err));
@@ -85,22 +81,8 @@ export function SignupPage() {
         <p className="text-muted mt-1 text-sm">{t('auth.signup.subtitle')}</p>
       </div>
 
-      {status.kind === 'done' ? (
-        <div className="flex flex-col gap-4">
-          <SuccessMark title={t('auth.signup.confirmTitle')}>
-            {t('auth.signup.checkEmail', { email: sentTo })}
-          </SuccessMark>
-          {resent === 'sent' && <Alert tone="success">{t('auth.signup.resent')}</Alert>}
-          {resent === 'failed' && <Alert tone="error">{t('auth.error.rateLimit')}</Alert>}
-          <Button
-            variant="secondary"
-            loading={resent === 'sending'}
-            disabled={resent === 'sent'}
-            onClick={() => void resend()}
-          >
-            {t('auth.signup.resend')}
-          </Button>
-        </div>
+      {sentTo ? (
+        <CodeForm email={sentTo} next={next} onResend={resend} onBack={() => setSentTo('')} />
       ) : (
         <form onSubmit={onSubmit} className="cp-stagger flex flex-col gap-4">
           <TextField
