@@ -12,6 +12,7 @@ const API_ROUTES: [RegExp, string][] = [
   [/^\/api\/imdb-rating$/, '/api/imdb-rating.ts'],
   [/^\/api\/news$/, '/api/news.ts'],
   [/^\/api\/subtitles$/, '/api/subtitles.ts'],
+  [/^\/api\/notify$/, '/api/notify.ts'],
 ];
 
 /**
@@ -38,7 +39,15 @@ function vercelApiDev(): Plugin {
             res.statusCode = 405;
             return res.end();
           }
-          const response = await handler(new Request(url, { method: req.method }));
+          const chunks: Buffer[] = [];
+          for await (const chunk of req) chunks.push(chunk as Buffer);
+          const response = await handler(
+            new Request(url, {
+              method: req.method,
+              headers: req.headers as Record<string, string>,
+              body: chunks.length ? Buffer.concat(chunks) : undefined,
+            }),
+          );
           res.statusCode = response.status;
           response.headers.forEach((value, key) => res.setHeader(key, value));
           res.end(Buffer.from(await response.arrayBuffer()));

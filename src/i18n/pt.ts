@@ -414,6 +414,30 @@ export const pt: Record<MessageKey, string> = {
   'auth.verified.title': 'Email verificado',
   'auth.verified.body': 'Está tudo certo. Se começaste na app, já podes voltar para lá.',
   'auth.verified.continue': 'Continuar',
+  'access.title': 'Pedido de acesso',
+  'access.status': 'Ver o meu pedido',
+  'access.sent.title': 'Pedido enviado',
+  'access.sent.body': 'Fica à espera da resposta. Recebes um email quando o dono decidir.',
+  'access.ok': 'Está bem',
+  'download.locked.none':
+    'A tua conta ainda não pediu acesso. Pede para poderes descarregar a app.',
+  'profile.approval.none': 'Sem pedido',
+  'profile.approval.none.body': 'Ainda não pediste acesso à app.',
+  'pending.none.title': 'Olá {name}!',
+  'pending.none.body': 'A tua conta está criada. Pede acesso para poderes usar a app.',
+  'pending.requested.title': 'Olá {name}, estás na lista!',
+  'pending.requested.body': 'O teu pedido aguarda o dono. Recebes um email quando houver resposta.',
+  'pending.rejected.title': 'Olá {name}',
+  'pending.rejected.body':
+    'O teu pedido de acesso não foi aceite. Se achas que é engano, usa a página de Suporte no site.',
+  'admin.access.none': 'Ainda não pediu acesso',
+  'admin.access.rejected': 'Rejeitado',
+  'admin.emailFailed':
+    'A decisão ficou registada, mas o email não foi enviado. Verifica SMTP_USER e SMTP_PASS no Vercel.',
+  'admin.confirmBan':
+    'Banir {name}? A conta e os dados são apagados e a pessoa recebe um email. Não é possível desfazer.',
+  'admin.confirmReject':
+    'Rejeitar {name}? Mantém a conta, sem downloads, e recebe um email. Podes aceitar mais tarde.',
   'auth.code.sentTo': 'Enviámos um código para {email}. Escreve-o aqui. Vê também o spam.',
   'auth.code.label': 'Código do email',
   'auth.code.submit': 'Confirmar',
@@ -500,9 +524,6 @@ export const pt: Record<MessageKey, string> = {
   'role.admin': 'Admin',
   'role.member': 'Membro',
   'role.pending': 'Pendente',
-  'pending.title': 'Olá {name}, estás na lista!',
-  'pending.body':
-    'A tua conta aguarda aprovação do dono da família. Terás acesso assim que fores aprovado.',
   'pending.check': 'Verificar novamente',
   'role.banned': 'Banido',
   'banned.title': 'Olá {name}, o teu acesso está suspenso',
@@ -511,8 +532,6 @@ export const pt: Record<MessageKey, string> = {
   'admin.stats.banned': 'Banidos',
   'admin.ban': 'Banir',
   'admin.unban': 'Desbanir',
-  'admin.confirmBan':
-    'Banir {name}? Perde o acesso de imediato, mas os dados ficam guardados e podes desbanir mais tarde.',
   'admin.search': 'Procurar por nome ou email',
   'admin.filter.all': 'Todos',
   'admin.noResults': 'Ninguém corresponde à pesquisa.',
@@ -556,8 +575,6 @@ export const pt: Record<MessageKey, string> = {
   'admin.nav.diagnose': 'Verificar um título',
   'admin.title': 'Backoffice',
   'admin.backToSite': 'Voltar ao site',
-  'admin.confirmReject':
-    'Rejeitar {name}? Vai ver "Rejeitado" no perfil e podes aceitar mais tarde.',
   'admin.accept': 'Aceitar',
   'admin.subtitle': 'Aprova novos registos, gere os membros da família e instala addons.',
   'admin.tabs.members': 'Membros',

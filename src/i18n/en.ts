@@ -400,6 +400,31 @@ export const en = {
   'auth.verified.title': 'Email verified',
   'auth.verified.body': 'All set. If you started in the app, you can go back to it.',
   'auth.verified.continue': 'Continue',
+  'access.title': 'Access request',
+  'access.status': 'See my request',
+  'access.sent.title': 'Request sent',
+  'access.sent.body': "Now wait for the answer. You'll get an email when the owner decides.",
+  'access.ok': 'OK',
+  'download.locked.none':
+    "Your account hasn't asked for access yet. Ask so you can download the app.",
+  'profile.approval.none': 'Not requested',
+  'profile.approval.none.body': "You haven't asked for access to the app yet.",
+  'pending.none.title': 'Hi {name}!',
+  'pending.none.body': 'Your account is ready. Ask for access to use the app.',
+  'pending.requested.title': 'Hi {name}, you’re on the list!',
+  'pending.requested.body':
+    "Your request is waiting for the owner. You'll get an email with the answer.",
+  'pending.rejected.title': 'Hi {name}',
+  'pending.rejected.body':
+    'Your request for access was not accepted. If you think this is a mistake, use the Support page on the website.',
+  'admin.access.none': "Hasn't asked for access",
+  'admin.access.rejected': 'Rejected',
+  'admin.emailFailed':
+    'The decision was saved, but the email did not go out. Check SMTP_USER and SMTP_PASS in Vercel.',
+  'admin.confirmBan':
+    'Ban {name}? The account and its data are deleted and they get an email. This cannot be undone.',
+  'admin.confirmReject':
+    'Reject {name}? They keep the account, without downloads, and get an email. You can accept them later.',
   'auth.code.sentTo': 'We sent a code to {email}. Type it here. Check the spam folder too.',
   'auth.code.label': 'Code from the email',
   'auth.code.submit': 'Confirm',
@@ -485,9 +510,6 @@ export const en = {
   'role.admin': 'Admin',
   'role.member': 'Member',
   'role.pending': 'Pending',
-  'pending.title': 'Hi {name}, you’re on the list!',
-  'pending.body':
-    'Your account is waiting for approval from the family owner. You’ll get access as soon as they approve you.',
   'pending.check': 'Check again',
   'role.banned': 'Banned',
   'banned.title': 'Hi {name}, your access is suspended',
@@ -496,8 +518,6 @@ export const en = {
   'admin.stats.banned': 'Banned',
   'admin.ban': 'Ban',
   'admin.unban': 'Unban',
-  'admin.confirmBan':
-    'Ban {name}? They will lose access immediately, but their data is kept and you can unban them later.',
   'admin.search': 'Search by name or email',
   'admin.filter.all': 'All',
   'admin.noResults': 'No one matches your search.',
@@ -541,8 +561,6 @@ export const en = {
   'admin.nav.diagnose': 'Check a title',
   'admin.title': 'Back office',
   'admin.backToSite': 'Back to site',
-  'admin.confirmReject':
-    'Reject {name}? They will see "Rejected" on their profile, and you can accept them later.',
   'admin.accept': 'Accept',
   'admin.subtitle': 'Approve new sign-ups, manage family members and install addons.',
   'admin.tabs.members': 'Members',

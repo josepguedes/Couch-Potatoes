@@ -1,3 +1,4 @@
+import { JoinButton } from '@/features/access/JoinButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AppleIcon, WindowsIcon } from '@/components/PlatformIcons';
@@ -90,21 +91,20 @@ export function DownloadPage() {
             >
               {t(lk('dl.mac.intel'))}
             </DownloadLink>
-            {(access === 'guest' || access === 'pending' || access === 'rejected') && (
+            {access !== 'member' && access !== 'loading' && (
               <div
                 id="access"
                 role="status"
                 className="border-accent/40 bg-accent/10 flex max-w-lg flex-col gap-3 rounded-2xl border p-4"
               >
                 <p className="text-sm leading-relaxed">{t(`download.locked.${access}`)}</p>
+                {access === 'none' && <JoinButton className={primaryBtn} />}
                 {access === 'guest' && (
                   <div className="flex flex-wrap gap-2">
                     <Link to={loginPath('/download')} className={primaryBtn}>
                       {t(lk('nav.signin'))}
                     </Link>
-                    <Link to="/signup" className={secondaryBtn}>
-                      {t(lk('hero.join'))}
-                    </Link>
+                    <JoinButton className={secondaryBtn} />
                   </div>
                 )}
               </div>

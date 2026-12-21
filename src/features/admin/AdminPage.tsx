@@ -5,12 +5,13 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
+import { accessOf } from '@/features/access/access';
 import { useUser } from '@/features/auth/auth-context';
 import { useMyProfile } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import type { AdminStats, AdminUser, AppRole } from '@/lib/database.types';
-import { useAdminStats, useAdminUsers, useRemoveUser, useSetRole } from './hooks';
+import { useAdminStats, useAdminUsers, useDecide, useRemoveUser, useSetRole } from './hooks';
 import { assignableRoles, canRemove } from './permissions';
 
 const WEEK = 7 * 24 * 3600 * 1000;
@@ -33,17 +34,20 @@ function errorText(err: unknown): string {
 type Mutations = {
   setRole: ReturnType<typeof useSetRole>;
   remove: ReturnType<typeof useRemoveUser>;
+  decide: ReturnType<typeof useDecide>;
 };
 
 const isBusy = (m: Mutations, id: string) =>
   (m.setRole.isPending && m.setRole.variables?.id === id) ||
-  (m.remove.isPending && m.remove.variables === id);
+  (m.remove.isPending && m.remove.variables === id) ||
+  (m.decide.isPending && m.decide.variables?.id === id);
 
 export function AdminPage() {
   const { t } = useI18n();
   const setRole = useSetRole();
   const remove = useRemoveUser();
-  const mutationError = setRole.error ?? remove.error;
+  const decide = useDecide();
+  const mutationError = setRole.error ?? remove.error ?? decide.error;
 
   return (
     <div className="flex flex-col gap-8">
@@ -54,7 +58,8 @@ export function AdminPage() {
           <span className="text-xs opacity-80">{errorText(mutationError)}</span>
         </Alert>
       )}
-      <Users setRole={setRole} remove={remove} />
+      {decide.data && !decide.data.emailed && <Alert tone="error">{t('admin.emailFailed')}</Alert>}
+      <Users setRole={setRole} remove={remove} decide={decide} />
     </div>
   );
 }
@@ -134,11 +139,11 @@ function Users(m: Mutations) {
     );
   }
 
-  const pending = users.filter((u) => u.role === 'pending');
-  const others = users.filter((u) => u.role !== 'pending');
+  const pending = users.filter((u) => accessOf(u) === 'requested');
+  const others = users.filter((u) => accessOf(u) !== 'requested');
 
   const approveAll = () => {
-    for (const u of pending) m.setRole.mutate({ id: u.id, role: 'member' });
+    for (const u of pending) m.decide.mutate({ id: u.id, action: 'accept' });
   };
 
   return (
@@ -190,7 +195,7 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
           <p className="truncate font-semibold">{user.display_name}</p>
           <p className="text-muted truncate text-sm">{user.email}</p>
           <p className="text-muted text-xs">
-            {t('admin.signedUp', { date: date(user.created_at) })}
+            {t('admin.signedUp', { date: date(user.access_requested_at) })}
             {!user.email_confirmed && <> · {t('admin.emailNotConfirmed')}</>}
           </p>
         </div>
@@ -199,7 +204,7 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
         <Button
           className="flex-1"
           disabled={busy}
-          onClick={() => m.setRole.mutate({ id: user.id, role: 'member' })}
+          onClick={() => m.decide.mutate({ id: user.id, action: 'accept' })}
         >
           {t('admin.accept')}
         </Button>
@@ -209,7 +214,7 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
           disabled={busy}
           onClick={() =>
             confirmText(t, 'admin.confirmReject', user.display_name) &&
-            m.setRole.mutate({ id: user.id, role: 'banned' })
+            m.decide.mutate({ id: user.id, action: 'reject' })
           }
         >
           {t('admin.reject')}
@@ -219,7 +224,7 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
   );
 }
 
-const FILTERS = ['all', 'admin', 'member', 'banned'] as const;
+const FILTERS = ['all', 'admin', 'member', 'rejected'] as const;
 type Filter = (typeof FILTERS)[number];
 
 function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
@@ -232,7 +237,8 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
     const q = query.trim().toLowerCase();
     return users.filter((u) => {
       if (filter === 'admin' && u.role !== 'admin' && u.role !== 'owner') return false;
-      if (filter !== 'all' && filter !== 'admin' && u.role !== filter) return false;
+      if (filter === 'member' && u.role !== 'member') return false;
+      if (filter === 'rejected' && !['rejected', 'banned'].includes(accessOf(u))) return false;
       return !q || u.display_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
     });
   }, [users, query, filter]);
@@ -266,7 +272,11 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
                   : 'border-border text-muted hover:text-text'
               }`}
             >
-              {f === 'all' ? t('admin.filter.all') : t(`role.${f}`)}
+              {f === 'all'
+                ? t('admin.filter.all')
+                : f === 'rejected'
+                  ? t('profile.approval.rejected')
+                  : t(`role.${f}`)}
             </button>
           ))}
         </div>
@@ -298,7 +308,12 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
   const removable = !isMe && canRemove(callerRole, user.role);
   const busy = isBusy(m, user.id);
   const banned = user.role === 'banned';
-  const canBan = roles.includes('banned') && !banned;
+  const access = accessOf(user);
+  // No access yet: accepting goes through the button, so the person gets the email.
+  const outside = access !== 'member';
+  const canAccept = outside && roles.length > 0;
+  // Banning deletes the account, so it follows the rules for removing one.
+  const canBan = removable;
   const active = !!user.last_sign_in_at && now - new Date(user.last_sign_in_at).getTime() < WEEK;
 
   return (
@@ -333,7 +348,7 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
       </div>
 
       <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-        {roles.length > 0 && !banned ? (
+        {roles.length > 0 && !outside ? (
           <select
             aria-label={t('admin.role')}
             value={user.role}
@@ -348,13 +363,18 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
             ))}
           </select>
         ) : (
-          <RoleBadge role={user.role} />
+          <>
+            <RoleBadge role={user.role} />
+            {(access === 'none' || access === 'rejected') && (
+              <span className="text-muted text-xs">{t(`admin.access.${access}`)}</span>
+            )}
+          </>
         )}
-        {banned && roles.length > 0 && (
+        {canAccept && (
           <Button
             variant="secondary"
             disabled={busy}
-            onClick={() => m.setRole.mutate({ id: user.id, role: 'member' })}
+            onClick={() => m.decide.mutate({ id: user.id, action: 'accept' })}
           >
             {t('admin.accept')}
           </Button>
@@ -365,7 +385,7 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
             disabled={busy}
             onClick={() =>
               confirmText(t, 'admin.confirmBan', user.display_name) &&
-              m.setRole.mutate({ id: user.id, role: 'banned' })
+              m.decide.mutate({ id: user.id, action: 'ban' })
             }
           >
             🚫 {t('admin.ban')}

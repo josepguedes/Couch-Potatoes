@@ -1,3 +1,4 @@
+import { JoinButton } from '@/features/access/JoinButton';
 import { Link } from 'react-router-dom';
 import { useI18n } from '@/i18n/i18n';
 import { Card, IconBadge } from './cards';
@@ -46,9 +47,7 @@ export function HowSteps() {
         ))}
       </ol>
       <div className="mt-10 flex flex-wrap justify-center gap-3">
-        <Link to="/signup" className={primaryBtn}>
-          {t(lk('hero.join'))}
-        </Link>
+        <JoinButton className={primaryBtn} />
         <Link to="/login" className={secondaryBtn}>
           {t(lk('nav.signin'))}
         </Link>

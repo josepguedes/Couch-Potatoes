@@ -2,6 +2,7 @@ import { Navigate, Outlet, useLocation } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { FullScreenSpinner } from '@/components/ui/Spinner';
+import { accessOf } from '@/features/access/access';
 import { useMyProfile } from '@/features/profiles/hooks';
 import { useI18n } from '@/i18n/i18n';
 import { homePath, inDesktopApp, webPlayerEnabled } from '@/lib/desktop';
@@ -38,7 +39,8 @@ export function RequireMember() {
   }
   // The desktop app is for approved accounts only.
   if (profile.role === 'banned') return <BannedPage name={profile.display_name} />;
-  if (profile.role === 'pending') return <PendingApprovalPage name={profile.display_name} />;
+  if (profile.role === 'pending')
+    return <PendingApprovalPage name={profile.display_name} access={accessOf(profile)} />;
   return <Outlet />;
 }
 

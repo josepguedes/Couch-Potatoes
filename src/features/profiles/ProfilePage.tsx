@@ -3,6 +3,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/Avatar';
 import { RoleBadge } from '@/components/RoleBadge';
+import { accessOf, type Access } from '@/features/access/access';
+import { useRequestAccess } from '@/features/access/useRequestAccess';
 import { isAdminRole } from '@/features/admin/permissions';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
@@ -81,7 +83,7 @@ export function ProfilePage() {
       <div className="grid items-start gap-5 sm:gap-6 lg:grid-cols-[1fr_21rem]">
         {/* The approval comes first on a phone, and sits on the side on a computer. */}
         <div className="flex flex-col gap-5 sm:gap-6 lg:sticky lg:top-24 lg:order-2">
-          <ApprovalCard role={profile.role} />
+          <ApprovalCard access={accessOf(profile)} />
           {isAdminRole(profile.role) && !inDesktopApp && (
             <Link
               to="/admin"
@@ -159,16 +161,22 @@ function ProfileHero({
   );
 }
 
-type Decision = 'pending' | 'accepted' | 'rejected';
+type Decision = 'none' | 'pending' | 'accepted' | 'rejected';
 
-/** The owner decides: waiting → accepted, or rejected. The role in the database is the truth. */
-function decisionOf(role: AppRole): Decision {
-  if (role === 'pending') return 'pending';
-  if (role === 'banned') return 'rejected';
-  return 'accepted';
-}
+const DECISIONS: Record<Access, Decision> = {
+  none: 'none',
+  requested: 'pending',
+  member: 'accepted',
+  rejected: 'rejected',
+  banned: 'rejected',
+};
 
 const DECISION_STYLE: Record<Decision, { pill: string; dot: string; ring: string }> = {
+  none: {
+    pill: 'border-border bg-surface-2 text-muted',
+    dot: 'bg-accent',
+    ring: 'border-border',
+  },
   pending: {
     pill: 'border-orange-500/40 bg-orange-500/15 text-orange-300',
     dot: 'bg-orange-400',
@@ -186,11 +194,13 @@ const DECISION_STYLE: Record<Decision, { pill: string; dot: string; ring: string
   },
 };
 
-function ApprovalCard({ role }: { role: AppRole }) {
+function ApprovalCard({ access }: { access: Access }) {
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [checking, setChecking] = useState(false);
-  const decision = decisionOf(role);
+  const request = useRequestAccess();
+  const decision = DECISIONS[access];
+  const asked = decision !== 'none';
   const style = DECISION_STYLE[decision];
 
   async function checkAgain() {
@@ -200,14 +210,16 @@ function ApprovalCard({ role }: { role: AppRole }) {
   }
 
   const steps: { key: MessageKey; state: 'done' | 'now' | 'todo' }[] = [
-    { key: 'profile.approval.step.sent', state: 'done' },
+    { key: 'profile.approval.step.sent', state: asked ? 'done' : 'now' },
     {
       key: 'profile.approval.step.review',
-      state: decision === 'pending' ? 'now' : 'done',
+      state: !asked ? 'todo' : decision === 'pending' ? 'now' : 'done',
     },
     {
-      key: `profile.approval.step.${decision}` as MessageKey,
-      state: decision === 'pending' ? 'todo' : 'now',
+      key: (asked && decision !== 'pending'
+        ? `profile.approval.step.${decision}`
+        : 'profile.approval.step.pending') as MessageKey,
+      state: !asked || decision === 'pending' ? 'todo' : 'now',
     },
   ];
 
@@ -261,6 +273,18 @@ function ApprovalCard({ role }: { role: AppRole }) {
       </ol>
 
       <p className="text-muted text-sm leading-relaxed">{t(`profile.approval.${decision}.body`)}</p>
+      {decision === 'none' && (
+        <>
+          {request.isError && <Alert tone="error">{t('error.generic')}</Alert>}
+          <Button
+            loading={request.isPending}
+            onClick={() => request.mutate()}
+            className="mt-4 w-full"
+          >
+            {t('landing.hero.join')}
+          </Button>
+        </>
+      )}
       {decision === 'pending' && (
         <Button variant="secondary" loading={checking} onClick={checkAgain} className="mt-4 w-full">
           {t('pending.check')}

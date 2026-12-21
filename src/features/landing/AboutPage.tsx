@@ -1,3 +1,4 @@
+import { JoinButton } from '@/features/access/JoinButton';
 import { Link } from 'react-router-dom';
 import { useI18n } from '@/i18n/i18n';
 import { tmdbImage } from '@/lib/tmdb/images';
@@ -77,9 +78,7 @@ export function AboutPage() {
           <h2 className={sectionTitle}>{t(lk('how.title'))}</h2>
           <p className={prose}>{t(lk('about.how'))}</p>
           <div className="mt-2 flex flex-wrap justify-center gap-3">
-            <Link to="/signup" className={primaryBtn}>
-              {t(lk('hero.join'))}
-            </Link>
+            <JoinButton className={primaryBtn} />
             <Link to="/login" className={secondaryBtn}>
               {t(lk('nav.signin'))}
             </Link>

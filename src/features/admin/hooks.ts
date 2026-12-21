@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { AppRole } from '@/lib/database.types';
 import { profileKeys } from '@/features/profiles/hooks';
-import { fetchStats, fetchUsers, removeUser, setRole } from './api';
+import { decide, fetchStats, fetchUsers, removeUser, setRole, type Decision } from './api';
 
 export const adminKeys = {
   users: ['admin', 'users'] as const,
@@ -35,4 +35,12 @@ export function useSetRole() {
 export function useRemoveUser() {
   const invalidate = useInvalidateAdmin();
   return useMutation({ mutationFn: removeUser, onSettled: invalidate });
+}
+
+export function useDecide() {
+  const invalidate = useInvalidateAdmin();
+  return useMutation({
+    mutationFn: ({ id, action }: { id: string; action: Decision }) => decide(id, action),
+    onSettled: invalidate,
+  });
 }

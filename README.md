@@ -41,7 +41,7 @@ Pick a title and press play. Couch Potatoes finds a source that works, lines up 
 ## How to get in
 
 1. **Create an account** with your email and confirm it.
-2. **Join the waiting list.** Your account waits until the owner approves it. This can take a little while.
+2. **Join the waiting list.** Press the button to ask for access, then wait for the owner's answer, which arrives by email.
 3. **Get approved**, then sign in on the website or in the desktop app.
 4. **Press play.**
 

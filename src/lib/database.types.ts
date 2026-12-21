@@ -18,6 +18,8 @@ export type Profile = {
   avatar_url: string | null;
   preferred_language: Language;
   role: AppRole;
+  access_requested_at: string | null;
+  access_rejected_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -32,6 +34,9 @@ export type AdminUser = {
   created_at: string;
   last_sign_in_at: string | null;
   email_confirmed: boolean;
+  preferred_language: Language;
+  access_requested_at: string | null;
+  access_rejected_at: string | null;
 };
 
 export type AdminStats = {
@@ -205,6 +210,8 @@ export type Database = {
       admin_list_users: { Args: Record<string, never>; Returns: AdminUser[] };
       admin_set_role: { Args: { target: string; new_role: AppRole }; Returns: undefined };
       admin_remove_user: { Args: { target: string }; Returns: undefined };
+      request_access: { Args: Record<string, never>; Returns: undefined };
+      admin_reject_access: { Args: { target: string }; Returns: undefined };
       admin_stats: { Args: Record<string, never>; Returns: AdminStats };
       claim_stream: { Args: { device: string }; Returns: boolean };
       release_stream: { Args: { device: string }; Returns: undefined };

@@ -1,3 +1,4 @@
+import { JoinButton } from '@/features/access/JoinButton';
 import { Link } from 'react-router-dom';
 import { AppleIcon, TvIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { PosterWall } from '@/features/auth/PosterWall';
@@ -59,9 +60,7 @@ export function LandingPage() {
               <Link to={webCta.to} className={`${primaryBtn} px-7 py-3.5 text-base`}>
                 {t(webCta.key)} →
               </Link>
-              <Link to="/signup" className={`${secondaryBtn} px-6 py-3.5 text-base`}>
-                {t(lk('hero.join'))}
-              </Link>
+              <JoinButton className={`${secondaryBtn} px-6 py-3.5 text-base`} />
             </div>
             <div className="text-muted flex items-center gap-3 text-xs">
               <span className="flex items-center gap-2">
@@ -147,9 +146,7 @@ export function LandingPage() {
             ))}
           </ol>
           <Reveal className="mt-12 flex flex-wrap justify-center gap-3">
-            <Link to="/signup" className={primaryBtn}>
-              {t(lk('hero.join'))}
-            </Link>
+            <JoinButton className={primaryBtn} />
             <Link to="/login" className={secondaryBtn}>
               {t(lk('nav.signin'))}
             </Link>
