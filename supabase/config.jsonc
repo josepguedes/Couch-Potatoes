@@ -274,7 +274,7 @@
       // The hosted project does not read this file: copy these into the dashboard too.
       "template": {
         "confirmation": {
-          "subject": "Couch Potatoes: {{ .Token }}",
+          "subject": "Couch Potatoes: confirma o teu email",
           "content_path": "./supabase/templates/confirm-signup.html",
         },
         "magic_link": {

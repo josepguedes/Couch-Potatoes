@@ -6,12 +6,13 @@ import { StrengthMeter } from '@/components/ui/StrengthMeter';
 import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
-import { CodeForm } from './CodeForm';
+import { awaitEmail, emailRedirect } from './emailLink';
 import { authErrorKey } from './errors';
 import { inDesktopApp } from '@/lib/desktop';
 import { afterLoginPath } from './redirect';
 import { markSignedIn } from './sessionPolicy';
 import { useAttemptLimit } from './useAttemptLimit';
+import { WaitingForEmail } from './WaitingForEmail';
 import { field, MIN_PASSWORD_LENGTH, useFormStatus } from './useFormStatus';
 
 export function SignupPage() {
@@ -30,7 +31,7 @@ export function SignupPage() {
     supabase.auth.resend({
       type: 'signup',
       email: sentTo,
-      options: { emailRedirectTo: `${window.location.origin}${next}` },
+      options: { emailRedirectTo: emailRedirect(next) },
     });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -52,7 +53,7 @@ export function SignupPage() {
         password,
         options: {
           data: { display_name: field(form, 'displayName').trim(), preferred_language: lang },
-          emailRedirectTo: `${window.location.origin}${next}`,
+          emailRedirectTo: emailRedirect(next),
         },
       });
       if (error) throw error;
@@ -66,6 +67,7 @@ export function SignupPage() {
         markSignedIn();
         navigate(next, { replace: true });
       } else {
+        awaitEmail(email);
         reset();
         setSentTo(email);
       }
@@ -82,7 +84,12 @@ export function SignupPage() {
       </div>
 
       {sentTo ? (
-        <CodeForm email={sentTo} next={next} onResend={resend} onBack={() => setSentTo('')} />
+        <WaitingForEmail
+          email={sentTo}
+          password={password}
+          onResend={resend}
+          onBack={() => setSentTo('')}
+        />
       ) : (
         <form onSubmit={onSubmit} className="cp-stagger flex flex-col gap-4">
           <TextField

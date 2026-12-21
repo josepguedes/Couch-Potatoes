@@ -11,16 +11,18 @@
         <tr><td align="center" style="padding:0 32px 36px;">
           {{ if eq .Data.preferred_language "pt" }}
             <h1 style="margin:0 0 12px;font-size:26px;line-height:1.3;color:#ffffff;">Olá, {{ .Data.display_name }}! 🍿</h1>
-            <p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:#b7bccb;">Escreve este código na app para entrares.</p>
-            <p style="margin:0 0 24px;font-size:36px;font-weight:700;letter-spacing:8px;color:#f4b544;">{{ .Token }}</p>
-            <p style="margin:0;font-size:13px;line-height:1.6;color:#8a90a2;"><a href="{{ .ConfirmationURL }}" style="color:#f4b544;">Ou entra pelo browser</a></p>
-            <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #262b38;font-size:13px;line-height:1.6;color:#8a90a2;">O código é válido durante 1 hora. Se não o pediste, ignora este email.</p>
+            <p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:#b7bccb;">Carrega no botão para entrares.</p>
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#f4b544;color:#0b0d12;font-size:16px;font-weight:700;text-decoration:none;padding:16px 40px;border-radius:999px;">Entrar</a>
+            <p style="margin:28px 0 8px;font-size:13px;line-height:1.6;color:#8a90a2;">Na app para computador, escreve este código:</p>
+            <p style="margin:0;font-size:28px;font-weight:700;letter-spacing:8px;color:#f4b544;">{{ .Token }}</p>
+            <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #262b38;font-size:13px;line-height:1.6;color:#8a90a2;">O link e o código são válidos durante 1 hora. Se não o pediste, ignora este email.</p>
           {{ else }}
             <h1 style="margin:0 0 12px;font-size:26px;line-height:1.3;color:#ffffff;">Hi, {{ .Data.display_name }}! 🍿</h1>
-            <p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:#b7bccb;">Type this code in the app to sign in.</p>
-            <p style="margin:0 0 24px;font-size:36px;font-weight:700;letter-spacing:8px;color:#f4b544;">{{ .Token }}</p>
-            <p style="margin:0;font-size:13px;line-height:1.6;color:#8a90a2;"><a href="{{ .ConfirmationURL }}" style="color:#f4b544;">Or sign in through the browser</a></p>
-            <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #262b38;font-size:13px;line-height:1.6;color:#8a90a2;">The code works for 1 hour. If you didn't ask for it, ignore this email.</p>
+            <p style="margin:0 0 28px;font-size:16px;line-height:1.6;color:#b7bccb;">Press the button to sign in.</p>
+            <a href="{{ .ConfirmationURL }}" style="display:inline-block;background:#f4b544;color:#0b0d12;font-size:16px;font-weight:700;text-decoration:none;padding:16px 40px;border-radius:999px;">Sign in</a>
+            <p style="margin:28px 0 8px;font-size:13px;line-height:1.6;color:#8a90a2;">In the desktop app, type this code:</p>
+            <p style="margin:0;font-size:28px;font-weight:700;letter-spacing:8px;color:#f4b544;">{{ .Token }}</p>
+            <p style="margin:28px 0 0;padding-top:20px;border-top:1px solid #262b38;font-size:13px;line-height:1.6;color:#8a90a2;">The link and the code work for 1 hour. If you didn't ask for it, ignore this email.</p>
           {{ end }}
         </td></tr>
       </table>

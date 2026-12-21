@@ -6,16 +6,18 @@ import { TextField } from '@/components/ui/TextField';
 import { useI18n } from '@/i18n/i18n';
 import { supabase } from '@/lib/supabase';
 import { CodeForm } from './CodeForm';
+import { awaitEmail, clearEmailWait, emailRedirect } from './emailLink';
 import { authErrorKey } from './errors';
 import { inDesktopApp } from '@/lib/desktop';
 import { afterLoginPath } from './redirect';
 import { markSignedIn } from './sessionPolicy';
 import { useAttemptLimit } from './useAttemptLimit';
 import { field, useFormStatus } from './useFormStatus';
+import { WaitingForEmail } from './WaitingForEmail';
 
 type Mode = 'password' | 'code';
-/** Which email the code came from, so "send again" repeats the same one. */
-type Sent = { email: string; kind: 'signin' | 'signup' };
+/** `password` is set when the account still has to be confirmed. */
+type Sent = { email: string; password?: string };
 
 export function LoginPage() {
   const { t } = useI18n();
@@ -27,13 +29,25 @@ export function LoginPage() {
   const limit = useAttemptLimit('login');
   const [sent, setSent] = useState<Sent | null>(null);
 
-  const sendCode = ({ email, kind }: Sent) =>
-    kind === 'signup'
-      ? supabase.auth.resend({ type: 'signup', email })
-      : supabase.auth.signInWithOtp({
+  const sendEmail = async ({ email, password }: Sent) => {
+    const options = { emailRedirectTo: emailRedirect(next) };
+    const result = password
+      ? await supabase.auth.resend({ type: 'signup', email, options })
+      : await supabase.auth.signInWithOtp({
           email,
-          options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}${next}` },
+          options: { ...options, shouldCreateUser: false },
         });
+    if (!result.error) awaitEmail(email);
+    return result;
+  };
+
+  /** Sends the email and moves to the waiting screen. */
+  async function sendAndWait(target: Sent) {
+    const { error } = await sendEmail(target);
+    if (error) throw error;
+    reset();
+    setSent(target);
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -41,36 +55,30 @@ export function LoginPage() {
     const email = field(form, 'email').trim();
     if (limit.wait > 0) return;
     start();
+    const password = mode === 'password' ? field(form, 'password') : undefined;
     try {
-      if (mode === 'password') {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password: field(form, 'password'),
-        });
-        if (error) throw error;
-        limit.reset();
-        markSignedIn();
-        navigate(next, { replace: true });
-      } else {
-        const { error } = await sendCode({ email, kind: 'signin' });
-        if (error) throw error;
-        reset();
-        setSent({ email, kind: 'signin' });
-      }
-    } catch (err) {
-      const key = authErrorKey(err);
-      // Right password, address never confirmed: send a fresh code and ask for it here.
-      if (key === 'auth.error.emailNotConfirmed') {
-        const { error } = await sendCode({ email, kind: 'signup' });
-        if (error) return fail(authErrorKey(error));
-        reset();
-        setSent({ email, kind: 'signup' });
+      if (password === undefined) {
+        await sendAndWait({ email });
         return;
       }
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      // Right password, address never confirmed: send the link again and wait for it.
+      if (error?.code === 'email_not_confirmed') {
+        await sendAndWait({ email, password });
+        return;
+      }
+      if (error) throw error;
+      limit.reset();
+      clearEmailWait();
+      markSignedIn();
+      navigate(next, { replace: true });
+    } catch (err) {
       limit.count();
-      fail(key);
+      fail(authErrorKey(err));
     }
   }
+
+  const emailTab = inDesktopApp ? 'auth.login.withCode' : 'auth.login.withLink';
 
   const switchMode = (m: Mode) => {
     setMode(m);
@@ -103,18 +111,28 @@ export function LoginPage() {
               mode === m ? 'text-text' : 'text-muted hover:text-text'
             }`}
           >
-            {t(m === 'password' ? 'auth.login.withPassword' : 'auth.login.withCode')}
+            {t(m === 'password' ? 'auth.login.withPassword' : emailTab)}
           </button>
         ))}
       </div>
 
       {sent ? (
-        <CodeForm
-          email={sent.email}
-          next={next}
-          onResend={() => sendCode(sent)}
-          onBack={() => setSent(null)}
-        />
+        // A link opens in the browser and can't sign the desktop app in without a password.
+        inDesktopApp && !sent.password ? (
+          <CodeForm
+            email={sent.email}
+            next={next}
+            onResend={() => sendEmail(sent)}
+            onBack={() => setSent(null)}
+          />
+        ) : (
+          <WaitingForEmail
+            email={sent.email}
+            password={sent.password}
+            onResend={() => sendEmail(sent)}
+            onBack={() => setSent(null)}
+          />
+        )
       ) : (
         <form onSubmit={onSubmit} className="cp-stagger flex flex-col gap-4" noValidate={false}>
           <TextField
@@ -143,7 +161,13 @@ export function LoginPage() {
           )}
 
           <Button type="submit" loading={loading} disabled={limit.wait > 0}>
-            {t(mode === 'password' ? 'auth.login.submit' : 'auth.login.sendCode')}
+            {t(
+              mode === 'password'
+                ? 'auth.login.submit'
+                : inDesktopApp
+                  ? 'auth.login.sendCode'
+                  : 'auth.login.sendLink',
+            )}
           </Button>
 
           {mode === 'password' && (

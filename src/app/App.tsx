@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthProvider';
+import { EmailVerifiedModal } from '@/features/auth/EmailVerifiedModal';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { TmdbError } from '@/lib/tmdb/client';
 import { ToastViewport } from '@/components/toast/ToastViewport';
@@ -27,6 +28,7 @@ export function App() {
       <I18nProvider>
         <AuthProvider>
           <ThemeSync />
+          <EmailVerifiedModal />
           <DesktopIconSync />
           <ChristmasFavicon />
           <RouterProvider router={router} />
