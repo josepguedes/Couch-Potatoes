@@ -42,6 +42,27 @@ async function serverAlreadyRunning() {
 async function startServer() {
   // Someone already runs one (e.g. `npm run stream`): use it.
   if (await serverAlreadyRunning()) return;
+  launchServer();
+}
+
+/** The server's messages go to a file, so a computer where it fails can say why. */
+function serverLog() {
+  const file = path.join(app.getPath('userData'), 'streaming-server.log');
+  try {
+    if (fs.statSync(file).size > 1_000_000) fs.rmSync(file);
+  } catch {
+    // no log yet
+  }
+  return fs.createWriteStream(file, { flags: 'a' });
+}
+
+let restarts = 0;
+let quitting = false;
+
+function launchServer() {
+  const out = serverLog();
+  const note = (msg) => out.write(`${new Date().toISOString()} [app] ${msg}\n`);
+  note(`starting ${app.getVersion()} on ${process.platform} ${process.arch}`);
   // Electron's own Node runs the server (it reads the TypeScript directly).
   server = spawn(process.execPath, [serverEntry()], {
     env: {
@@ -53,14 +74,26 @@ async function startServer() {
       PORT: String(PORT),
       DATA_DIR: path.join(app.getPath('userData'), 'streaming'),
     },
-    stdio: 'inherit',
+    // Piped, not inherited: a Windows window app has no console to write to.
+    stdio: ['ignore', 'pipe', 'pipe'],
+    windowsHide: true,
   });
-  server.on('exit', () => {
+  server.stdout.pipe(out, { end: false });
+  server.stderr.pipe(out, { end: false });
+  server.on('error', (err) => note(`could not start: ${err.message}`));
+  server.on('exit', (code, signal) => {
     server = null;
+    note(`stopped (code ${code}, signal ${signal})`);
+    // It crashed: try again a few times.
+    if (!quitting && restarts < 3) {
+      restarts += 1;
+      setTimeout(launchServer, 2000);
+    }
   });
 }
 
 function stopServer() {
+  quitting = true;
   if (server) server.kill('SIGTERM');
 }
 

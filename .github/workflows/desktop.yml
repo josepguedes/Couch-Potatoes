@@ -63,6 +63,25 @@ jobs:
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false' # not code-signed
         run: npx electron-builder ${{ matrix.args }} --publish never $ICON_ARGS
+      - name: Check the packaged streaming server starts
+        shell: bash
+        working-directory: desktop
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            app="dist/win-unpacked"; exe="$app/Couch Potatoes Beta.exe"; res="$app/resources/app"
+          else
+            app=$(ls -d dist/mac*/*.app | head -n1); exe="$app/Contents/MacOS/Couch Potatoes Beta"; res="$app/Contents/Resources/app"
+          fi
+          ELECTRON_RUN_AS_NODE=1 PORT=8791 DATA_DIR="$RUNNER_TEMP/streams" "$exe" "$res/server/src/server.ts" > server.log 2>&1 &
+          pid=$!
+          ok=
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8791/health > health.json; then ok=1; break; fi
+            sleep 1
+          done
+          kill $pid || true
+          cat server.log; cat health.json || true; echo
+          [ -n "$ok" ] && grep -q '"transcode":true' health.json
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}

@@ -1,18 +1,19 @@
+import { Link } from 'react-router-dom';
 import { PotatoLogo } from '@/components/PotatoLogo';
+import { LoadingImage } from '@/components/ui/LoadingImage';
 import { MediaRow } from '@/features/catalogue/MediaRow';
 import { useI18n } from '@/i18n/i18n';
 import { useNow } from '@/lib/clock';
 import { useTmdb } from '@/lib/tmdb/hooks';
-import type { MediaSummary, Paged } from '@/lib/tmdb/types';
+import { tmdbImage } from '@/lib/tmdb/images';
+import { detailsPath, titleOf, type MediaSummary, type Paged } from '@/lib/tmdb/types';
 import { untilChristmas, useChristmas } from './christmas';
-import { svgUrl, winterScene } from './scene';
 
-const SCENE = svgUrl(winterScene());
 /** TMDB's "christmas" keyword. */
 const CHRISTMAS_KEYWORD = 207317;
 const ROW_ID = 'christmas-movies';
 
-/** Days, hours and minutes to Christmas Day; a greeting once it has arrived. */
+/** Days, hours and minutes to Christmas Day; nothing once it has arrived. */
 function Countdown() {
   const { t } = useI18n();
   const left = untilChristmas(new Date(useNow(30_000)));
@@ -27,26 +28,28 @@ function Countdown() {
       {units.map(([n, unit]) => (
         <span
           key={unit}
-          className="flex min-w-14 flex-col items-center rounded-xl border border-white/15 bg-black/30 px-2.5 py-1.5 backdrop-blur-sm"
+          className="bg-bg/70 flex size-14 flex-col items-center justify-center rounded-2xl border border-white/10"
         >
-          <span className="text-2xl leading-none font-black tabular-nums">{n}</span>
-          <span className="text-[10px] font-semibold tracking-widest text-white/70 uppercase">
-            {t(unit)}
-          </span>
+          <span className="text-accent text-xl leading-none font-black tabular-nums">{n}</span>
+          <span className="text-muted mt-1 text-[10px] font-semibold uppercase">{t(unit)}</span>
         </span>
       ))}
-      <span className="ml-1 text-sm font-semibold text-white/80">{t('xmas.countdown')}</span>
+      <span className="text-text/80 ml-1 text-sm font-semibold">{t('xmas.countdown')}</span>
     </div>
   );
 }
 
-function ChristmasMovies() {
-  const { t } = useI18n();
-  const { data, isPending, isError } = useTmdb<Paged<MediaSummary>>('discover/movie', {
+function useChristmasMovies() {
+  return useTmdb<Paged<MediaSummary>>('discover/movie', {
     with_keywords: CHRISTMAS_KEYWORD,
     sort_by: 'popularity.desc',
     'vote_count.gte': 300,
   });
+}
+
+function ChristmasMovies() {
+  const { t } = useI18n();
+  const { data, isPending, isError } = useChristmasMovies();
   return (
     <div id={ROW_ID} className="scroll-mt-24">
       <MediaRow
@@ -60,41 +63,75 @@ function ChristmasMovies() {
   );
 }
 
-/** The festive hello on the home page: a snowy night, the countdown and Christmas films. */
+/**
+ * The festive hello on the home page: a scene from a Christmas film fills the card, with the
+ * countdown, the film's name and a way to the rest of them.
+ */
 export function ChristmasBanner() {
+  const christmas = useChristmas();
+  return christmas ? <Festive /> : null;
+}
+
+function Festive() {
   const { t } = useI18n();
-  if (!useChristmas()) return null;
+  const { data } = useChristmasMovies();
+  // A different film each day, the same all day long.
+  const withPicture = data?.results.filter((m) => m.backdrop_path).slice(0, 10) ?? [];
+  const day = Math.floor(useNow(60 * 60_000) / 86_400_000);
+  const film = withPicture.length ? withPicture[day % withPicture.length] : undefined;
   return (
     <>
-      <section
-        className="relative overflow-hidden rounded-3xl border border-white/10 bg-cover bg-right-bottom shadow-2xl shadow-black/40"
-        style={{ backgroundImage: SCENE }}
-      >
-        {/* Keeps the words readable over the trees on narrow screens. */}
-        <div className="absolute inset-0 bg-gradient-to-r from-black/55 via-black/20 to-transparent" />
-        {/* Room under the words on phones, so the snow and trees are still seen. */}
-        <div className="relative flex min-h-64 flex-col items-start justify-center gap-4 p-5 pb-24 sm:p-8 sm:pb-12 md:max-w-[62%]">
-          <div className="flex items-center gap-3">
-            <PotatoLogo className="size-14 shrink-0 drop-shadow-lg" />
-            <div>
-              <h2 className="text-xl leading-tight font-black drop-shadow sm:text-3xl">
-                {t('xmas.title')}
-              </h2>
-              <p className="text-sm text-white/85 drop-shadow">{t('xmas.text')}</p>
-            </div>
+      <section className="border-border/60 bg-surface relative isolate overflow-hidden rounded-3xl border">
+        {film && (
+          <LoadingImage
+            src={tmdbImage(film.backdrop_path, 'w1280')!}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            className="absolute inset-0 -z-20 size-full object-cover object-[center_30%]"
+          />
+        )}
+        <div
+          aria-hidden
+          className="from-surface via-surface/85 to-surface/10 max-sm:via-surface/90 max-sm:to-surface/70 absolute inset-0 -z-10 bg-gradient-to-r"
+        />
+        <div
+          aria-hidden
+          className="via-accent absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-red-500 to-emerald-500"
+        />
+        <div className="flex min-h-72 max-w-xl flex-col items-start justify-center gap-4 p-6 sm:p-9">
+          <p className="flex items-center gap-2 rounded-full border border-red-400/30 bg-red-500/15 py-1 pr-3 pl-1.5 text-xs font-bold tracking-widest text-red-200 uppercase">
+            <PotatoLogo className="size-6" />
+            {t('themes.christmas.name')}
+          </p>
+          <div>
+            <h2 className="text-2xl leading-tight font-black tracking-tight text-balance sm:text-4xl">
+              {t('xmas.title')}
+            </h2>
+            <p className="text-text/75 mt-2 text-sm sm:text-base">{t('xmas.text')}</p>
           </div>
           <Countdown />
-          <button
-            type="button"
-            onClick={() =>
-              document
-                .getElementById(ROW_ID)
-                ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-            }
-            className="bg-accent text-bg hover:bg-accent-strong inline-flex h-11 items-center rounded-full px-6 text-sm font-bold shadow-lg shadow-black/40 transition-colors"
-          >
-            {t('xmas.cta')} ↓
-          </button>
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById(ROW_ID)
+                  ?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+              }
+              className="bg-accent text-bg hover:bg-accent-strong inline-flex h-11 items-center rounded-full px-6 text-sm font-bold transition-colors"
+            >
+              {t('xmas.cta')} ↓
+            </button>
+            {film && (
+              <Link
+                to={detailsPath('movie', film.id)}
+                className="inline-flex h-11 max-w-64 items-center rounded-full border border-white/20 bg-white/10 px-5 text-sm font-semibold transition-colors hover:bg-white/20"
+              >
+                <span className="truncate">▶ {titleOf(film)}</span>
+              </Link>
+            )}
+          </div>
         </div>
       </section>
       <ChristmasMovies />

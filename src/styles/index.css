@@ -548,3 +548,8 @@ html.cp-idle :is(.cp-flake, .cp-marquee, .cp-lights, .cp-float, .cp-hat, .cp-sha
 html.cp-idle .cp-lights * {
   animation-play-state: paused !important;
 }
+
+/* Behind the player nothing is seen: don't draw it at all. */
+html.cp-playing :is(.cp-snowfall, .cp-lights) {
+  display: none;
+}

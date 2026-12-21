@@ -1,4 +1,4 @@
-import { lazy, Suspense, useCallback, useMemo, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { PlayerContext, type PlayRequest } from './context';
 import { ReleaseGate } from './ReleaseGate';
 import { StreamGate } from './StreamGate';
@@ -15,6 +15,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     setSession((n) => n + 1);
   }, []);
   const close = useCallback(() => setRequest(null), []);
+  // The player covers everything: the decorations behind it stop while it is open.
+  const playing = request !== null;
+  useEffect(() => {
+    document.documentElement.classList.toggle('cp-playing', playing);
+    return () => document.documentElement.classList.remove('cp-playing');
+  }, [playing]);
   const api = useMemo(() => ({ play, close }), [play, close]);
 
   return (

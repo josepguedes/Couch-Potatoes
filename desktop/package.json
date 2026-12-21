@@ -1,6 +1,6 @@
 {
   "name": "couch-potatoes-desktop",
-  "version": "0.1.14",
+  "version": "0.1.15",
   "private": true,
   "description": "Couch Potatoes desktop app",
   "main": "main.cjs",
@@ -51,7 +51,14 @@
       "oneClick": true,
       "perMachine": false
     },
-    "asar": false
+    "asar": false,
+    "compression": "maximum",
+    "electronLanguages": [
+      "en",
+      "en-US",
+      "pt_PT",
+      "pt-PT"
+    ]
   },
   "productName": "Couch Potatoes"
 }
