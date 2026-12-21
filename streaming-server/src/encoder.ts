@@ -3,6 +3,7 @@
  * the processor the software encoder needs, so it is taken whenever it really works.
  */
 import { execFile } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { config } from './config.ts';
 import { log } from './log.ts';
 
@@ -14,6 +15,9 @@ export type Encoder = {
 };
 
 const SHAPE = ['-profile:v', 'high', '-level:v', '4.1'];
+// Windows: the video chip also decodes (HEVC and 4K are the heavy part). `auto` falls back to
+// the processor by itself for what the chip can't read.
+const WINDOWS_DECODE = ['-hwaccel', 'auto'];
 const HARDWARE: Record<string, Encoder[]> = {
   darwin: [
     {
@@ -22,17 +26,25 @@ const HARDWARE: Record<string, Encoder[]> = {
       output: ['-c:v', 'h264_videotoolbox', '-b:v', '8M', ...SHAPE],
     },
   ],
-  // NVIDIA, then Intel. Anything else converts in software.
+  // NVIDIA, Intel, then AMD. Anything else converts in software.
   win32: [
     {
       name: 'h264_nvenc',
-      input: [],
+      input: WINDOWS_DECODE,
       output: ['-c:v', 'h264_nvenc', '-forced-idr', '1', '-b:v', '8M', ...SHAPE],
     },
     {
       name: 'h264_qsv',
-      input: [],
+      input: WINDOWS_DECODE,
       output: ['-c:v', 'h264_qsv', '-forced_idr', '1', '-b:v', '8M', ...SHAPE],
+    },
+    {
+      name: 'h264_amf',
+      input: WINDOWS_DECODE,
+      output: [
+        ...['-c:v', 'h264_amf', '-quality', 'speed', '-forced_idr', '1'],
+        ...['-b:v', '8M', ...SHAPE],
+      ],
     },
   ],
 };
@@ -42,7 +54,8 @@ export const SOFTWARE: Encoder = {
   input: [],
   // Conversion has to stay ahead of playback on ordinary laptops.
   output: [
-    ...['-c:v', 'libx264', '-preset', 'superfast', '-crf', '22'],
+    ...['-c:v', 'libx264', '-preset', availableParallelism() <= 4 ? 'ultrafast' : 'superfast'],
+    ...['-crf', '22'],
     ...['-maxrate', '8M', '-bufsize', '16M'],
     ...SHAPE,
   ],
@@ -50,6 +63,11 @@ export const SOFTWARE: Encoder = {
 
 let chosen = SOFTWARE;
 export const encoder = () => chosen;
+
+/** Tallest picture to convert to: without a video chip only a strong processor manages 1080p. */
+export const maxHeight = () =>
+  config.hls.maxHeight ??
+  (availableParallelism() <= (chosen.name === SOFTWARE.name ? 8 : 4) ? 720 : 1080);
 /** Gives up on the video chip for the rest of this run. */
 export const useSoftware = () => void (chosen = SOFTWARE);
 
@@ -73,5 +91,9 @@ export async function detectEncoder(ffmpeg: string | null): Promise<void> {
       break;
     }
   }
+  // No encoder on the chip: it can still do the decoding. Not the same object as SOFTWARE, so
+  // a file that fails this way is tried again fully in software.
+  if (chosen === SOFTWARE && process.platform === 'win32')
+    chosen = { ...SOFTWARE, input: WINDOWS_DECODE };
   log(`video encoder: ${chosen.name}`);
 }

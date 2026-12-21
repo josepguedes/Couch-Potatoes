@@ -9,9 +9,10 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { constants, setPriority } from 'node:os';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { encoder, SOFTWARE, useSoftware } from './encoder.ts';
+import { encoder, maxHeight, SOFTWARE, useSoftware } from './encoder.ts';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
@@ -94,6 +95,7 @@ class HlsSession {
     else this.#resume();
 
     const started = Date.now();
+    const first = this.#job?.start === n;
     while (!existsSync(file)) {
       if (signal.aborted) throw new StreamError('aborted', 499, 'Client went away');
       const current = this.#job;
@@ -108,13 +110,15 @@ class HlsSession {
         throw new StreamError('transcode_timeout', 504, 'Converting took too long');
       await new Promise((r) => setTimeout(r, 150));
     }
+    // In the app's log, so a slow computer says how slow.
+    if (first)
+      log(`hls ${this.key}: segment ${n} after ${((Date.now() - started) / 1000).toFixed(1)} s`);
     return file;
   }
 
   #startAt(n: number): void {
     this.#kill();
     const startSec = n * SEG;
-    const { maxHeight } = config.hls;
     const video = encoder();
     const args = [
       '-hide_banner',
@@ -138,7 +142,7 @@ class HlsSession {
       '-dn',
       ...video.output,
       '-vf',
-      `scale=-2:'trunc(min(${maxHeight},ih)/2)*2',format=yuv420p`,
+      `scale=-2:'trunc(min(${maxHeight()},ih)/2)*2',format=yuv420p`,
       '-force_key_frames',
       `expr:gte(t,n_forced*${SEG})`,
       '-c:a',
@@ -163,11 +167,19 @@ class HlsSession {
       path.join(this.dir, 'seg-%d.ts'),
       path.join(this.dir, `run-${n}.m3u8`),
     ];
-    log(`hls ${this.key}: ffmpeg from segment ${n} (${startSec}s)`);
+    log(`hls ${this.key}: ffmpeg from segment ${n} (${startSec}s, ${video.name})`);
     const proc = spawn(ffmpegPath!, args, {
       stdio: ['ignore', 'ignore', 'pipe'],
       windowsHide: true,
     });
+    // Windows: the app and the video being shown go first, the conversion takes what is left.
+    if (process.platform === 'win32' && proc.pid) {
+      try {
+        setPriority(proc.pid, constants.priority.PRIORITY_BELOW_NORMAL);
+      } catch {
+        // it already ended
+      }
+    }
     const job: Job = { proc, start: n, cursor: n, paused: false, exited: false, error: '' };
     proc.stderr!.setEncoding('utf8');
     proc.stderr!.on('data', (d: string) => {

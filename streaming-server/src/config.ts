@@ -1,4 +1,3 @@
-import { availableParallelism } from 'node:os';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -39,8 +38,8 @@ export const config = {
     segmentSeconds: 6,
     /** Set to `libx264` to never use the video chip (see encoder.ts). */
     videoEncoder: process.env.HLS_VIDEO_ENCODER || null,
-    // A PC with few cores can't convert 1080p as fast as it plays.
-    maxHeight: positive(process.env.HLS_MAX_HEIGHT, availableParallelism() <= 4 ? 720 : 1080),
+    /** Null = chosen for this computer (see encoder.ts). */
+    maxHeight: positive(process.env.HLS_MAX_HEIGHT, 0) || null,
     /** A conversion nobody has requested segments from for this long is stopped. */
     idleTimeoutMs: positive(process.env.HLS_IDLE_TIMEOUT_MS, 2 * 60_000),
   },

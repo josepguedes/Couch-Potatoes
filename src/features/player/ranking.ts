@@ -233,6 +233,12 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
   if (info.aac) score += 40;
   if (info.stereo && !info.undecodableAudio) score += 15;
   if (info.mp4) score += 30;
+  // Converting 4K is more than most computers can do as fast as it plays.
+  const converted =
+    (info.hevc && !ctx.canPlayHevc) ||
+    info.undecodableAudio ||
+    (info.surroundAudio && !ctx.canPlaySurround);
+  if (canConvert && converted && info.res > 1080) score -= 150;
   if (s.notWebReady) score -= canConvert ? 40 : 150;
 
   // Source quality.
