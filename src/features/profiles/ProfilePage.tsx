@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { useContext, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/Avatar';
@@ -12,6 +12,7 @@ import { TextField } from '@/components/ui/TextField';
 import { toast } from '@/components/toast/toast';
 import { useUser } from '@/features/auth/auth-context';
 import { authErrorKey } from '@/features/auth/errors';
+import { ViewerContext } from '@/features/viewers/context';
 import { field, MIN_PASSWORD_LENGTH, useFormStatus } from '@/features/auth/useFormStatus';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
@@ -23,7 +24,6 @@ import {
   useAvatarRemove,
   useAvatarUpload,
   useChangeLanguage,
-  useFamily,
   useMyProfile,
   profileKeys,
   useUpdateProfile,
@@ -457,31 +457,34 @@ function SignOutCard() {
   );
 }
 
+/** The profiles of this account only (up to 4, like "Who's watching?"). */
 function FamilyCard() {
   const { t } = useI18n();
-  const user = useUser();
-  const { data: family, isPending, isError } = useFamily();
+  const viewing = useContext(ViewerContext);
 
   return (
     <Card title={t('profile.family')}>
-      {isPending ? (
+      {!viewing || viewing.loading ? (
         <Spinner className="text-accent size-6" />
-      ) : isError ? (
-        <Alert tone="error">{t('error.generic')}</Alert>
       ) : (
-        <ul className="flex flex-col gap-3">
-          {family.map((member) => (
-            <li key={member.id} className="flex items-center gap-3">
-              <Avatar name={member.display_name} url={member.avatar_url} />
-              <span className="truncate font-medium">{member.display_name}</span>
-              {member.id === user.id && (
-                <span className="bg-surface-2 text-muted ml-auto rounded-full px-2 py-0.5 text-xs">
-                  {t('profile.you')}
-                </span>
-              )}
-            </li>
-          ))}
-        </ul>
+        <>
+          <ul className="flex flex-col gap-3">
+            {viewing.viewers.map((v) => (
+              <li key={v.id} className="flex items-center gap-3">
+                <Avatar name={v.name} />
+                <span className="truncate font-medium">{v.name}</span>
+                {v.id === viewing.active?.id && (
+                  <span className="bg-surface-2 text-muted ml-auto rounded-full px-2 py-0.5 text-xs">
+                    {t('profile.you')}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          <Button variant="secondary" className="mt-4" onClick={viewing.switchViewer}>
+            {t('viewers.manage')}
+          </Button>
+        </>
       )}
     </Card>
   );

@@ -17,15 +17,6 @@ export async function fetchProfile(id: string): Promise<Profile> {
   return data;
 }
 
-export async function fetchFamily(): Promise<Profile[]> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .order('display_name', { ascending: true });
-  if (error) throw error;
-  return data;
-}
-
 export async function updateProfile(id: string, patch: ProfileUpdate): Promise<Profile> {
   const { data, error } = await supabase
     .from('profiles')

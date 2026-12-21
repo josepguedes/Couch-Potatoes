@@ -4,6 +4,7 @@
  */
 const { app, BrowserWindow, shell, Menu, ipcMain, nativeImage } = require('electron');
 const updater = require('./updater.cjs');
+const { serveBundledSite } = require('./site.cjs');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -115,7 +116,13 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
     },
   });
-  win.loadURL(START_URL);
+  // The interface this version shipped with; only an accepted update changes it.
+  const window = win;
+  serveBundledSite(window.webContents, SITE_ORIGIN, path.join(__dirname, 'site'))
+    .catch((err) => console.error('bundled site:', err.message))
+    .finally(() => {
+      if (!window.isDestroyed()) void window.loadURL(START_URL);
+    });
   // The site never needs camera, microphone, location or the like.
   win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) =>
     callback(permission === 'fullscreen' || permission === 'clipboard-sanitized-write'),

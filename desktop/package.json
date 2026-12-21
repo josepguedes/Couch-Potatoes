@@ -1,6 +1,6 @@
 {
   "name": "couch-potatoes-desktop",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "private": true,
   "description": "Couch Potatoes desktop app",
   "main": "main.cjs",
@@ -26,6 +26,8 @@
       "main.cjs",
       "preload.cjs",
       "updater.cjs",
+      "site.cjs",
+      "site/**/*",
       "config.json",
       "package.json",
       "assets/icon.png",

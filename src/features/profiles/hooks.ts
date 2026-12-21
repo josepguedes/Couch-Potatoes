@@ -4,14 +4,7 @@ import { toast } from '@/components/toast/toast';
 import { useAuth } from '@/features/auth/auth-context';
 import { useI18n } from '@/i18n/i18n';
 import type { Language, Profile } from '@/lib/database.types';
-import {
-  deleteAvatar,
-  fetchFamily,
-  fetchProfile,
-  updateProfile,
-  uploadAvatar,
-  type ProfileUpdate,
-} from './api';
+import { deleteAvatar, fetchProfile, updateProfile, uploadAvatar, type ProfileUpdate } from './api';
 
 export const profileKeys = {
   all: ['profiles'] as const,
@@ -25,10 +18,6 @@ export function useMyProfile() {
     queryFn: () => fetchProfile(user!.id),
     enabled: Boolean(user),
   });
-}
-
-export function useFamily() {
-  return useQuery({ queryKey: profileKeys.all, queryFn: fetchFamily });
 }
 
 function useApplyProfile() {

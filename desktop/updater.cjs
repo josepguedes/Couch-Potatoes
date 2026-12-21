@@ -1,6 +1,6 @@
 /**
- * In-app updates. The site itself updates by itself (the app only shows it); this brings the
- * app's own shell up to date: it checks the latest GitHub release and only tells the person.
+ * In-app updates, interface included (see site.cjs): it checks the latest GitHub release and
+ * only tells the person.
  * Nothing is downloaded until they press "Update"; then it downloads, checks the file, swaps it
  * in and reopens the app.
  *
