@@ -47,6 +47,14 @@ jobs:
       - name: Install
         working-directory: desktop
         run: npm ci
+      # The app compares its own version with the release's tag to offer an update, so it
+      # takes the number from the tag: otherwise it keeps offering the one it just installed.
+      - name: Give the app the release's version
+        shell: bash
+        working-directory: desktop
+        env:
+          TAG: ${{ github.event.inputs.tag || github.ref_name }}
+        run: npm version "$(echo "$TAG" | sed 's/^[^0-9]*//')" --no-git-tag-version --allow-same-version
       - name: Bundle the streaming server
         working-directory: desktop
         run: npm run prepare-server
