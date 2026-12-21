@@ -56,7 +56,7 @@ export function AuthLayout() {
           <p className="text-text/80 text-sm leading-relaxed lg:text-lg">{t('auth.tagline')}</p>
         </section>
 
-        <div className="border-border bg-surface/90 mx-auto w-full max-w-sm animate-[cp-appear_.4s_ease-out] rounded-2xl border p-6 shadow-2xl shadow-black/50 backdrop-blur-md sm:p-8 lg:mx-0 lg:justify-self-end">
+        <div className="border-border bg-surface/90 mx-auto w-full max-w-sm animate-[cp-appear_.4s_ease-out] rounded-2xl border p-6 shadow-2xl shadow-black/50 sm:p-8 lg:mx-0 lg:justify-self-end">
           <Outlet />
         </div>
       </main>

@@ -23,7 +23,6 @@ import { CastRow } from './CastRow';
 import { Facts } from './Facts';
 import { certification, formatRuntime, pickTrailer } from './pick';
 import { Seasons } from './Seasons';
-import { useDetailsReady } from './useDetailsReady';
 import { TrailerButton } from './TrailerButton';
 
 export function DetailsPage({ kind }: { kind: MediaKind }) {
@@ -86,8 +85,6 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
         sizes: '(min-width: 640px) 224px, 160px',
       }
     : null;
-  // Potato until everything the page opens with is in, so it appears whole.
-  const ready = useDetailsReady(details, kind, [backdrop, poster]);
 
   const facts = [
     yearOf(details),
@@ -95,8 +92,6 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
     tv ? t('details.seasonCount', { n: tv.number_of_seasons }) : null,
     cert,
   ].filter(Boolean);
-
-  if (!ready) return <PageLoader />;
 
   return (
     <article className="flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">

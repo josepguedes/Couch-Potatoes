@@ -8,9 +8,8 @@ import { ContinueWatchingRow, WatchlistRow } from '@/features/library/HomeRows';
 import { isoDay } from '@/features/upcoming/release';
 import { TMDB_REGION, useI18n } from '@/i18n/i18n';
 import { useNow } from '@/lib/clock';
-import { useImagesReady, usePageReady } from '@/lib/preload';
-import { HOME_ROWS, LIVE_MS, useMovie, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
-import { heroImage, posterImage } from '@/lib/tmdb/images';
+import { usePageReady } from '@/lib/preload';
+import { HOME_ROWS, LIVE_MS, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
 import { isAnime, type MediaSummary, type Paged } from '@/lib/tmdb/types';
 import { ChristmasBanner } from '@/features/christmas/ChristmasBanner';
 import { Hero } from './Hero';
@@ -92,22 +91,12 @@ export function HomePage() {
     recentHeroes.length >= 3
       ? recentHeroes
       : [...recentHeroes, ...withBackdrop(trending.data?.results)].slice(0, 6);
-  const hero = heroes[0];
   const { data: addons } = useEnabledAddons();
   const hasAddonRows = (addons ?? []).some((a) => listableCatalogs(a).length > 0);
 
-  // Potato until the top of the page is ready: the hero picture and the first row's
-  // posters (the same trending list). The rest renders underneath meanwhile, so its
-  // data and images are on their way too.
-  const items = trending.data?.results.filter((m) => m.media_type !== 'person') ?? [];
-  const imagesReady = useImagesReady([heroImage(hero), ...items.slice(0, 8).map(posterImage)]);
+  // Potato only until the lists are in; pictures fade in by themselves.
   const settled = (q: { isError: boolean; data: unknown }) => q.isError || Boolean(q.data);
-  const heroDetails = useMovie(hero?.id ?? null);
-  const ready = usePageReady(
-    settled(trending) && settled(recent) && imagesReady && (!hero || settled(heroDetails)),
-    'home',
-    10_000,
-  );
+  const ready = usePageReady(settled(trending) && settled(recent), 'home', 5000);
 
   return (
     <>

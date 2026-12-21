@@ -350,7 +350,6 @@
   top: 0;
   border-radius: 9999px;
   background: #fff;
-  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
   animation: cp-snow linear infinite;
   will-change: transform;
 }
@@ -542,4 +541,10 @@ html.in-app {
 }
 html.in-app::-webkit-scrollbar {
   display: none;
+}
+
+/* Nobody is looking at the window: stop the decorative movement. */
+html.cp-idle :is(.cp-flake, .cp-marquee, .cp-lights, .cp-float, .cp-hat, .cp-shades, .cp-glint),
+html.cp-idle .cp-lights * {
+  animation-play-state: paused !important;
 }

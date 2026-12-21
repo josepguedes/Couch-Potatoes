@@ -5,6 +5,7 @@ import { useInWatchlist, useToggleWatchlist } from '@/features/library/hooks';
 import { Countdown } from '@/features/upcoming/Countdown';
 import { formatRelease, isUnreleased } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
+import { usePrefetchTitle } from '@/lib/tmdb/hooks';
 import { POSTER_SIZES, posterSrcSet, tmdbImage } from '@/lib/tmdb/images';
 import {
   dateOf,
@@ -43,6 +44,7 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
   const src = tmdbImage(item.poster_path, 'w342');
   const saved = useInWatchlist(item.id, k);
   const toggle = useToggleWatchlist();
+  const prefetch = usePrefetchTitle(k, item.id);
 
   return (
     <div className={`group relative ${className}`}>
@@ -50,6 +52,7 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
         to={detailsPath(k, item.id)}
         className="block rounded-xl focus-visible:outline-offset-4"
         title={title}
+        {...prefetch}
       >
         <div className="bg-surface-2 group-hover:ring-accent/40 relative aspect-[2/3] overflow-hidden rounded-2xl shadow-lg ring-1 shadow-black/40 ring-white/5 transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:scale-[1.04] group-hover:shadow-2xl group-hover:shadow-black/70 group-focus-visible:scale-[1.05]">
           {src ? (
@@ -85,7 +88,7 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
             )}
           </div>
           {upcoming && (
-            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pt-6 pb-2">
+            <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/90 to-transparent px-2 pt-6 pb-2 transition-opacity duration-200 group-hover:opacity-0 group-focus-visible:opacity-0">
               <span className="bg-accent text-bg inline-block rounded px-1.5 py-0.5 text-[11px] font-bold uppercase">
                 {t('comingSoon.releases', { date: formatRelease(date, lang) })}
               </span>

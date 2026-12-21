@@ -10,6 +10,7 @@ import { ChristmasLights } from '@/features/christmas/ChristmasLights';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
 import { newsEnabled } from '@/lib/desktop';
+import { testSpeed } from '@/features/player/speedTest';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
@@ -47,6 +48,19 @@ const side = ({ isActive }: { isActive: boolean }) =>
 export function Layout() {
   const { t } = useI18n();
   useProfileLanguageSync();
+  // Measure the connection once the first screen is up, and again when the network changes.
+  useEffect(() => {
+    const first = setTimeout(() => void testSpeed(), 3000);
+    const changed = () => void testSpeed(true);
+    const conn = (navigator as Navigator & { connection?: EventTarget }).connection;
+    conn?.addEventListener('change', changed);
+    window.addEventListener('online', changed);
+    return () => {
+      clearTimeout(first);
+      conn?.removeEventListener('change', changed);
+      window.removeEventListener('online', changed);
+    };
+  }, []);
   const { pathname } = useLocation();
   const { needsPick } = useViewers();
   const [scrolled, setScrolled] = useState(false);
@@ -127,7 +141,7 @@ export function Layout() {
         <header
           className={`sticky top-0 z-30 transition-[background-color,box-shadow,backdrop-filter] duration-300 ${
             scrolled || !onHome
-              ? 'bg-bg/85 shadow-lg shadow-black/30 backdrop-blur-xl'
+              ? 'bg-bg/95 shadow-lg shadow-black/30'
               : 'bg-gradient-to-b from-black/70 to-transparent'
           }`}
         >
@@ -138,7 +152,7 @@ export function Layout() {
               onClick={() => setOpen(true)}
               aria-label={t('nav.menu')}
               aria-expanded={open}
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 backdrop-blur transition-[background-color,transform] hover:bg-white/20 active:scale-90"
+              className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 transition-[background-color,transform] hover:bg-white/20 active:scale-90"
             >
               <svg
                 viewBox="0 0 24 24"
@@ -178,7 +192,7 @@ export function Layout() {
         <nav
           aria-label={t('nav.main')}
           style={{ gridTemplateColumns: `repeat(${MOBILE.length}, minmax(0, 1fr))` }}
-          className="border-border/60 bg-bg/90 fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 grid rounded-3xl border shadow-2xl shadow-black/60 backdrop-blur-xl lg:hidden"
+          className="border-border/60 bg-bg/95 fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 grid rounded-3xl border shadow-2xl shadow-black/60 lg:hidden"
         >
           {MOBILE.map((item) => (
             <NavLink

@@ -15,11 +15,10 @@ function flakes(count: number) {
     return {
       left: next() * 100,
       size: near ? 7 + next() * 3 : far ? 2 + next() * 2 : 4 + next() * 2,
-      duration: near ? 8 + next() * 4 : far ? 18 + next() * 10 : 12 + next() * 7,
-      delay: -next() * 24,
+      duration: Math.round(near ? 8 + next() * 4 : far ? 18 + next() * 10 : 12 + next() * 7),
+      delay: -Math.round(next() * 24),
       drift: (next() - 0.5) * (near ? 140 : 70),
       opacity: near ? 0.5 : far ? 0.3 + next() * 0.25 : 0.5 + next() * 0.25,
-      blur: near ? 1.5 : far ? 0.5 : 0,
     };
   });
 }
@@ -28,7 +27,7 @@ function flakes(count: number) {
 export function Snowfall() {
   const christmas = useChristmas();
   const [snow] = useSnow();
-  const list = useMemo(() => flakes(54), []);
+  const list = useMemo(() => flakes(18), []);
   if (!christmas || !snow) return null;
   return (
     <div
@@ -45,9 +44,10 @@ export function Snowfall() {
               width: f.size,
               height: f.size,
               opacity: f.opacity,
-              filter: f.blur ? `blur(${f.blur}px)` : undefined,
               animationDuration: `${f.duration}s`,
               animationDelay: `${f.delay}s`,
+              // 24 steps a second, all in step: the screen is redrawn far less often.
+              animationTimingFunction: `steps(${f.duration * 24})`,
               '--drift': `${f.drift}px`,
             } as React.CSSProperties
           }

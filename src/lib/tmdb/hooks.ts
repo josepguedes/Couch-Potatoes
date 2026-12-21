@@ -1,4 +1,10 @@
-import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query';
+import { useEffect, useRef } from 'react';
 import { TMDB_REGION } from '@/i18n/i18n';
 import { useI18n } from '@/i18n/i18n';
 import { tomorrow } from '@/features/upcoming/release';
@@ -36,6 +42,32 @@ export function useTmdb<T>(
     refetchInterval: refreshMs,
     refetchOnWindowFocus: refreshMs ? true : undefined,
   });
+}
+
+/**
+ * Fetches a title's details when the pointer or focus rests on its poster, so its page is
+ * already there on click. Returns handlers to spread on the link.
+ */
+export function usePrefetchTitle(kind: MediaKind, id: number) {
+  const { lang } = useI18n();
+  const queryClient = useQueryClient();
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const fetchIt = () => {
+    const path = `${kind}/${id}`;
+    const params = kind === 'movie' ? MOVIE_PARAMS : TV_PARAMS;
+    void queryClient.prefetchQuery({
+      queryKey: ['tmdb', lang, path, params],
+      queryFn: ({ signal }) => tmdbGet(path, lang, params, signal),
+      staleTime: HOUR,
+    });
+  };
+  const start = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(fetchIt, 120); // not for every poster the pointer crosses
+  };
+  const stop = () => clearTimeout(timer.current);
+  useEffect(() => stop, []);
+  return { onPointerEnter: start, onPointerLeave: stop, onFocus: start, onTouchStart: fetchIt };
 }
 
 /** Paged list with "load more". Drops people from multi-search results. */
@@ -77,23 +109,21 @@ export function useGenres(kind: MediaKind) {
   return { ...query, genres: query.data?.genres ?? [] };
 }
 
+const MOVIE_PARAMS = {
+  append_to_response: 'credits,videos,recommendations,release_dates,external_ids',
+  include_video_language: 'pt,en,null',
+};
+const TV_PARAMS = {
+  append_to_response: 'aggregate_credits,videos,recommendations,content_ratings,external_ids',
+  include_video_language: 'pt,en,null',
+};
+
 export function useMovie(id: number | null) {
-  return useTmdb<MovieDetails>(id === null ? null : `movie/${id}`, {
-    append_to_response: 'credits,videos,recommendations,release_dates,external_ids',
-    include_video_language: 'pt,en,null',
-  });
+  return useTmdb<MovieDetails>(id === null ? null : `movie/${id}`, MOVIE_PARAMS);
 }
 
 export function useTv(id: number | null, refreshMs?: number) {
-  return useTmdb<TvDetails>(
-    id === null ? null : `tv/${id}`,
-    {
-      append_to_response: 'aggregate_credits,videos,recommendations,content_ratings,external_ids',
-      include_video_language: 'pt,en,null',
-    },
-    HOUR,
-    refreshMs,
-  );
+  return useTmdb<TvDetails>(id === null ? null : `tv/${id}`, TV_PARAMS, HOUR, refreshMs);
 }
 
 export function useSeason(tvId: number, season: number | null) {

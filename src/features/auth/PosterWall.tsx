@@ -40,6 +40,7 @@ function Row({ path, seconds, reverse }: (typeof ROWS)[number]) {
       style={{
         animationDuration: `${seconds}s`,
         animationDirection: reverse ? 'reverse' : 'normal',
+        animationTimingFunction: `steps(${seconds * 20})`, // 20 small steps a second
       }}
     >
       {[...posters, ...posters].map((src, i) => (
