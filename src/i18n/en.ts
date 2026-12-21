@@ -733,7 +733,6 @@ export const en = {
   'update.downloading': 'Downloading version {version}…',
   'update.progress': '{percent}%, you can keep watching',
   'update.available': 'New version {version} is available',
-  'update.required': 'This version is retired, so the app is updating itself and will restart.',
   'update.later': 'Later',
   'update.wait': 'Please wait, the app will restart by itself.',
   'update.restarting': 'Restarting…',
@@ -755,6 +754,11 @@ export const en = {
   'stream.busyHint':
     'Stop it on one of them and try again. Each account can watch on 2 devices at the same time.',
   'stream.retry': 'Try again',
+  'server.down': 'The local server is not running',
+  'server.downHint':
+    'Without it there are no subtitles and films can be slow. Allow Couch Potatoes in the firewall and antivirus, then reopen the app.',
+  'server.copy': 'Copy report',
+  'server.copied': "Copied. Send it to the app's owner.",
   'update.now': 'Update',
   'update.manualHint': 'Download it and install it over this one.',
   'update.download': 'Download',

@@ -6,6 +6,7 @@ const { app, BrowserWindow, shell, Menu, ipcMain, nativeImage } = require('elect
 const updater = require('./updater.cjs');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const PORT = 8790;
@@ -162,6 +163,22 @@ function applyIcon(christmas) {
 ipcMain.on('couch:christmas', (event, on) => {
   // Only the site's own window may change it.
   if (win && event.sender === win.webContents) applyIcon(on === true);
+});
+
+// The streaming server: is it up, and if not, what did it say?
+ipcMain.handle('couch:server', async (event) => {
+  if (!win || event.sender !== win.webContents) return null;
+  const running = await serverAlreadyRunning();
+  let tail = '';
+  try {
+    tail = fs
+      .readFileSync(path.join(app.getPath('userData'), 'streaming-server.log'), 'utf8')
+      .slice(-4000);
+  } catch {
+    // nothing written yet
+  }
+  const about = `Couch Potatoes ${app.getVersion()} · ${process.platform} ${process.arch} · ${os.release()}`;
+  return { running, report: `${about}\n${tail}` };
 });
 
 ipcMain.handle('couch:update-state', (event) =>

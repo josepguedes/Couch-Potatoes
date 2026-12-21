@@ -35,8 +35,7 @@ export function DesktopUpdateBanner() {
 
   // Downloading or installing: the app waits, nothing else to do.
   const blocking =
-    (update.status === 'downloading' || (readyNow && !stuck)) &&
-    (clicked || update.chosen || update.required);
+    (update.status === 'downloading' || (readyNow && !stuck)) && (clicked || update.chosen);
   if (blocking) {
     return (
       <div
@@ -50,9 +49,7 @@ export function DesktopUpdateBanner() {
             <p className="text-lg font-bold">
               {t('update.downloading', { version: update.version ?? '' })}
             </p>
-            <p className="text-muted mt-1 text-sm">
-              {update.required ? t('update.required') : t('update.wait')}
-            </p>
+            <p className="text-muted mt-1 text-sm">{t('update.wait')}</p>
           </div>
           <div className="h-1.5 w-64 overflow-hidden rounded-full bg-white/10">
             <div

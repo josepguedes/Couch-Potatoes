@@ -3,6 +3,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('couchDesktop', {
   setChristmas: (on) => ipcRenderer.send('couch:christmas', Boolean(on)),
   /** { status: 'idle' | 'downloading' | 'ready' | 'manual', version?, percent? } */
+  getServer: () => ipcRenderer.invoke('couch:server'),
   getUpdate: () => ipcRenderer.invoke('couch:update-state'),
   onUpdate: (callback) => {
     const listener = (_event, state) => callback(state);

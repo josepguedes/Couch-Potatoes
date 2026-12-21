@@ -2,7 +2,7 @@ name: Desktop app
 
 # Builds the Mac (Apple Silicon + Intel) and Windows installers, then publishes one
 # GitHub Release with generated notes (what was added) and the three files; only the 2 newest
-# releases are kept.
+# releases keep their files.
 # Run it from the Actions tab (pick a version like v0.1.0), or push a tag `desktop-v*`.
 on:
   workflow_dispatch:
@@ -82,6 +82,39 @@ jobs:
           kill $pid || true
           cat server.log; cat health.json || true; echo
           [ -n "$ok" ] && grep -q '"transcode":true' health.json
+      - name: Install it, open the app and check its server answers
+        shell: bash
+        working-directory: desktop
+        run: |
+          if [ "$RUNNER_OS" = Windows ]; then
+            installer=$(ls dist/*.exe | head -n1)
+            "./$installer" //S
+            exe=
+            for i in $(seq 1 60); do
+              exe=$(find "$(cygpath "$LOCALAPPDATA")/Programs" -name 'Couch Potatoes Beta.exe' 2>/dev/null | head -n1)
+              [ -n "$exe" ] && break; sleep 2
+            done
+            sleep 10
+          else
+            mount="$RUNNER_TEMP/dmg"
+            hdiutil attach -nobrowse -quiet -mountpoint "$mount" dist/*.dmg
+            cp -R "$mount"/*.app "$RUNNER_TEMP/"
+            hdiutil detach -quiet "$mount"
+            exe="$RUNNER_TEMP/Couch Potatoes Beta.app/Contents/MacOS/Couch Potatoes Beta"
+          fi
+          echo "app: $exe"
+          profile="$RUNNER_TEMP/profile"
+          if [ "$RUNNER_OS" = Windows ]; then profile=$(cygpath -w "$profile"); fi
+          "$exe" --user-data-dir="$profile" &
+          ok=
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8790/health > health.json; then ok=1; break; fi
+            sleep 2
+          done
+          cat health.json || true; echo
+          cat "$RUNNER_TEMP/profile/streaming-server.log" || true
+          if [ "$RUNNER_OS" = Windows ]; then taskkill //F //IM 'Couch Potatoes Beta.exe' || true; else pkill -f 'Couch Potatoes Beta' || true; fi
+          [ -n "$ok" ]
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
@@ -125,10 +158,15 @@ jobs:
           body_path: notes.md
           files: installers/*
           fail_on_unmatched_files: true
-      - name: Keep only the 2 newest releases (and delete the older ones with their tags)
+      - name: Remove the files of all but the 2 newest releases
+        # The release entry itself stays: installed versions up to 0.1.15 update without asking
+        # if their own release is gone.
         run: |
           gh release list --limit 100 --json tagName,createdAt \
             --jq 'map(select(.tagName | startswith("desktop-v"))) | sort_by(.createdAt) | reverse | .[2:][].tagName' \
             | while read -r old; do
-              [ -n "$old" ] && gh release delete "$old" --cleanup-tag --yes --repo "$GITHUB_REPOSITORY"
+              gh release view "$old" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
+                | while read -r file; do
+                  gh release delete-asset "$old" "$file" --yes --repo "$GITHUB_REPOSITORY"
+                done
             done

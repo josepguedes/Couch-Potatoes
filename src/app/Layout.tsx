@@ -8,6 +8,7 @@ import { BetaBadge } from '@/components/BetaBadge';
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { ChristmasLights } from '@/features/christmas/ChristmasLights';
 import { Snowfall } from '@/features/christmas/Snowfall';
+import { ServerNotice } from '@/features/themes/ServerNotice';
 import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
 import { newsEnabled } from '@/lib/desktop';
 import { testSpeed } from '@/features/player/speedTest';
@@ -186,6 +187,7 @@ export function Layout() {
           </Suspense>
         </main>
 
+        <ServerNotice />
         <DesktopUpdateBanner />
 
         {/* Phone: tabs at the thumb */}

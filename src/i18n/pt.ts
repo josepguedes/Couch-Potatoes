@@ -750,8 +750,6 @@ export const pt: Record<MessageKey, string> = {
   'update.downloading': 'A descarregar a versão {version}…',
   'update.progress': '{percent}%, podes continuar a ver',
   'update.available': 'Nova versão {version} disponível',
-  'update.required':
-    'Esta versão deixou de existir, por isso a app está a atualizar sozinha e vai reiniciar.',
   'update.later': 'Depois',
   'update.wait': 'Aguarda, a app reinicia sozinha.',
   'update.restarting': 'A reiniciar…',
@@ -773,6 +771,11 @@ export const pt: Record<MessageKey, string> = {
   'stream.busyHint':
     'Pára num deles e tenta outra vez. Cada conta pode ver em 2 dispositivos ao mesmo tempo.',
   'stream.retry': 'Tentar outra vez',
+  'server.down': 'O servidor local não está a correr',
+  'server.downHint':
+    'Sem ele não há legendas e os filmes podem ficar lentos. Permite o Couch Potatoes na firewall e no antivírus e volta a abrir a app.',
+  'server.copy': 'Copiar relatório',
+  'server.copied': 'Copiado. Envia-o ao dono da app.',
   'update.now': 'Atualizar',
   'update.manualHint': 'Descarrega-a e instala-a por cima desta.',
   'update.download': 'Descarregar',
