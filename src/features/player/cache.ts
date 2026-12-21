@@ -79,14 +79,16 @@ export const getPreferred = (titleKey: string) => read<Preferred>(`ok.${titleKey
 export const setPreferred = (titleKey: string, p: Preferred) =>
   write(`ok.${titleKey}`, p, 14 * DAY);
 
+const FAILED = 'failed2';
+
 export function getFailed(): Set<string> {
-  return new Set(read<string[]>('failed') ?? []);
+  return new Set(read<string[]>(FAILED) ?? []);
 }
 
 export function clearFailed(hrefs: Iterable<string>): void {
   const drop = new Set(hrefs);
   write(
-    'failed',
+    FAILED,
     [...getFailed()].filter((h) => !drop.has(h)),
     DAY,
   );
@@ -94,7 +96,7 @@ export function clearFailed(hrefs: Iterable<string>): void {
 
 export function addFailed(href: string): void {
   const list = [...getFailed()].filter((h) => h !== href).slice(-200);
-  write('failed', [...list, href], DAY);
+  write(FAILED, [...list, href], DAY);
 }
 
 // ─── The subtitle that worked ────────────────────────────────────────────────
@@ -139,7 +141,7 @@ export function clearRemembered(): number {
   let n = 0;
   try {
     for (const key of Object.keys(localStorage)) {
-      if (key.startsWith(`${PREFIX}ok.`) || key === `${PREFIX}failed`) {
+      if (key.startsWith(`${PREFIX}ok.`) || key === `${PREFIX}${FAILED}`) {
         localStorage.removeItem(key);
         n++;
       }

@@ -122,7 +122,9 @@ const isHlsUrl = (src: string) => /\.m3u8(\?|$)/i.test(src);
 /** How long a torrent gets to open while there are others to try. */
 const TORRENT_WAIT_MS = 20_000;
 /** A source that hasn't started by now is swapped for a quicker one, when there is one. */
-const SLOW_START_MS = { direct: 12_000, converted: 20_000 };
+const SLOW_START_MS = 12_000;
+/** A converted video only arrives a piece at a time, and a modest PC takes long over the first. */
+const CONVERTED_IDLE_MS = 95_000;
 /** Swaps made for speed in one play: beyond this the source isn't what is slow. */
 const MAX_SPEED_SWAPS = 2;
 /** The longest a source that keeps receiving data may take to start. */
@@ -248,11 +250,14 @@ export function Player({
 
   const [tried, setTried] = useState<ReadonlySet<string>>(new Set());
   const [chosen, setChosen] = useState<string | null>(null);
+  /** Set aside for being slow: not broken, so they come back when nothing else is left. */
+  const [slowOnes, setSlowOnes] = useState<ReadonlySet<string>>(new Set());
   const best: RankedStream | null = useMemo(() => {
     if (!ranked) return null;
     const pick = chosen ? ranked.find((s) => s.href === chosen && !tried.has(s.href)) : undefined;
-    return pick ?? ranked.find((s) => isPlayable(s) && !tried.has(s.href)) ?? null;
-  }, [ranked, chosen, tried]);
+    const left = ranked.filter((s) => isPlayable(s) && !tried.has(s.href));
+    return pick ?? left.find((s) => !slowOnes.has(s.href)) ?? left[0] ?? null;
+  }, [ranked, chosen, tried, slowOnes]);
 
   // Direct links: check the best few answer before playing, so a dead or slow server
   // is skipped in a second or two instead of waiting for the start timeout.
@@ -271,6 +276,10 @@ export function Player({
   const exhausted = Boolean(ranked) && !current && !probing && !noStreams;
   /** No addon source can be played at all. */
   const noSourceLeft = noStreams || exhausted || onlyTorrentsNoServer;
+  useEffect(() => {
+    if (exhausted) mark(`no source left: ${tried.size} failed of ${ranked?.length ?? 0}`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it happens
+  }, [exhausted]);
   useEffect(() => {
     if (!probing || !best || !ranked) return;
     const ctrl = new AbortController();
@@ -336,9 +345,9 @@ export function Player({
   const stalls = useRef<number[]>([]);
   const hadStall = useRef(false);
   const finished = useRef(false);
-  const latest = useRef({ current, baseSrc, src, ranked, tried, chosen });
+  const latest = useRef({ current, baseSrc, src, ranked, tried, chosen, slowOnes });
   useEffect(() => {
-    latest.current = { current, baseSrc, src, ranked, tried, chosen };
+    latest.current = { current, baseSrc, src, ranked, tried, chosen, slowOnes };
   });
 
   const fail = useCallback(
@@ -362,7 +371,8 @@ export function Player({
         setTranscodes((s) => new Set(s).add(href));
         return;
       }
-      addFailed(href);
+      // Too slow this time isn't broken: it is only remembered when it really failed.
+      if (reason !== 'timeout') addFailed(href);
       setTried((s) => new Set(s).add(href));
       setChosen(null);
     },
@@ -437,7 +447,8 @@ export function Player({
   /** Moves to a quicker source of the same quality; the slow one isn't marked as broken. */
   const speedSwaps = useRef(0);
   const swapForFaster = useCallback((): boolean => {
-    const { current: cur, ranked: all, tried: skip } = latest.current;
+    const { current: cur, ranked: all, tried: failed, slowOnes: slow } = latest.current;
+    const skip = new Set([...failed, ...slow]);
     if (!cur || !all || speedSwaps.current >= MAX_SPEED_SWAPS) return false;
     const next = fasterAlternative(all, cur, skip);
     if (!next) return false;
@@ -446,7 +457,7 @@ export function Player({
     const el = video.current;
     if (el && el.currentTime > 1)
       pendingSeek.current = verifiedRef.current ? el.currentTime : startAtRef.current;
-    setTried((s) => new Set(s).add(cur.href));
+    setSlowOnes((s) => new Set(s).add(cur.href));
     setChosen(next.href);
     return true;
   }, []);
@@ -460,15 +471,17 @@ export function Player({
     loaded.current = false;
     // Given up on only when nothing has arrived for a while: a source that is downloading,
     // however slowly, is left to start instead of being swapped again and again.
-    const idle = currentKind === 'torrent' || isHlsUrl(src) ? 45_000 : 30_000;
+    const converted = isHlsUrl(src);
+    const idle = converted ? CONVERTED_IDLE_MS : currentKind === 'torrent' ? 45_000 : 30_000;
     const begun = Date.now();
     lastData.current = begun;
     const id = setInterval(() => {
       if (loaded.current) return clearInterval(id);
       const now = Date.now();
-      const slow =
-        currentKind === 'torrent' || isHlsUrl(src) ? SLOW_START_MS.converted : SLOW_START_MS.direct;
-      if (now - begun >= slow && swapForFaster()) return clearInterval(id);
+      // Only a link played as it is, that sends nothing: while this computer converts, or a
+      // torrent finds its people, another source would only start the wait again.
+      const silent = !converted && currentKind === 'direct' && now - lastData.current;
+      if (silent && silent >= SLOW_START_MS && swapForFaster()) return clearInterval(id);
       if (now - lastData.current < idle && now - begun < MAX_START_MS) return;
       clearInterval(id);
       failRef.current(currentHref, 'timeout');
@@ -1590,6 +1603,7 @@ export function Player({
     clearFailed(ranked?.map((s) => s.href) ?? []);
     setFailedBefore(getBanned(titleKey)); // what was reported as wrong stays out
     setTried(new Set());
+    setSlowOnes(new Set());
     setTranscodes(new Set());
   };
 
@@ -1813,6 +1827,9 @@ export function Player({
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {exhausted && <PillButton onClick={retryAll}>{t('common.retry')}</PillButton>}
+                  {exhausted && (
+                    <CopyDiagnostics className="rounded-full bg-white/10 px-4 py-2 text-sm hover:bg-white/20" />
+                  )}
                   <PillButton onClick={close}>{t('common.close')}</PillButton>
                 </div>
               </>
