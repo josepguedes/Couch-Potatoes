@@ -31,6 +31,7 @@ import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
 import { log } from './log.ts';
 import { assertPublicUrl } from './netguard.ts';
 import { ffmpegPath, mimeOf, probe, type MediaInfo } from './media.ts';
+import { serveRemote } from './remote.ts';
 import { SubtitleExtractor } from './subs.ts';
 import { syncSubtitles, type Cue } from './sync.ts';
 
@@ -492,6 +493,8 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if ((m = /^\/hls\/([a-f0-9]{16})\/seg-(\d+)\.ts$/.exec(p)) && method === 'GET')
     return hlsSegment(res, m[1]!, Number(m[2]));
   if (p === '/subtitles' && method === 'GET') return subtitles(res, url.searchParams.get('url'));
+  if ((m = /^\/remote\/([a-f0-9]{32})$/.exec(p)) && (method === 'GET' || method === 'HEAD'))
+    return serveRemote(req, res, m[1]!);
   throw new StreamError('not_found', 404, 'Not found');
 }
 

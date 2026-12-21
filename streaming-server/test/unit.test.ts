@@ -83,6 +83,21 @@ At least one output file must be specified`);
     assert.equal(info?.video?.pixFmt, 'yuv420p10le');
     assert.deepEqual(info?.audio, [{ codec: 'aac', channels: 2, lang: null }]);
   });
+  it('reads the output Windows gives, with \\r\\n line ends', () => {
+    const stderr = [
+      "Input #0, matroska,webm, from 'x.mkv':",
+      '  Duration: 00:45:00.00, start: 0.000000, bitrate: 3000 kb/s',
+      '  Stream #0:0: Video: hevc (Main), yuv420p(tv), 1920x1080, 24 fps',
+      '  Stream #0:1(eng): Audio: eac3, 48000 Hz, 5.1(side), fltp',
+      '  Stream #0:2(por): Subtitle: subrip',
+      '      title           : Português',
+    ].join('\r\n');
+    const info = parseFfmpegInfo(stderr);
+    assert.equal(info?.video?.codec, 'hevc');
+    assert.equal(info?.video?.width, 1920);
+    assert.deepEqual(info?.audio, [{ codec: 'eac3', channels: 6, lang: 'eng' }]);
+    assert.equal(info?.subtitles[0]?.title, 'Português');
+  });
   it('returns null when ffmpeg could not open the input', () => {
     assert.equal(parseFfmpegInfo('http://x: Server returned 404 Not Found'), null);
   });

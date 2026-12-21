@@ -3,6 +3,7 @@
  * little-endian 64-bit words. Subtitle sites use it to find subtitles made for this
  * exact file (and so in sync with it). Only 128 KiB is read, however big the file.
  */
+import { remoteFile } from './remote.ts';
 import { withDirectUrl } from './resolve.ts';
 
 const CHUNK = 64 * 1024;
@@ -51,6 +52,12 @@ export function hashUrl(url: string, timeoutMs = 30_000): Promise<FileHash> {
   const hit = cache.get(url);
   if (hit) return hit;
   const p = withDirectUrl(url, async (target) => {
+    // The ends of the file are already kept for ffmpeg: no second trip to the server for them.
+    const kept = await remoteFile(target);
+    if (kept) {
+      const tail = kept.tail.subarray(kept.tail.length - CHUNK);
+      return { hash: movieHash(kept.size, kept.head.subarray(0, CHUNK), tail), size: kept.size };
+    }
     const signal = AbortSignal.timeout(timeoutMs);
     const head = await readRange(target, 0, CHUNK - 1, signal);
     if (!head.size || head.size < CHUNK * 2) throw new Error('Unknown or tiny file size');

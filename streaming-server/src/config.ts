@@ -30,12 +30,22 @@ export const config = {
   /** Torrents kept open at once; the least recently used idle one makes room. */
   maxTorrents: positive(process.env.MAX_TORRENTS, 4),
   maxConns: positive(process.env.MAX_CONNS, 55),
+  /**
+   * `REMOTE_CACHE=off`: ffmpeg reads files on other servers (debrid links) directly, instead of
+   * through this server's kept copy of their start and end (see remote.ts).
+   */
+  remoteCache: !/^(off|0|false|no)$/i.test(process.env.REMOTE_CACHE ?? ''),
   /** Upload cap in KB/s (BitTorrent shares what it downloads). Unset = no cap. */
   uploadLimitKBps: positive(process.env.UPLOAD_LIMIT_KBPS, -1),
   /** Defaults to the binary from the ffmpeg-static package. */
   ffmpegPath: process.env.FFMPEG_PATH || null,
   hls: {
     segmentSeconds: 6,
+    /**
+     * `PLAYBACK_FIRST=off`: subtitle sync reads the film even while the video being watched is
+     * short of data (see playbackNeeds in hls.ts).
+     */
+    playbackFirst: !/^(off|0|false|no)$/i.test(process.env.PLAYBACK_FIRST ?? ''),
     /** Set to `libx264` to never use the video chip (see encoder.ts). */
     videoEncoder: process.env.HLS_VIDEO_ENCODER || null,
     /** Null = chosen for this computer (see encoder.ts). */
