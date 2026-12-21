@@ -11,9 +11,10 @@ const BY_CODE: Partial<Record<string, MessageKey>> = {
   otp_disabled: 'auth.error.noAccount',
   otp_expired: 'auth.error.linkExpired',
   email_address_invalid: 'auth.error.invalidEmail',
-  over_email_send_rate_limit: 'auth.error.rateLimit',
+  over_email_send_rate_limit: 'auth.error.emailLimit',
   over_request_rate_limit: 'auth.error.rateLimit',
   signup_disabled: 'auth.error.signupDisabled',
+  email_address_not_authorized: 'auth.error.emailSend',
 };
 
 /** Map any thrown value from an auth call to a translatable message. */
@@ -24,6 +25,8 @@ export function authErrorKey(err: unknown): MessageKey {
     const byCode = err.code ? BY_CODE[err.code] : undefined;
     if (byCode) return byCode;
     if (err.status === 429) return 'auth.error.rateLimit';
+    // The mail service refused or failed: the account can't be confirmed.
+    if (/sending .*(email|mail)/i.test(err.message)) return 'auth.error.emailSend';
   }
   return 'error.generic';
 }

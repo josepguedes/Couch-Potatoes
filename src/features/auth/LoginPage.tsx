@@ -10,6 +10,7 @@ import { authErrorKey } from './errors';
 import { inDesktopApp } from '@/lib/desktop';
 import { afterLoginPath } from './redirect';
 import { markSignedIn } from './sessionPolicy';
+import { useAttemptLimit } from './useAttemptLimit';
 import { field, useFormStatus } from './useFormStatus';
 
 type Mode = 'password' | 'magic';
@@ -21,11 +22,13 @@ export function LoginPage() {
   const next = afterLoginPath(params.get('next'), inDesktopApp);
   const [mode, setMode] = useState<Mode>('password');
   const { status, loading, start, fail, done, reset } = useFormStatus();
+  const limit = useAttemptLimit('login');
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     const email = field(form, 'email').trim();
+    if (limit.wait > 0) return;
     start();
     try {
       if (mode === 'password') {
@@ -34,6 +37,7 @@ export function LoginPage() {
           password: field(form, 'password'),
         });
         if (error) throw error;
+        limit.reset();
         markSignedIn();
         navigate(next, { replace: true });
       } else {
@@ -45,6 +49,7 @@ export function LoginPage() {
         done();
       }
     } catch (err) {
+      limit.count();
       fail(authErrorKey(err));
     }
   }
@@ -109,7 +114,11 @@ export function LoginPage() {
 
           {status.kind === 'error' && <Alert tone="error">{t(status.key)}</Alert>}
 
-          <Button type="submit" loading={loading}>
+          {limit.wait > 0 && (
+            <Alert tone="error">{t('auth.error.locked', { seconds: limit.wait })}</Alert>
+          )}
+
+          <Button type="submit" loading={loading} disabled={limit.wait > 0}>
             {t(mode === 'password' ? 'auth.login.submit' : 'auth.login.sendLink')}
           </Button>
 

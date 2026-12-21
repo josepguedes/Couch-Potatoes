@@ -404,7 +404,13 @@ export const pt: Record<MessageKey, string> = {
   'auth.signup.submit': 'Criar conta',
   'auth.signup.link': 'Criar conta',
   'auth.signup.haveAccount': 'Já tens conta?',
-  'auth.signup.checkEmail': 'Quase! Verifica o teu email para confirmar a conta.',
+  'auth.signup.confirmTitle': 'Confirma o teu email',
+  'auth.signup.checkEmail':
+    'Enviámos um link para {email}. Abre-o para ativares a conta. Vê também a pasta de spam.',
+  'auth.signup.resend': 'Enviar o email outra vez',
+  'auth.signup.resent': 'Enviado outra vez. Dá-lhe um minuto.',
+  'auth.error.emailSend':
+    'Não conseguimos enviar o email de confirmação. Pede ajuda ao dono da app.',
   'auth.forgot.title': 'Repor palavra-passe',
   'auth.forgot.subtitle': 'Indica o teu email e enviamos-te um link para a repor.',
   'auth.forgot.submit': 'Enviar link',
@@ -420,7 +426,10 @@ export const pt: Record<MessageKey, string> = {
   'auth.error.noAccount': 'Não há conta com este email. Cria uma primeiro.',
   'auth.error.linkExpired': 'Este link é inválido ou expirou. Pede um novo.',
   'auth.error.invalidEmail': 'Introduz um email válido.',
-  'auth.error.rateLimit': 'Demasiadas tentativas. Espera um minuto e tenta novamente.',
+  'auth.error.rateLimit': 'O servidor está a limitar os pedidos. Tenta outra vez daqui a pouco.',
+  'auth.error.emailLimit':
+    'Foi atingido o limite de emails por agora. Tenta outra vez daqui a cerca de uma hora.',
+  'auth.error.locked': 'Demasiadas tentativas. Tenta outra vez daqui a {seconds} s.',
   'auth.error.signupDisabled': 'Os novos registos estão desativados.',
   'auth.error.passwordMismatch': 'As palavras-passe não coincidem.',
   'profile.details': 'Dados',

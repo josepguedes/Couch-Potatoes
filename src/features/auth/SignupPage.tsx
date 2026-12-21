@@ -11,6 +11,7 @@ import { authErrorKey } from './errors';
 import { inDesktopApp } from '@/lib/desktop';
 import { afterLoginPath } from './redirect';
 import { markSignedIn } from './sessionPolicy';
+import { useAttemptLimit } from './useAttemptLimit';
 import { field, MIN_PASSWORD_LENGTH, useFormStatus } from './useFormStatus';
 
 export function SignupPage() {
@@ -19,9 +20,22 @@ export function SignupPage() {
   const [params] = useSearchParams();
   const next = afterLoginPath(params.get('next'), inDesktopApp);
   const { status, loading, start, fail, done } = useFormStatus();
+  const limit = useAttemptLimit('signup');
   const [mismatch, setMismatch] = useState(false);
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
+  const [sentTo, setSentTo] = useState('');
+  const [resent, setResent] = useState<'idle' | 'sending' | 'sent' | 'failed'>('idle');
+
+  async function resend() {
+    setResent('sending');
+    const { error } = await supabase.auth.resend({
+      type: 'signup',
+      email: sentTo,
+      options: { emailRedirectTo: `${window.location.origin}${next}` },
+    });
+    setResent(error ? 'failed' : 'sent');
+  }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,10 +46,13 @@ export function SignupPage() {
       return;
     }
     setMismatch(false);
+    if (limit.wait > 0) return;
+    limit.count();
     start();
+    const email = field(form, 'email').trim();
     try {
       const { data, error } = await supabase.auth.signUp({
-        email: field(form, 'email').trim(),
+        email,
         password,
         options: {
           data: { display_name: field(form, 'displayName').trim(), preferred_language: lang },
@@ -43,11 +60,19 @@ export function SignupPage() {
         },
       });
       if (error) throw error;
+      // For an address that already has an account, Supabase answers "fine" and sends nothing.
+      if (data.user && data.user.identities?.length === 0) {
+        fail('auth.error.userExists');
+        return;
+      }
       // With email confirmation off we get a session immediately; otherwise ask them to check email.
       if (data.session) {
         markSignedIn();
         navigate(next, { replace: true });
-      } else done();
+      } else {
+        setSentTo(email);
+        done();
+      }
     } catch (err) {
       fail(authErrorKey(err));
     }
@@ -61,7 +86,21 @@ export function SignupPage() {
       </div>
 
       {status.kind === 'done' ? (
-        <SuccessMark title={t('auth.done')}>{t('auth.signup.checkEmail')}</SuccessMark>
+        <div className="flex flex-col gap-4">
+          <SuccessMark title={t('auth.signup.confirmTitle')}>
+            {t('auth.signup.checkEmail', { email: sentTo })}
+          </SuccessMark>
+          {resent === 'sent' && <Alert tone="success">{t('auth.signup.resent')}</Alert>}
+          {resent === 'failed' && <Alert tone="error">{t('auth.error.rateLimit')}</Alert>}
+          <Button
+            variant="secondary"
+            loading={resent === 'sending'}
+            disabled={resent === 'sent'}
+            onClick={() => void resend()}
+          >
+            {t('auth.signup.resend')}
+          </Button>
+        </div>
       ) : (
         <form onSubmit={onSubmit} className="cp-stagger flex flex-col gap-4">
           <TextField
@@ -109,7 +148,11 @@ export function SignupPage() {
 
           {status.kind === 'error' && <Alert tone="error">{t(status.key)}</Alert>}
 
-          <Button type="submit" loading={loading}>
+          {limit.wait > 0 && (
+            <Alert tone="error">{t('auth.error.locked', { seconds: limit.wait })}</Alert>
+          )}
+
+          <Button type="submit" loading={loading} disabled={limit.wait > 0}>
             {t('auth.signup.submit')}
           </Button>
         </form>
