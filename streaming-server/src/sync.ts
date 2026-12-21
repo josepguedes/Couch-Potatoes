@@ -322,7 +322,7 @@ export function speechWindow(
         's16le',
         'pipe:1',
       ],
-      { stdio: ['ignore', 'pipe', 'ignore'] },
+      { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] },
     );
     const chunks: Buffer[] = [];
     proc.stdout.on('data', (d: Buffer) => chunks.push(d));

@@ -94,7 +94,7 @@ export class SubtitleExtractor {
         opts.ffmpegInput ?? input,
         ...outputs,
       ],
-      { stdio: ['ignore', 'ignore', 'pipe'] },
+      { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
     );
     const job: Extraction = {
       dir,

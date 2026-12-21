@@ -5,7 +5,7 @@
  * in and reopens the app.
  *
  *   Mac:     the new .app is staged next to the old one, then swapped in after this one quits.
- *   Windows: the installer runs silently after this one quits and reopens the app.
+ *   Windows: the installer shows a progress bar, replaces the app and reopens it.
  * Nothing here needs a paid code-signing certificate: files fetched by the app itself carry no
  * "downloaded from the internet" mark, so the system shows no warning for them.
  */
@@ -273,20 +273,12 @@ function install() {
       stdio: 'ignore',
     }).unref();
   } else {
-    const script = path.join(dir, 'apply.cmd');
-    fs.writeFileSync(
-      script,
-      [
-        '@echo off',
-        // A few seconds for this app to finish closing, then a silent install that reopens it.
-        'ping -n 4 127.0.0.1 >nul',
-        `"${prepared.installer}" /S --force-run`,
-      ].join('\r\n'),
-    );
-    spawn('cmd.exe', ['/c', script], {
+    // Run straight away, never through cmd (a detached console opens a visible window full
+    // of commands). Not silent: the installer shows its small progress bar, closes this app,
+    // installs and opens it again.
+    spawn(prepared.installer, ['--updated', '--force-run'], {
       detached: true,
       stdio: 'ignore',
-      windowsHide: true,
     }).unref();
   }
   app.quit();

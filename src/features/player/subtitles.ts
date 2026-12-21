@@ -261,10 +261,17 @@ const pause = (ms: number, signal: AbortSignal) =>
   });
 
 /** `fetch`, asked again (twice at most) when the host says to slow down or is busy. */
-export async function politeFetch(url: string, signal: AbortSignal): Promise<Response> {
+export async function politeFetch(
+  url: string,
+  signal: AbortSignal,
+  timeoutMs?: number,
+): Promise<Response> {
   return takeTurn(async () => {
     for (let attempt = 0; ; attempt++) {
-      const res = await fetch(url, { signal });
+      // Each try gets its own limit, started now: waiting for a turn doesn't count.
+      const res = await fetch(url, {
+        signal: timeoutMs ? AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]) : signal,
+      });
       if ((res.status !== 429 && res.status !== 503) || attempt >= 2) return res;
       const named = Number(res.headers.get('Retry-After'));
       await pause(Math.min(3000, named > 0 ? named * 1000 : 1200 * (attempt + 1)), signal);
@@ -286,13 +293,12 @@ export async function fetchSubtitles(
   const get = async (u: string, ms: number, outer?: AbortSignal): Promise<SubtitleFile> => {
     // A host that never answers must not stall the whole list. Tracks inside the video are
     // read by our own server, which can take a while on a torrent: those get longer.
-    const limit = AbortSignal.timeout(isEmbeddedSubtitleUrl(u) ? 120_000 : ms);
-    const signals = [limit, signal, outer].filter((x): x is AbortSignal => Boolean(x));
+    const embedded = isEmbeddedSubtitleUrl(u);
+    const signals = [signal, outer].filter((x): x is AbortSignal => Boolean(x));
+    if (embedded) signals.push(AbortSignal.timeout(120_000));
     const mine = AbortSignal.any(signals);
     // Files from the web go a few at a time; ours (read from the video) are not queued.
-    const res = isEmbeddedSubtitleUrl(u)
-      ? await fetch(u, { signal: mine })
-      : await politeFetch(u, mine);
+    const res = embedded ? await fetch(u, { signal: mine }) : await politeFetch(u, mine, ms);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const cues = parseSubtitles(decodeSubtitleBytes(await res.arrayBuffer()));
     const complete = res.headers.get('X-Subtitle-Complete') !== '0';

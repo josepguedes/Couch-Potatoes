@@ -241,6 +241,9 @@ export function useAddonSubtitles(
     enabled: !isPending && enabled,
     // No subtitles is asked again next time; a list is good for an hour.
     staleTime: (q) => (q.state.data?.length ? 60 * 60 * 1000 : 0),
+    // Addons that didn't answer leave the list empty: ask again a few times while watching.
+    refetchInterval: (q) =>
+      q.state.data?.length === 0 && q.state.dataUpdateCount < 4 ? 8_000 : false,
     retry: 1,
   });
 }

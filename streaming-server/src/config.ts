@@ -1,3 +1,4 @@
+import { availableParallelism } from 'node:os';
 import os from 'node:os';
 import path from 'node:path';
 
@@ -38,7 +39,8 @@ export const config = {
     segmentSeconds: 6,
     /** libx264 works everywhere; h264_videotoolbox is faster on Macs. */
     videoEncoder: process.env.HLS_VIDEO_ENCODER || 'libx264',
-    maxHeight: positive(process.env.HLS_MAX_HEIGHT, 1080),
+    // A PC with few cores can't convert 1080p as fast as it plays.
+    maxHeight: positive(process.env.HLS_MAX_HEIGHT, availableParallelism() <= 4 ? 720 : 1080),
     /** A conversion nobody has requested segments from for this long is stopped. */
     idleTimeoutMs: positive(process.env.HLS_IDLE_TIMEOUT_MS, 2 * 60_000),
   },

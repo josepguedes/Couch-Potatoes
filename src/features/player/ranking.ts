@@ -371,6 +371,9 @@ export function rankStreams(streams: Candidate[], ctx: RankContext): RankedStrea
               continuity(s, info, ctx),
               s.kind === 'direct' ? 1 : 0,
               info.cached ? 1 : 0,
+              // A torrent hardly anyone shares takes ages to start and stalls: no picture
+              // quality makes up for it.
+              s.kind === 'torrent' && info.seeders !== null && info.seeders < 5 ? 0 : 1,
               // Popularity never costs picture quality (unnamed counts as 720p). Full HD and
               // 4K count the same: past 1080p what people use matters more.
               Math.min(info.res || 720, 1080),

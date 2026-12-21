@@ -120,7 +120,8 @@ class HlsSession {
             '-c:v',
             'libx264',
             '-preset',
-            'veryfast',
+            // Conversion has to stay ahead of playback on ordinary laptops.
+            'superfast',
             '-crf',
             '21',
             '-maxrate',
@@ -180,7 +181,10 @@ class HlsSession {
       path.join(this.dir, `run-${n}.m3u8`),
     ];
     log(`hls ${this.key}: ffmpeg from segment ${n} (${startSec}s)`);
-    const proc = spawn(ffmpegPath!, args, { stdio: ['ignore', 'ignore', 'pipe'] });
+    const proc = spawn(ffmpegPath!, args, {
+      stdio: ['ignore', 'ignore', 'pipe'],
+      windowsHide: true,
+    });
     const job: Job = { proc, start: n, cursor: n, paused: false, exited: false, error: '' };
     proc.stderr!.setEncoding('utf8');
     proc.stderr!.on('data', (d: string) => {

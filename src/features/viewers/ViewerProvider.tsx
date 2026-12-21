@@ -25,7 +25,7 @@ const write = (store: Storage, key: string, value: string | null) => {
 
 /**
  * Who is watching on this device. The last choice is remembered; "Who's watching?" is asked
- * once each time the app is opened, when the account has more than one viewer.
+ * once each time the app is opened.
  */
 export function ViewerProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -36,7 +36,6 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
     enabled: Boolean(userId),
   });
   const [chosen, setChosen] = useState<string | null>(() => read(localStorage, LAST(userId)));
-  const [forced, setForced] = useState(false);
   const [confirmed, setConfirmed] = useState(() => read(sessionStorage, CONFIRMED(userId)) === '1');
 
   const active = viewers.find((v) => v.id === chosen) ?? viewers[0] ?? null;
@@ -44,14 +43,12 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
     (id: string) => {
       setChosen(id);
       setConfirmed(true);
-      setForced(false);
       write(localStorage, LAST(userId), id);
       write(sessionStorage, CONFIRMED(userId), '1');
     },
     [userId],
   );
   const switchViewer = useCallback(() => {
-    setForced(true);
     setConfirmed(false);
     write(sessionStorage, CONFIRMED(userId), null);
   }, [userId]);
@@ -60,12 +57,12 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
     () => ({
       viewers,
       active,
-      needsPick: !confirmed && (viewers.length > 1 || forced),
+      needsPick: !confirmed && viewers.length > 0,
       pick,
       switchViewer,
       loading: Boolean(userId) && isPending,
     }),
-    [viewers, active, confirmed, forced, pick, switchViewer, userId, isPending],
+    [viewers, active, confirmed, pick, switchViewer, userId, isPending],
   );
   return <ViewerContext.Provider value={value}>{children}</ViewerContext.Provider>;
 }

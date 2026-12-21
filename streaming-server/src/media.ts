@@ -173,6 +173,7 @@ function runProbe(input: string, timeoutMs: number): Promise<MediaInfo> {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new StreamError('no_ffmpeg', 501, 'ffmpeg is not available'));
     const proc = spawn(ffmpegPath, ['-hide_banner', '-nostdin', '-i', input], {
+      windowsHide: true,
       stdio: ['ignore', 'ignore', 'pipe'],
     });
     let stderr = '';

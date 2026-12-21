@@ -112,6 +112,9 @@ type HlsInfo = { audio: Option[]; audioId: string | null; levels: Option[]; leve
 const NO_HLS: HlsInfo = { audio: [], audioId: null, levels: [], levelId: 'auto' };
 const isHlsUrl = (src: string) => /\.m3u8(\?|$)/i.test(src);
 
+/** How long a torrent gets to open while there are others to try. */
+const TORRENT_WAIT_MS = 25_000;
+
 export function Player({
   request,
   onClose,
@@ -363,7 +366,13 @@ export function Player({
       picked === first.href || !all
         ? [first]
         : raceGroup(all, first, skip).filter((s) => s.kind === 'torrent' && s.torrent);
-    raceTorrents(serverUrl, group.map(toTorrentCandidate), ctrl.signal).then(
+    // With another source to fall back on, a torrent nobody answers for isn't waited on for
+    // long. One picked by hand, or the only one, gets all the time the server allows.
+    const another = picked !== first.href && all?.some((s) => isPlayable(s) && !group.includes(s));
+    const signal = another
+      ? AbortSignal.any([ctrl.signal, AbortSignal.timeout(TORRENT_WAIT_MS)])
+      : ctrl.signal;
+    raceTorrents(serverUrl, group.map(toTorrentCandidate), signal).then(
       ({ infoHash, url, media, fileName }) => {
         if (ctrl.signal.aborted) return;
         const winner = group.find((s) => s.torrent!.infoHash === infoHash) ?? first;
@@ -394,7 +403,7 @@ export function Player({
     if (!src || !currentHref) return;
     started.current = false;
     loaded.current = false;
-    const ms = currentKind === 'torrent' ? 60_000 : isHlsUrl(src) ? 45_000 : 25_000;
+    const ms = currentKind === 'torrent' ? 40_000 : isHlsUrl(src) ? 45_000 : 20_000;
     const id = setTimeout(() => !loaded.current && failRef.current(currentHref, 'timeout'), ms);
     return () => clearTimeout(id);
   }, [src, currentHref, currentKind]);
@@ -833,6 +842,9 @@ export function Player({
     enabled: Boolean(subtitleId) && subtitleCandidates.length > 0,
     staleTime: Infinity,
     retry: false,
+    // None worked: the hosts may only have been busy, so they are tried again.
+    refetchInterval: (q) =>
+      q.state.status === 'error' && q.state.errorUpdateCount < 4 ? 10_000 : false,
     // Keep showing the current file while a new list is checked.
     placeholderData: (prev, prevQuery) =>
       prevQuery?.queryKey[1] === subtitleId ? prev : undefined,
@@ -856,7 +868,10 @@ export function Player({
     ...subtitleFile(activeSub ?? ''),
     enabled: Boolean(activeSub),
     // Embedded tracks grow while the server reads the file: fetch again until complete.
-    refetchInterval: (q) => (q.state.data && !q.state.data.complete ? 8000 : false),
+    refetchInterval: (q) => {
+      if (q.state.status === 'error' && q.state.errorUpdateCount < 4) return 8000;
+      return q.state.data && !q.state.data.complete ? 8000 : false;
+    },
   });
   // ── Subtitle speed: match the video's frame rate, not just a fixed delay ───
   // Reference: a track inside the video file (any language) is in sync with it by
