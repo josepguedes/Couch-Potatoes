@@ -30,6 +30,8 @@ type Extraction = {
 
 export class SubtitleExtractor {
   readonly #jobs = new Map<string, Extraction>();
+  /** Being started: requests arriving together must not each run ffmpeg over the file. */
+  readonly #starting = new Map<string, Promise<Extraction>>();
   readonly #sweeper: NodeJS.Timeout;
 
   constructor() {
@@ -58,7 +60,22 @@ export class SubtitleExtractor {
     return { vtt, complete: job.done };
   }
 
-  async #start(
+  #start(
+    input: string,
+    tracks: SubtitleTrack[],
+    acquire: () => () => void,
+    opts: { ffmpegInput?: string; torrent?: string },
+  ): Promise<Extraction> {
+    const pending = this.#starting.get(input);
+    if (pending) return pending;
+    const job = this.#spawn(input, tracks, acquire, opts).finally(() =>
+      this.#starting.delete(input),
+    );
+    this.#starting.set(input, job);
+    return job;
+  }
+
+  async #spawn(
     input: string,
     tracks: SubtitleTrack[],
     acquire: () => () => void,

@@ -30,15 +30,15 @@ export const config = {
   idleTimeoutMs: positive(process.env.IDLE_TIMEOUT_MS, 5 * 60_000),
   /** Torrents kept open at once; the least recently used idle one makes room. */
   maxTorrents: positive(process.env.MAX_TORRENTS, 4),
-  maxConns: positive(process.env.MAX_CONNS, 100),
+  maxConns: positive(process.env.MAX_CONNS, 55),
   /** Upload cap in KB/s (BitTorrent shares what it downloads). Unset = no cap. */
   uploadLimitKBps: positive(process.env.UPLOAD_LIMIT_KBPS, -1),
   /** Defaults to the binary from the ffmpeg-static package. */
   ffmpegPath: process.env.FFMPEG_PATH || null,
   hls: {
     segmentSeconds: 6,
-    /** libx264 works everywhere; h264_videotoolbox is faster on Macs. */
-    videoEncoder: process.env.HLS_VIDEO_ENCODER || 'libx264',
+    /** Set to `libx264` to never use the video chip (see encoder.ts). */
+    videoEncoder: process.env.HLS_VIDEO_ENCODER || null,
     // A PC with few cores can't convert 1080p as fast as it plays.
     maxHeight: positive(process.env.HLS_MAX_HEIGHT, availableParallelism() <= 4 ? 720 : 1080),
     /** A conversion nobody has requested segments from for this long is stopped. */

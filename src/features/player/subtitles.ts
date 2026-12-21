@@ -394,7 +394,9 @@ export async function pickWorkingSubtitle(
     }
   };
   for (let i = 0; i < list.length; i++) {
-    for (let k = i; k < i + ahead; k++) start(k);
+    // A track inside the video is only read when its turn comes: it means reading the file.
+    for (let k = i; k < i + ahead; k++)
+      if (k === i || !isEmbeddedSubtitleUrl(list[k] ?? '')) start(k);
     const r = await jobs.get(i)!;
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     if (r.status !== 'fulfilled') continue;

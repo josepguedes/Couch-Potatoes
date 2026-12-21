@@ -290,6 +290,7 @@ export function speechWindow(
   seconds: number,
   timeoutMs = 60_000,
   signal?: AbortSignal,
+  audioIndex = 0,
 ): Promise<Float64Array> {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new Error('ffmpeg is not available'));
@@ -301,6 +302,9 @@ export function speechWindow(
         '-loglevel',
         'error',
         '-nostdin',
+        // One thread is plenty for audio, and leaves the processor to the video.
+        '-threads',
+        '1',
         '-ss',
         start.toFixed(2),
         '-i',
@@ -308,7 +312,7 @@ export function speechWindow(
         '-t',
         String(seconds),
         '-map',
-        '0:a:0',
+        `0:a:${audioIndex}`,
         '-vn',
         '-sn',
         '-dn',
@@ -347,7 +351,41 @@ export function speechWindow(
 }
 
 const CLIPS = 8;
-const CLIP_SEC = 90;
+const CLIP_SEC = 60;
+/** Read in this order: the first four already cover the film from start to end. */
+const ORDER = [0, 7, 3, 5, 1, 6, 2, 4];
+/** Enough to stop reading: this many clips with speech, and this share of them agreeing. */
+const SURE_CLIPS = 4;
+const SURE = 0.75;
+
+/**
+ * Listens to more of the film only while the answer isn't clear: most films are settled by
+ * four clips, a third of the reading that always taking everything would cost.
+ */
+export async function sampleAndAlign(
+  listen: (start: number, seconds: number) => Promise<Float64Array>,
+  cues: Cue[],
+  durationSec: number,
+  signal?: AbortSignal,
+): Promise<SyncResult | null> {
+  // Skip the opening and the end credits; spread the clips over the rest.
+  const starts = ORDER.map((i) => durationSec * (0.06 + (i * 0.82) / (CLIPS - 1)));
+  const windows: SpeechWindow[] = [];
+  // Two at a time: quick, without hammering a torrent or a remote server.
+  for (let i = 0; i < starts.length; i += 2) {
+    const batch = await Promise.allSettled(
+      starts
+        .slice(i, i + 2)
+        .map(async (start) => ({ start, speech: await listen(start, CLIP_SEC) })),
+    );
+    if (signal?.aborted) throw new Error('aborted');
+    for (const r of batch) if (r.status === 'fulfilled') windows.push(r.value);
+    if (windows.length < SURE_CLIPS) continue;
+    const result = alignWindows(windows, cues, durationSec);
+    if (result && result.windows >= SURE_CLIPS && result.confidence >= SURE) return result;
+  }
+  return alignWindows(windows, cues, durationSec);
+}
 const cache = new Map<string, Promise<SyncResult | null>>();
 /** Tail of the line of waiting sync jobs. */
 let queue: Promise<void> = Promise.resolve();
@@ -364,30 +402,20 @@ export function syncSubtitles(
   cues: Cue[],
   durationSec: number,
   signal?: AbortSignal,
+  /** The audio track being played: a dub speaks at other moments than the original. */
+  audioIndex = 0,
 ): Promise<SyncResult | null> {
-  const key = `${input}|${cuesKey(cues)}`;
+  const key = `${input}|${audioIndex}|${cuesKey(cues)}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const run = async (): Promise<SyncResult | null> => {
     if (signal?.aborted) throw new Error('aborted');
-    // Skip the opening and the end credits; spread the clips over the rest.
-    const starts = Array.from(
-      { length: CLIPS },
-      (_, i) => durationSec * (0.06 + (i * 0.82) / (CLIPS - 1)),
+    return sampleAndAlign(
+      (start, seconds) => speechWindow(input, start, seconds, 60_000, signal, audioIndex),
+      cues,
+      durationSec,
+      signal,
     );
-    const windows: SpeechWindow[] = [];
-    // Two at a time: quick, without hammering a torrent or a remote server.
-    for (let i = 0; i < starts.length; i += 2) {
-      const batch = await Promise.allSettled(
-        starts.slice(i, i + 2).map(async (start) => ({
-          start,
-          speech: await speechWindow(input, start, CLIP_SEC, 60_000, signal),
-        })),
-      );
-      for (const r of batch) if (r.status === 'fulfilled') windows.push(r.value);
-    }
-    if (signal?.aborted) throw new Error('aborted');
-    return alignWindows(windows, cues, durationSec);
   };
   const p = (async () => {
     // One job at a time: switching subtitles quickly must not pile up ffmpeg processes

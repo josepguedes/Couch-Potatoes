@@ -21,6 +21,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { detectEncoder } from './encoder.ts';
 import { config } from './config.ts';
 import { normalizeInfoHash, pickFile, TorrentEngine } from './engine.ts';
 import { StreamError } from './errors.ts';
@@ -331,7 +332,11 @@ async function fileHash(res: ServerResponse, src: string | null): Promise<void> 
 }
 
 async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const body = (await readJson(req, 2_000_000)) as { src?: unknown; cues?: unknown };
+  const body = (await readJson(req, 2_000_000)) as {
+    src?: unknown;
+    cues?: unknown;
+    audio?: unknown;
+  };
   const input = await hlsInput(typeof body.src === 'string' ? body.src : null);
   const cues = (Array.isArray(body.cues) ? body.cues : [])
     .filter(
@@ -353,7 +358,9 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
   res.on('close', () => {
     if (!res.writableEnded) abort.abort();
   });
-  const result = await syncSubtitles(input, cues, info.durationSec, abort.signal);
+  const audio = Number(body.audio);
+  const track = Number.isInteger(audio) && audio > 0 && audio < info.audio.length ? audio : 0;
+  const result = await syncSubtitles(input, cues, info.durationSec, abort.signal, track);
   sendJson(res, 200, { result });
 }
 
@@ -522,6 +529,7 @@ for (const name of await readdir(config.dataDir)) {
   );
 }
 server.listen(config.port, config.host, () => {
+  void detectEncoder(ffmpegPath);
   log(`Couch Potatoes streaming server on http://${config.host}:${config.port}`);
   log(`data: ${config.dataDir} · ffmpeg: ${ffmpegPath ?? 'not found (no conversion)'}`);
 });

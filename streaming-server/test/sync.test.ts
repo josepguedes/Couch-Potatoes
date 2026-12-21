@@ -4,6 +4,7 @@ import {
   alignWindows,
   bestLag,
   RATE,
+  sampleAndAlign,
   speechFromPcm,
   subtitleSignal,
   type Cue,
@@ -96,6 +97,36 @@ describe('alignWindows', () => {
     const other = dialogue(42);
     const r = alignWindows(clips(other, 1, 0), cues, 6900);
     assert.ok(r === null || r.confidence < 0.5, JSON.stringify(r));
+  });
+});
+
+describe('sampleAndAlign', () => {
+  const cues = dialogue();
+  const run = async (truth: Cue[], scale: number, offset: number) => {
+    let read = 0;
+    const result = await sampleAndAlign(
+      async (start, sec) => {
+        read++;
+        return hear(truth, scale, offset, start, sec, Math.round(start));
+      },
+      cues,
+      6900,
+    );
+    return { result, read };
+  };
+
+  it('stops after four one-minute clips when they agree, to the twentieth of a second', async () => {
+    const scale = 25 / 24;
+    const { result, read } = await run(cues, scale, 3.2);
+    assert.equal(read, 4);
+    assert.ok(Math.abs(result!.scale - scale) < 1e-9);
+    assert.ok(Math.abs(result!.offset - 3.2) < 0.05, `offset ${result!.offset}`);
+  });
+
+  it('listens to everything before giving up on subtitles of another film', async () => {
+    const { result, read } = await run(dialogue(42), 1, 0);
+    assert.equal(read, 8);
+    assert.ok(result === null || result.confidence < 0.5);
   });
 });
 

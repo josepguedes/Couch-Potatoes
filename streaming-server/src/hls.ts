@@ -11,6 +11,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
+import { encoder, SOFTWARE, useSoftware } from './encoder.ts';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
@@ -113,23 +114,8 @@ class HlsSession {
   #startAt(n: number): void {
     this.#kill();
     const startSec = n * SEG;
-    const { videoEncoder, maxHeight } = config.hls;
-    const encoder =
-      videoEncoder === 'libx264'
-        ? [
-            '-c:v',
-            'libx264',
-            '-preset',
-            // Conversion has to stay ahead of playback on ordinary laptops.
-            'superfast',
-            '-crf',
-            '21',
-            '-maxrate',
-            '10M',
-            '-bufsize',
-            '20M',
-          ]
-        : ['-c:v', videoEncoder, '-b:v', '8M'];
+    const { maxHeight } = config.hls;
+    const video = encoder();
     const args = [
       '-hide_banner',
       '-loglevel',
@@ -138,6 +124,7 @@ class HlsSession {
       // Windows can't pause ffmpeg, so it would convert the whole film flat out and take
       // the PC with it: there it reads at 3× playback speed after a first minute.
       ...(canSignal ? [] : ['-readrate', '3', '-readrate_initial_burst', '60']),
+      ...video.input,
       '-ss',
       String(startSec),
       '-copyts',
@@ -149,11 +136,7 @@ class HlsSession {
       `0:a:${this.audioIndex}?`,
       '-sn',
       '-dn',
-      ...encoder,
-      '-profile:v',
-      'high',
-      '-level:v',
-      '4.1',
+      ...video.output,
       '-vf',
       `scale=-2:'trunc(min(${maxHeight},ih)/2)*2',format=yuv420p`,
       '-force_key_frames',
@@ -196,6 +179,12 @@ class HlsSession {
     });
     proc.on('close', (code, sig) => {
       job.exited = true;
+      // The video chip gave up on this file: convert in software from the same place.
+      const failed = Boolean(code && sig !== 'SIGKILL');
+      if (failed && video !== SOFTWARE && this.#job === job) {
+        useSoftware();
+        this.#startAt(n);
+      }
       if (code && code !== 0 && sig !== 'SIGKILL')
         log(`hls ${this.key}: ffmpeg exited ${code}: ${job.error.trim().slice(0, 300)}`);
     });

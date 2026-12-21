@@ -103,6 +103,12 @@ export function addFailed(href: string): void {
 export const getGoodSub = (key: string) => read<string>(`goodsub.${key}`);
 export const setGoodSub = (key: string, url: string) => write(`goodsub.${key}`, url, 14 * DAY);
 
+// ─── Timing measured on the audio ────────────────────────────────────────────
+
+/** Kept so the same file and subtitle are never listened to twice (a month). */
+export const getSync = <T>(key: string) => read<T>(`sync.${key}`);
+export const setSync = <T>(key: string, v: T) => write(`sync.${key}`, v, 30 * DAY);
+
 // ─── What the viewer reported ────────────────────────────────────────────────
 
 /** Sources reported as wrong for a title: never offered again (a week). */

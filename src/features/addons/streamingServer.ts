@@ -210,6 +210,7 @@ export async function syncToAudio(
   mediaUrl: string,
   cues: { start: number; end: number }[],
   signal?: AbortSignal,
+  audioIndex = 0,
 ): Promise<AudioSync | null> {
   const timeout = AbortSignal.timeout(180_000);
   const res = await fetch(`${base(server)}/subtitles/sync`, {
@@ -218,6 +219,7 @@ export async function syncToAudio(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
       src: mediaUrl,
+      audio: audioIndex,
       cues: cues.map((c) => [Math.round(c.start * 100) / 100, Math.round(c.end * 100) / 100]),
     }),
   });

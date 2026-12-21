@@ -6,6 +6,7 @@ import {
   embeddedSubtitleUrl,
   fileHash,
   syncToAudio,
+  type AudioSync,
   isEmbeddedSubtitleUrl,
   getServerUrl,
   isValidServerUrl,
@@ -37,6 +38,8 @@ import {
   getGoodSub,
   setGoodSub,
   setMeasuredBandwidth,
+  getSync,
+  setSync,
   setPreferred,
 } from './cache';
 import { planFix, shouldTryAnother, type Problem } from './report';
@@ -113,7 +116,10 @@ const NO_HLS: HlsInfo = { audio: [], audioId: null, levels: [], levelId: 'auto' 
 const isHlsUrl = (src: string) => /\.m3u8(\?|$)/i.test(src);
 
 /** How long a torrent gets to open while there are others to try. */
-const TORRENT_WAIT_MS = 25_000;
+const TORRENT_WAIT_MS = 35_000;
+/** The longest a source that keeps receiving data may take to start. */
+const MAX_START_MS = 120_000;
+const SYNC_AFTER_MS = 20_000;
 
 export function Player({
   request,
@@ -308,6 +314,8 @@ export function Player({
   const started = useRef(false);
   /** Source loaded enough to play (even if autoplay was blocked). */
   const loaded = useRef(false);
+  /** When the video last received data (see the start timeout). */
+  const lastData = useRef(0);
   const lastSeek = useRef(0);
   const pendingSeek = useRef(request.startAt ?? 0);
   const pos = useRef({ pos: 0, dur: 0 });
@@ -403,9 +411,19 @@ export function Player({
     if (!src || !currentHref) return;
     started.current = false;
     loaded.current = false;
-    const ms = currentKind === 'torrent' ? 40_000 : isHlsUrl(src) ? 45_000 : 20_000;
-    const id = setTimeout(() => !loaded.current && failRef.current(currentHref, 'timeout'), ms);
-    return () => clearTimeout(id);
+    // Given up on only when nothing has arrived for a while: a source that is downloading,
+    // however slowly, is left to start instead of being swapped again and again.
+    const idle = currentKind === 'torrent' || isHlsUrl(src) ? 45_000 : 30_000;
+    const begun = Date.now();
+    lastData.current = begun;
+    const id = setInterval(() => {
+      if (loaded.current) return clearInterval(id);
+      const now = Date.now();
+      if (now - lastData.current < idle && now - begun < MAX_START_MS) return;
+      clearInterval(id);
+      failRef.current(currentHref, 'timeout');
+    }, 2000);
+    return () => clearInterval(id);
   }, [src, currentHref, currentKind]);
 
   // Attach the source (hls.js for HLS outside Safari).
@@ -467,6 +485,7 @@ export function Player({
           if (i > 0) hls!.audioTrack = i;
         });
         hls.on(Hls.Events.MANIFEST_PARSED, sync);
+        hls.on(Hls.Events.FRAG_LOADED, () => (lastData.current = Date.now()));
         hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, sync);
         hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, sync);
         hls.on(Hls.Events.LEVEL_SWITCHED, sync);
@@ -878,13 +897,15 @@ export function Player({
   // definition; a partial one (still being extracted) is enough to measure the drift.
   const activeInFile = Boolean(activeSub && isEmbeddedSubtitleUrl(activeSub));
   const refUrl = useMemo(() => {
-    if (!activeSub || activeInFile || !baseSrc) return null;
+    // Reading a track means reading the whole file. A torrent downloads it anyway; a direct
+    // link would be downloaded a second time, competing with the video.
+    if (!activeSub || activeInFile || !baseSrc || current?.kind !== 'torrent') return null;
     const tracks = embedded.filter((e) => !e.forced);
     const same = tracks.find((e) => normalizeLang(e.lang) === subtitleId);
     const track = same ?? tracks[0];
     return track ? embeddedSubtitleUrl(serverUrl, baseSrc, track.index) : null;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `embedded` is derived from mediaQ.data
-  }, [activeSub, activeInFile, baseSrc, mediaQ.data, subtitleId, serverUrl]);
+  }, [activeSub, activeInFile, baseSrc, current?.kind, mediaQ.data, subtitleId, serverUrl]);
   const refQ = useQuery({
     ...subtitleFile(refUrl ?? ''),
     enabled: Boolean(refUrl),
@@ -914,10 +935,25 @@ export function Player({
     Boolean(activeSub) &&
     !activeInFile &&
     (syncCues?.length ?? 0) >= 10;
-  const autoSync = canSync && activeSub === settledSub && !knownInSync;
+  // It reads some of the film's audio, so it waits until the video is comfortably playing.
+  const [settledPlayback, setSettledPlayback] = useState(false);
+  useEffect(() => {
+    if (!hasStarted) return;
+    const id = setTimeout(() => setSettledPlayback(true), SYNC_AFTER_MS);
+    return () => clearTimeout(id);
+  }, [hasStarted]);
+  const autoSync = canSync && activeSub === settledSub && !knownInSync && settledPlayback;
+  // The same file (by its hash) keeps its answer, whichever link it comes from.
+  const syncKey = `${hashQ.data?.hash ?? baseSrc}|${audioIdx}|${activeSub}`;
   const syncQ = useQuery({
     queryKey: ['subtitle-sync', serverUrl, baseSrc, activeSub],
-    queryFn: ({ signal }) => syncToAudio(serverUrl, baseSrc!, syncCues!, signal),
+    queryFn: async ({ signal }) => {
+      const saved = getSync<AudioSync>(syncKey);
+      if (saved) return saved;
+      const result = await syncToAudio(serverUrl, baseSrc!, syncCues!, signal, audioIdx);
+      if (result && result.confidence >= 0.5) setSync(syncKey, result);
+      return result;
+    },
     enabled: autoSync,
     staleTime: Infinity,
     gcTime: Infinity,
@@ -1095,7 +1131,8 @@ export function Player({
     setSyncBusy(true);
     setNotice(t('player.syncing'));
     try {
-      const result = await syncToAudio(serverUrl, baseSrc, syncCues);
+      const result = await syncToAudio(serverUrl, baseSrc, syncCues, undefined, audioIdx);
+      if (result && result.confidence >= 0.5) setSync(syncKey, result);
       // Shown the way the automatic sync is (the cache entry the player already reads).
       queryClient.setQueryData(['subtitle-sync', serverUrl, baseSrc, activeSub], result);
       const sure = Boolean(result && result.confidence >= 0.5);
@@ -1317,7 +1354,8 @@ export function Player({
     if (Date.now() - lastSeek.current < 4000) return; // buffering after a seek is normal
     const now = Date.now();
     stalls.current = [...stalls.current.filter((x) => now - x < 60_000), now];
-    if (stalls.current.length < 3) return;
+    // Once is enough: every change reloads the video.
+    if (hadStall.current || stalls.current.length < 4) return;
     stalls.current = [];
     hadStall.current = true;
     setMeasuredBandwidth(estimateBandwidth() / 2);
@@ -1368,6 +1406,7 @@ export function Player({
   };
 
   const onProgress = () => {
+    lastData.current = Date.now();
     const el = video.current;
     if (el?.buffered.length) setBufferedEnd(el.buffered.end(el.buffered.length - 1));
   };
