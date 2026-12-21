@@ -44,7 +44,7 @@ import {
 } from './cache';
 import { planFix, shouldTryAnother, type Problem } from './report';
 import type { PlayRequest } from './context';
-import { estimateBandwidth } from './device';
+import { isModestComputer, estimateBandwidth } from './device';
 import { Icon, type IconName } from './icons';
 import {
   loadPrefs,
@@ -55,6 +55,8 @@ import {
   type PlayerPrefs,
 } from './prefs';
 import {
+  fasterAlternative,
+  parseStreamInfo,
   fingerprintOf,
   isPlayable,
   looksLikeErrorClip,
@@ -66,6 +68,8 @@ import {
 } from './ranking';
 import { pickSubtitleOption } from './subtitlePref';
 import { audioIndexFor, loadAudioPick, saveAudioPick } from './audioTrack';
+import { CopyDiagnostics } from './CopyDiagnostics';
+import { mark, seconds } from './diagnostics';
 import { AUDIO_CHECK_SECONDS, PREFLIGHT_MAX_MS, audioVerdict, subtitlesSettled } from './preflight';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
 import {
@@ -116,10 +120,19 @@ const NO_HLS: HlsInfo = { audio: [], audioId: null, levels: [], levelId: 'auto' 
 const isHlsUrl = (src: string) => /\.m3u8(\?|$)/i.test(src);
 
 /** How long a torrent gets to open while there are others to try. */
-const TORRENT_WAIT_MS = 35_000;
+const TORRENT_WAIT_MS = 20_000;
+/** A source that hasn't started by now is swapped for a quicker one, when there is one. */
+const SLOW_START_MS = { direct: 12_000, converted: 20_000 };
+/** Swaps made for speed in one play: beyond this the source isn't what is slow. */
+const MAX_SPEED_SWAPS = 2;
 /** The longest a source that keeps receiving data may take to start. */
 const MAX_START_MS = 120_000;
-const SYNC_AFTER_MS = 20_000;
+const EXPLORE_WAIT_MS = 8_000;
+const SYNC_AFTER_MS = 8_000;
+/** Mbit/s from which the audio is read several clips at once. */
+const FAST_SYNC_MBPS = 40;
+/** Other subtitle files tried when the audio can't confirm the one on screen. */
+const SYNC_OTHER_FILES = 2;
 
 export function Player({
   request,
@@ -332,6 +345,7 @@ export function Player({
     (href: string, reason: FailReason) => {
       const { current: cur, baseSrc: base, src: playing } = latest.current;
       if (href !== cur?.href) return;
+      mark(`source failed: ${reason}`);
       const el = video.current;
       if (el && el.currentTime > 1)
         pendingSeek.current = verifiedRef.current ? el.currentTime : startAtRef.current;
@@ -358,6 +372,24 @@ export function Player({
   useEffect(() => {
     failRef.current = fail;
   });
+
+  // For "Copy diagnostics": what was chosen and when.
+  const [openedAt] = useState(() => Date.now());
+  useEffect(() => mark(`--- play: ${request.title}`), [request.title]);
+  const sourceCount = streamsQ.data?.length;
+  useEffect(() => {
+    if (sourceCount !== undefined) mark(`${sourceCount} sources after ${seconds(openedAt)}`);
+  }, [sourceCount, openedAt]);
+  useEffect(() => {
+    if (current) mark(`source: ${current.kind} ${streamLabel(parseStreamInfo(current))}`);
+  }, [current]);
+  useEffect(() => {
+    const m = mediaQ.data;
+    if (m)
+      mark(
+        `file read: ${m.video?.codec}/${m.audio[0]?.codec}, ${convert ? 'converting' : 'as is'}`,
+      );
+  }, [mediaQ.data, convert]);
 
   // Torrents: the streaming server opens the best few equally good torrents at once
   // and keeps whichever is ready first with the most peers (the "fastest server").
@@ -402,6 +434,23 @@ export function Player({
     return () => ctrl.abort();
   }, [current, torrentUrls, serverUrl, queryClient, t]);
 
+  /** Moves to a quicker source of the same quality; the slow one isn't marked as broken. */
+  const speedSwaps = useRef(0);
+  const swapForFaster = useCallback((): boolean => {
+    const { current: cur, ranked: all, tried: skip } = latest.current;
+    if (!cur || !all || speedSwaps.current >= MAX_SPEED_SWAPS) return false;
+    const next = fasterAlternative(all, cur, skip);
+    if (!next) return false;
+    speedSwaps.current++;
+    mark(`source slow: trying ${next.kind} ${streamLabel(next.info)}`);
+    const el = video.current;
+    if (el && el.currentTime > 1)
+      pendingSeek.current = verifiedRef.current ? el.currentTime : startAtRef.current;
+    setTried((s) => new Set(s).add(cur.href));
+    setChosen(next.href);
+    return true;
+  }, []);
+
   // Give up on a source that doesn't start in time.
   const currentHref = current?.href ?? null;
   const currentKind = current?.kind;
@@ -417,12 +466,15 @@ export function Player({
     const id = setInterval(() => {
       if (loaded.current) return clearInterval(id);
       const now = Date.now();
+      const slow =
+        currentKind === 'torrent' || isHlsUrl(src) ? SLOW_START_MS.converted : SLOW_START_MS.direct;
+      if (now - begun >= slow && swapForFaster()) return clearInterval(id);
       if (now - lastData.current < idle && now - begun < MAX_START_MS) return;
       clearInterval(id);
       failRef.current(currentHref, 'timeout');
     }, 2000);
     return () => clearInterval(id);
-  }, [src, currentHref, currentKind]);
+  }, [src, currentHref, currentKind, swapForFaster]);
 
   // Attach the source (hls.js for HLS outside Safari).
   const [hlsInfo, setHlsInfo] = useState<HlsInfo>(NO_HLS);
@@ -445,8 +497,10 @@ export function Player({
           // quality the connection can take, and keep a modest buffer ahead.
           startFragPrefetch: true,
           abrEwmaDefaultEstimate: estimateBandwidth() * 1_000_000,
-          maxBufferLength: 30,
-          maxMaxBufferLength: 120,
+          // A good head start, so a source that dips doesn't stop the film.
+          ...(isModestComputer()
+            ? { maxBufferLength: 40, maxMaxBufferLength: 90, maxBufferSize: 60 * 1000 * 1000 }
+            : { maxBufferLength: 90, maxMaxBufferLength: 180, maxBufferSize: 120 * 1000 * 1000 }),
           backBufferLength: 60,
           enableWorker: true,
         });
@@ -950,7 +1004,17 @@ export function Player({
     queryFn: async ({ signal }) => {
       const saved = getSync<AudioSync>(syncKey);
       if (saved) return saved;
-      const result = await syncToAudio(serverUrl, baseSrc!, syncCues!, signal, audioIdx);
+      const started = Date.now();
+      const result = await syncToAudio(
+        serverUrl,
+        baseSrc!,
+        syncCues!,
+        signal,
+        audioIdx,
+        false,
+        estimateBandwidth() >= FAST_SYNC_MBPS,
+      );
+      mark(`subtitle sync: ${result ? 'answered' : 'no answer'} after ${seconds(started)}`);
       if (result && result.confidence >= 0.5) setSync(syncKey, result);
       return result;
     },
@@ -964,7 +1028,11 @@ export function Player({
   const audioTiming: Timing | null = useMemo(
     () =>
       syncData && syncData.confidence >= 0.5
-        ? { scale: syncData.scale, offset: Math.abs(syncData.offset) < 0.05 ? 0 : syncData.offset }
+        ? {
+            scale: syncData.scale,
+            offset: Math.abs(syncData.offset) < 0.05 ? 0 : syncData.offset,
+            parts: syncData.parts,
+          }
         : null,
     [syncData],
   );
@@ -1060,6 +1128,7 @@ export function Player({
     titleSubs: subsQ.data,
     // Switching subtitles by hand must never swap the video under the viewer.
     locked: subtitleChoice !== undefined,
+    onScreen: verified,
     onSwitch: (href, url, fileName) => {
       // Carry on from the same moment on the new source.
       const el = video.current;
@@ -1068,7 +1137,6 @@ export function Player({
       if (url) setTorrentUrls((m) => ({ ...m, [href]: url }));
       if (url && fileName) setTorrentFiles((m) => ({ ...m, [href]: fileName }));
       setChosen(href);
-      setNotice(t('player.subtitleSourceSwitched', { lang: languageName(wantedLang ?? '', lang) }));
     },
   });
   const [cueText, setCueText] = useState<string | null>(null);
@@ -1142,6 +1210,33 @@ export function Player({
     setSkippedSubs(rest.length ? new Set(skippedSubs).add(activeSub) : new Set([activeSub]));
   };
 
+  // The audio couldn't confirm this file (often one timed for another cut): try others in the
+  // same language, which is quick as the audio is already heard. None fits: the first returns.
+  const syncRetry = useRef<{
+    of: string;
+    first: string;
+    skipped: ReadonlySet<string>;
+    n: number;
+  } | null>(null);
+  useEffect(() => {
+    if (!syncFailed || !activeSub) return;
+    const of = `${subtitleId}|${baseSrc}`;
+    if (syncRetry.current?.of !== of)
+      syncRetry.current = { of, first: activeSub, skipped: skippedSubs, n: 0 };
+    const retry = syncRetry.current;
+    const more = subtitleUrls.some((u) => u !== activeSub && !skippedSubs.has(u));
+    if (retry.n < SYNC_OTHER_FILES && more) {
+      retry.n++;
+      mark('subtitle sync: trying another file');
+      nextSubtitle();
+    } else if (activeSub !== retry.first) {
+      retry.n = SYNC_OTHER_FILES;
+      pickedSub.current = retry.first;
+      setSkippedSubs(retry.skipped);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file that failed
+  }, [syncFailed, activeSub]);
+
   /** Line the subtitles up with the film's audio, now (the button next to CC). */
   const [syncBusy, setSyncBusy] = useState(false);
   const syncAvailable =
@@ -1154,10 +1249,29 @@ export function Player({
     setSyncBusy(true);
     setNotice(t('player.syncing'));
     try {
-      const result = await syncToAudio(serverUrl, baseSrc, syncCues, undefined, audioIdx);
+      const key = ['subtitle-sync', serverUrl, baseSrc, activeSub];
+      // The automatic sync's own query: a click while it (or an earlier click) is measuring
+      // waits for that answer instead of starting the same work again.
+      const measure = (thorough: boolean) =>
+        queryClient.fetchQuery({
+          queryKey: key,
+          queryFn: ({ signal }) =>
+            syncToAudio(
+              serverUrl,
+              baseSrc,
+              syncCues,
+              signal,
+              audioIdx,
+              thorough,
+              estimateBandwidth() >= FAST_SYNC_MBPS,
+            ),
+          staleTime: 0,
+          retry: false,
+        });
+      let result = await measure(false);
+      // Still unsure: the viewer asked, so it is worth listening to more of the film.
+      if (!result || result.confidence < 0.5) result = await measure(true);
       if (result && result.confidence >= 0.5) setSync(syncKey, result);
-      // Shown the way the automatic sync is (the cache entry the player already reads).
-      queryClient.setQueryData(['subtitle-sync', serverUrl, baseSrc, activeSub], result);
       const sure = Boolean(result && result.confidence >= 0.5);
       setNotice(t(sure ? 'player.syncDone' : 'player.syncUnsure'));
       return sure;
@@ -1350,6 +1464,14 @@ export function Player({
       el.currentTime = startAtRef.current;
     }
   }, [verified, prefs.muted]);
+  // The search for a source with the viewer's subtitles is waited for a little, then goes on
+  // with the video on screen, and switches source when it finds one.
+  const exploring = explorer === 'exploring';
+  useEffect(() => {
+    if (verified || !startedFor || !exploring) return;
+    const id = setTimeout(() => setVerified(true), EXPLORE_WAIT_MS);
+    return () => clearTimeout(id);
+  }, [verified, startedFor, exploring]);
   // Never hold the viewer for long: whatever is still unsettled finishes in the background.
   useEffect(() => {
     // The server gives up reading the tracks by itself, so this wait ends.
@@ -1357,6 +1479,19 @@ export function Player({
     const id = setTimeout(() => setVerified(true), PREFLIGHT_MAX_MS);
     return () => clearTimeout(id);
   }, [verified, startedFor, mediaDone]);
+
+  useEffect(() => {
+    if (startedFor) mark(`playing (hidden until checked) after ${seconds(openedAt)}`);
+  }, [startedFor, openedAt]);
+  useEffect(() => {
+    if (verified) mark(`video shown after ${seconds(openedAt)}`);
+  }, [verified, openedAt]);
+  // Offered on the loader once the wait is clearly long.
+  const [slowStart, setSlowStart] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setSlowStart(true), 10_000);
+    return () => clearTimeout(id);
+  }, []);
 
   // ── Media element events ───────────────────────────────────────────────────
   const onPlaying = () => {
@@ -1382,6 +1517,12 @@ export function Player({
     if (Date.now() - lastSeek.current < 4000) return; // buffering after a seek is normal
     const now = Date.now();
     stalls.current = [...stalls.current.filter((x) => now - x < 60_000), now];
+    if (stalls.current.length < 3) return;
+    // First a quicker source with the same picture; a lower one only when there is none.
+    if (swapForFaster()) {
+      stalls.current = [];
+      return;
+    }
     // Once is enough: every change reloads the video.
     if (hadStall.current || stalls.current.length < 4) return;
     stalls.current = [];
@@ -1583,6 +1724,10 @@ export function Player({
             <Icon name="back" className="size-6" />
           </button>
         </div>
+      )}
+
+      {slowStart && !verified && !noSourceLeft && (
+        <CopyDiagnostics className="absolute bottom-6 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs whitespace-nowrap backdrop-blur hover:bg-black/80" />
       )}
 
       {/* Subtitles */}
@@ -1901,28 +2046,13 @@ export function Player({
           onRate={(r) => video.current && (video.current.playbackRate = r)}
         />
       )}
-      {explorer === 'exploring' && menu === null && (
-        <p className="absolute top-32 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
-          <span className="border-accent size-3 animate-spin rounded-full border-2 border-t-transparent" />
-          {t('player.subtitleExploring', { lang: languageName(wantedLang ?? '', lang) })}
+      {/* Searching and reading go on silently (the settings menu says how they are doing);
+          only a language picked by hand that has no working file is said over the video. */}
+      {subtitleStatus === 'failed' && subtitleChoice !== undefined && menu === null && (
+        <p className="absolute top-20 right-4 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
+          {t('player.subtitleNone')}
         </p>
       )}
-      {subtitleStatus &&
-        menu === null &&
-        (subtitleStatus !== 'failed' || subtitleChoice !== undefined) && (
-          <p className="absolute top-20 right-4 flex items-center gap-2 rounded-lg bg-neutral-900/90 px-3 py-2 text-xs ring-1 ring-white/10">
-            {subtitleStatus !== 'failed' && (
-              <span className="border-accent size-3 animate-spin rounded-full border-2 border-t-transparent" />
-            )}
-            {t(
-              subtitleStatus === 'checking'
-                ? 'player.subtitleChecking'
-                : subtitleStatus === 'extracting'
-                  ? 'player.subtitleExtracting'
-                  : 'player.subtitleNone',
-            )}
-          </p>
-        )}
     </div>
   );
 }

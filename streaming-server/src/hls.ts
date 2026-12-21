@@ -9,7 +9,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { constants, setPriority } from 'node:os';
+import { availableParallelism, constants, setPriority } from 'node:os';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
 import { encoder, encoderReady, maxHeight, SOFTWARE, useSoftware } from './encoder.ts';
@@ -17,12 +17,16 @@ import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
 import { ffmpegPath, probe, type MediaInfo } from './media.ts';
+import { directUrl, forgetTarget, knownTarget } from './resolve.ts';
 
 const SEG = config.hls.segmentSeconds;
 /** Wait for the running ffmpeg instead of restarting when the segment is this close ahead. */
 const LOOKAHEAD = 4;
-/** Pause ffmpeg when it is this many segments ahead of the player (saves CPU and disk). */
-const MAX_AHEAD = 20;
+/**
+ * Pause ffmpeg when it is this many segments ahead of the player (saves CPU and disk). Six
+ * minutes of head start: a weak source can dip or stop for a while without the film noticing.
+ */
+const MAX_AHEAD = availableParallelism() <= 4 ? 20 : 60;
 const SEGMENT_WAIT_MS = 90_000;
 
 type Job = {
@@ -90,8 +94,10 @@ class HlsSession {
     const file = this.#file(n);
     if (existsSync(file)) return file;
 
-    const job = this.#job;
-    if (!job || job.exited || n < job.start || n > job.cursor + LOOKAHEAD) this.#startAt(n);
+    const elsewhere = (j: Job | null) => !j || j.exited || n < j.start || n > j.cursor + LOOKAHEAD;
+    // A new run of ffmpeg: find the file's final address first, unless still known.
+    if (elsewhere(this.#job)) await directUrl(this.input);
+    if (elsewhere(this.#job)) this.#startAt(n);
     else this.#resume();
 
     const started = Date.now();
@@ -120,6 +126,7 @@ class HlsSession {
     this.#kill();
     const startSec = n * SEG;
     const video = encoder();
+    const source = knownTarget(this.input);
     const args = [
       '-hide_banner',
       '-loglevel',
@@ -133,7 +140,7 @@ class HlsSession {
       String(startSec),
       '-copyts',
       '-i',
-      this.input,
+      source,
       '-map',
       '0:v:0',
       '-map',
@@ -193,9 +200,15 @@ class HlsSession {
       job.exited = true;
       // The video chip gave up on this file: convert in software from the same place.
       const failed = Boolean(code && sig !== 'SIGKILL');
-      if (failed && video !== SOFTWARE && this.#job === job) {
-        useSoftware();
-        this.#startAt(n);
+      if (failed && this.#job === job) {
+        // The remembered address may have expired: ask the link again before anything else.
+        if (source !== this.input) {
+          forgetTarget(this.input);
+          this.#startAt(n);
+        } else if (video !== SOFTWARE) {
+          useSoftware();
+          this.#startAt(n);
+        }
       }
       if (code && code !== 0 && sig !== 'SIGKILL')
         log(`hls ${this.key}: ffmpeg exited ${code}: ${job.error.trim().slice(0, 300)}`);

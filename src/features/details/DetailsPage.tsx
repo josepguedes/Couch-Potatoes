@@ -2,6 +2,7 @@ import { Link, useParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { PageLoader } from '@/components/ui/LogoLoader';
+import { WatchedButton } from '@/features/library/WatchedButton';
 import { WatchlistButton } from '@/features/library/WatchlistButton';
 import { PlayButton } from '@/features/player/PlayButton';
 import { usePlayTitle } from '@/features/player/usePlayTitle';
@@ -139,6 +140,7 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
               <PlayButton details={details} kind={kind} />
               {trailer && <TrailerButton video={trailer} title={title} />}
               <WatchlistButton tmdbId={details.id} mediaType={kind} />
+              {kind === 'movie' && <WatchedButton tmdbId={details.id} />}
             </div>
           </div>
         </div>

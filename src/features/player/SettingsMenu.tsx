@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { CopyDiagnostics } from './CopyDiagnostics';
 import { Icon } from './icons';
 import type { SubtitleSize } from './prefs';
 import type { Problem } from './report';
@@ -97,6 +98,7 @@ export function SettingsMenu(p: SettingsProps) {
           {p.onReport && (
             <Row label={t('player.report')} value="" onClick={() => p.onPage('report')} />
           )}
+          <CopyDiagnostics className="w-full px-4 py-2.5 text-left hover:bg-white/10" />
         </>
       )}
 

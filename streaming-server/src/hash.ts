@@ -3,6 +3,8 @@
  * little-endian 64-bit words. Subtitle sites use it to find subtitles made for this
  * exact file (and so in sync with it). Only 128 KiB is read, however big the file.
  */
+import { withDirectUrl } from './resolve.ts';
+
 const CHUNK = 64 * 1024;
 const MASK = (1n << 64n) - 1n;
 
@@ -48,13 +50,13 @@ const cache = new Map<string, Promise<FileHash>>();
 export function hashUrl(url: string, timeoutMs = 30_000): Promise<FileHash> {
   const hit = cache.get(url);
   if (hit) return hit;
-  const p = (async () => {
+  const p = withDirectUrl(url, async (target) => {
     const signal = AbortSignal.timeout(timeoutMs);
-    const head = await readRange(url, 0, CHUNK - 1, signal);
+    const head = await readRange(target, 0, CHUNK - 1, signal);
     if (!head.size || head.size < CHUNK * 2) throw new Error('Unknown or tiny file size');
-    const tail = await readRange(url, head.size - CHUNK, head.size - 1, signal);
+    const tail = await readRange(target, head.size - CHUNK, head.size - 1, signal);
     return { hash: movieHash(head.size, head.buf, tail.buf), size: head.size };
-  })();
+  });
   cache.set(url, p);
   p.catch(() => cache.delete(url));
   if (cache.size > 500) cache.delete(cache.keys().next().value!);

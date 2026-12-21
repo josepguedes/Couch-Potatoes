@@ -9,6 +9,7 @@
  *  2. direct links: the server reads the file's subtitle tracks and its hash (128 KiB)
  *     and OpenSubtitles is asked for files made for that exact file;
  *  3. torrents (a couple at most, they cost bandwidth): the same once opened.
+ * A few are checked at once and the first that has them wins.
  */
 import { useEffect, useRef, useState } from 'react';
 import { useEnabledAddons } from '@/features/addons/hooks';
@@ -20,7 +21,9 @@ import {
 } from '@/features/addons/streamingServer';
 import { stremioType, videoId, type StreamSubtitle } from '@/features/addons/stremio';
 import type { MediaKind } from '@/lib/tmdb/types';
-import { isPlayable, type RankedStream } from './ranking';
+import { isModestComputer } from './device';
+import { mark, seconds } from './diagnostics';
+import { isPlayable, parseStreamInfo, streamLabel, type RankedStream } from './ranking';
 import { fetchSubtitleList, subtitleAddonUrls, type EpisodeRef } from './streams';
 import { sourceHasSynced, streamMentions } from './subtitleMatch';
 import { embeddedTrackLang } from './subtitles';
@@ -29,6 +32,8 @@ export type ExplorerState = 'idle' | 'exploring' | 'switched' | 'none';
 
 const MAX_DIRECT = 5;
 const MAX_TORRENTS = 2;
+/** Sources looked at together. */
+const AT_ONCE = 3;
 const CHECK_TIMEOUT_MS = 40_000;
 const TOTAL_TIMEOUT_MS = 120_000;
 
@@ -64,6 +69,8 @@ export function useSubtitleExplorer(p: {
   titleSubs: StreamSubtitle[] | undefined;
   /** The viewer picked the source by hand: leave it alone. */
   locked: boolean;
+  /** The video is on screen: check one source at a time, leaving the connection to it. */
+  onScreen: boolean;
   /** Switch to `href`; `url` is the opened torrent's stream URL, when we opened it. */
   onSwitch: (href: string, url?: string, fileName?: string) => void;
   /** Looked everywhere and found nothing (once per language + source). */
@@ -112,6 +119,7 @@ export function useSubtitleExplorer(p: {
         }),
       );
       if (free) {
+        mark('explorer: switching (subtitles known without asking the server)');
         latest.current.onSwitch(free.href);
         return true;
       }
@@ -124,20 +132,26 @@ export function useSubtitleExplorer(p: {
       );
       let directs = 0;
       let torrents = 0;
-      for (const s of order) {
-        if (ctrl.signal.aborted) return false;
-        if (s.kind === 'direct' ? directs >= MAX_DIRECT : torrents >= MAX_TORRENTS) continue;
-        if (s.kind === 'direct') directs++;
-        else torrents++;
+      const queue = order.filter((s) =>
+        s.kind === 'direct'
+          ? directs++ < MAX_DIRECT
+          : Boolean(s.torrent) && torrents++ < MAX_TORRENTS,
+      );
+      /** Set once one source wins: the other checks are dropped. */
+      const found = new AbortController();
+      const stop = AbortSignal.any([ctrl.signal, found.signal]);
+
+      const check = async (s: RankedStream) => {
         seen.add(s.href);
-        const signal = AbortSignal.any([ctrl.signal, AbortSignal.timeout(CHECK_TIMEOUT_MS)]);
+        const started = Date.now();
+        const signal = AbortSignal.any([stop, AbortSignal.timeout(CHECK_TIMEOUT_MS)]);
+        const label = `${s.kind} ${streamLabel(parseStreamInfo(s))}`;
         try {
           let url = s.href;
           let fileName = directFileName(s);
           let media: MediaInfo | null = null;
           if (s.kind === 'torrent') {
-            if (!s.torrent) continue;
-            const t = await torrentStreamUrl(serverUrl, s.torrent, signal, s.filename);
+            const t = await torrentStreamUrl(serverUrl, s.torrent!, signal, s.filename);
             url = t.url;
             fileName = t.fileName || s.filename || '';
             media = t.media;
@@ -163,21 +177,32 @@ export function useSubtitleExplorer(p: {
             subs,
             video: { fileName, fps: media?.video?.fps },
           });
-          if (ok && !ctrl.signal.aborted) {
-            latest.current.onSwitch(s.href, s.kind === 'torrent' ? url : undefined, fileName);
-            return true;
-          }
+          if (stop.aborted) return;
+          mark(`explorer: ${label}: ${ok ? 'has them' : 'no'} after ${seconds(started)}`);
+          if (!ok) return;
+          found.abort();
+          latest.current.onSwitch(s.href, s.kind === 'torrent' ? url : undefined, fileName);
         } catch {
-          // Dead or slow source: try the next one.
+          if (!stop.aborted) mark(`explorer: ${label}: failed after ${seconds(started)}`);
         }
-      }
-      return false;
+      };
+
+      await Promise.all(
+        Array.from({ length: isModestComputer() ? 2 : AT_ONCE }, async (_, worker) => {
+          while (!stop.aborted && queue.length && !(worker && latest.current.onScreen))
+            await check(queue.shift()!);
+        }),
+      );
+      return found.signal.aborted;
     };
 
     let cancelled = false;
     const key = runKey;
+    const started = Date.now();
+    mark(`explorer: looking for a source with ${wanted} subtitles`);
     void run().then((switched) => {
       if (cancelled) return;
+      mark(`explorer: ${switched ? 'switched' : 'nothing found'} after ${seconds(started)}`);
       setResult({ key, state: switched ? 'switched' : 'none' });
       if (!switched) latest.current.onNone?.();
     });

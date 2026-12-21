@@ -52,3 +52,22 @@ describe('searchSources', () => {
     expect(get).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('searchSources with a slow addon', () => {
+  it('answers with what arrived and brings the rest later', async () => {
+    let release!: () => void;
+    const slow = new Promise<void>((r) => (release = r));
+    const get = async (url: string) => {
+      if (!url.startsWith('https://other.example')) return reply('https://v/a.mp4');
+      await slow;
+      return reply('https://v/b.mp4');
+    };
+    const first = await searchSources([TORRENTIO, OTHER], 'movie', 'tt1', { get, graceMs: 5 });
+    expect(first.streams.map((s) => s.href)).toEqual(['https://v/a.mp4']);
+    expect(first.reports[1]?.error).toBe('still answering');
+    release();
+    const full = await first.late!;
+    expect(full.streams.map((s) => s.href)).toEqual(['https://v/a.mp4', 'https://v/b.mp4']);
+    expect(full.reports[1]?.error).toBeNull();
+  });
+});

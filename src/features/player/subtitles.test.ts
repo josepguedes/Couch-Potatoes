@@ -386,3 +386,18 @@ describe('politeFetch', () => {
     expect(most).toBeLessThanOrEqual(3);
   });
 });
+
+describe('cueTime with a delay that changes', () => {
+  it('uses the delay of the stretch the video is in', () => {
+    const timing = {
+      scale: 1,
+      offset: 0,
+      parts: [
+        { from: 0, offset: 0 },
+        { from: 370, offset: -25 },
+      ],
+    };
+    expect(cueTime(100, timing)).toBe(100);
+    expect(cueTime(400, timing)).toBe(425);
+  });
+});

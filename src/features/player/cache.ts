@@ -106,8 +106,8 @@ export const setGoodSub = (key: string, url: string) => write(`goodsub.${key}`, 
 // ─── Timing measured on the audio ────────────────────────────────────────────
 
 /** Kept so the same file and subtitle are never listened to twice (a month). */
-export const getSync = <T>(key: string) => read<T>(`sync.${key}`);
-export const setSync = <T>(key: string, v: T) => write(`sync.${key}`, v, 30 * DAY);
+export const getSync = <T>(key: string) => read<T>(`sync2.${key}`);
+export const setSync = <T>(key: string, v: T) => write(`sync2.${key}`, v, 30 * DAY);
 
 // ─── What the viewer reported ────────────────────────────────────────────────
 

@@ -199,6 +199,8 @@ export type AudioSync = {
   /** Share of the sampled clips that agree (0–1). */
   confidence: number;
   windows: number;
+  /** The delay changes along the film: from each video time on (newer servers). */
+  parts?: { from: number; offset: number }[];
 };
 
 /**
@@ -211,8 +213,12 @@ export async function syncToAudio(
   cues: { start: number; end: number }[],
   signal?: AbortSignal,
   audioIndex = 0,
+  /** Listen to more of the film when the first clips don't settle it. */
+  thorough = false,
+  /** The connection can take several clips at once. */
+  fast = false,
 ): Promise<AudioSync | null> {
-  const timeout = AbortSignal.timeout(180_000);
+  const timeout = AbortSignal.timeout(360_000);
   const res = await fetch(`${base(server)}/subtitles/sync`, {
     method: 'POST',
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -220,6 +226,8 @@ export async function syncToAudio(
     body: JSON.stringify({
       src: mediaUrl,
       audio: audioIndex,
+      thorough,
+      fast,
       cues: cues.map((c) => [Math.round(c.start * 100) / 100, Math.round(c.end * 100) / 100]),
     }),
   });

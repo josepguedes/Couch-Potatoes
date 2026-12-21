@@ -28,7 +28,14 @@ export type SourceSearchOptions = {
   /** Also ask Torrentio with the filtered settings (its results go first). */
   filtered?: boolean;
   get?: (url: string, signal?: AbortSignal) => Promise<unknown>;
+  /**
+   * Once there are sources, how much longer to wait for the slower requests before answering
+   * with what arrived; `late` then brings the full answer. Unset: waits for all.
+   */
+  graceMs?: number;
 };
+
+export type SourceSearch = { streams: Candidate[]; reports: SourceReport[] };
 
 const sleep = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
@@ -70,7 +77,7 @@ export async function searchSources(
   type: string,
   id: string,
   options: SourceSearchOptions = {},
-): Promise<{ streams: Candidate[]; reports: SourceReport[] }> {
+): Promise<SourceSearch & { late?: Promise<SourceSearch> }> {
   const opts = {
     signal: options.signal,
     retries: options.retries ?? 1,
@@ -79,40 +86,67 @@ export async function searchSources(
       options.get ??
       ((url: string, signal?: AbortSignal) => addonGet(url, signal, SOURCE_TIMEOUT_MS)),
   };
-  const wanted = addons.filter((a) => supports(a.manifest, 'stream', type, id));
+  const started = Date.now();
+  let onFirstSources = () => {};
+  const firstSources = new Promise<void>((resolve) => (onFirstSources = resolve));
 
-  const perAddon = await Promise.all(
-    wanted.map(async (addon) => {
-      const started = Date.now();
+  const asked = addons
+    .filter((a) => supports(a.manifest, 'stream', type, id))
+    .map((addon) => {
       const report: SourceReport = { name: addon.name, requests: 0, ms: 0, count: 0, error: null };
       const urls = [addon.manifest_url];
       if (options.filtered !== false && isTorrentio(addon)) {
         const strict = strictTorrentioUrl(addon.manifest_url);
         if (strict !== addon.manifest_url) urls.unshift(strict);
       }
-      const answers = await Promise.allSettled(
-        urls.map((u) =>
-          ask(resourceUrl(u, 'stream', type, id), opts, () => void report.requests++),
-        ),
+      /** By request, so the filtered one stays first whichever answers first. */
+      const answers: (AddonStream[] | undefined)[] = urls.map(() => undefined);
+      let waiting = urls.length;
+      const done = Promise.all(
+        urls.map(async (u, i) => {
+          try {
+            const url = resourceUrl(u, 'stream', type, id);
+            answers[i] = await ask(url, opts, () => void report.requests++);
+            if (answers[i]!.length) onFirstSources();
+          } catch (err) {
+            report.error ??= err instanceof Error ? err.message : String(err);
+          } finally {
+            if (--waiting === 0) report.ms = Date.now() - started;
+          }
+        }),
       );
-      const seen = new Set<string>();
-      const streams = answers
-        .flatMap((a) => (a.status === 'fulfilled' ? a.value : []))
-        .filter((s) => !seen.has(sourceKey(s)) && seen.add(sourceKey(s)))
-        .map((s): Candidate => ({ ...s, source: addon.name }));
-      const failed = answers.find((a): a is PromiseRejectedResult => a.status === 'rejected');
-      if (failed) {
-        report.error =
-          failed.reason instanceof Error ? failed.reason.message : String(failed.reason);
-      }
-      report.count = streams.length;
-      report.ms = Date.now() - started;
-      return { streams, report };
-    }),
-  );
+      const result = () => {
+        const seen = new Set<string>();
+        const streams = answers
+          .flatMap((a) => a ?? [])
+          .filter((s) => !seen.has(sourceKey(s)) && seen.add(sourceKey(s)))
+          .map((s): Candidate => ({ ...s, source: addon.name }));
+        return {
+          streams,
+          report: {
+            ...report,
+            count: streams.length,
+            ms: waiting ? Date.now() - started : report.ms,
+            error: report.error ?? (waiting ? 'still answering' : null),
+          },
+        };
+      };
+      return { done, result };
+    });
 
-  return {
-    streams: perAddon.flatMap((a) => a.streams),
-    reports: perAddon.map((a) => a.report),
+  const snapshot = (): SourceSearch => {
+    const results = asked.map((a) => a.result());
+    return {
+      streams: results.flatMap((r) => r.streams),
+      reports: results.map((r) => r.report),
+    };
   };
+  let finished = false;
+  const all = Promise.all(asked.map((a) => a.done)).then(() => {
+    finished = true;
+    return snapshot();
+  });
+  if (options.graceMs === undefined) return all;
+  await Promise.race([all, firstSources.then(() => sleep(options.graceMs!, opts.signal))]);
+  return finished ? all : { ...snapshot(), late: all };
 }

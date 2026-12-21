@@ -10,7 +10,9 @@
  * (a file timed for 23.976 fps drifts on a 25 fps copy), measured, not guessed.
  */
 import { spawn } from 'node:child_process';
+import { log } from './log.ts';
 import { ffmpegPath } from './media.ts';
+import { withDirectUrl } from './resolve.ts';
 
 /** Frames per second of the speech / subtitle signals (10 ms resolution). */
 export const RATE = 100;
@@ -28,7 +30,11 @@ export type SyncResult = {
   confidence: number;
   /** Clips that had speech and were used. */
   windows: number;
+  /** The delay changes along the film (a cut, a longer recap): from each video time on. */
+  parts?: Part[];
 };
+
+export type Part = { from: number; offset: number };
 
 // ─── Signals ──────────────────────────────────────────────────────────────────
 
@@ -281,6 +287,147 @@ export function alignWindows(
   };
 }
 
+// ─── Delay that changes along the film ────────────────────────────────────────
+// A file made for another cut (an ad break, a recap, a double episode) is right with one
+// delay up to some point and another after it. With the whole soundtrack, the delay is
+// followed block by block: it may change, but each change has to pay for itself.
+
+const BLOCK_SEC = 10;
+const WINDOW_SEC = 120;
+const CHANGE_COST = 1200;
+/** Extra cost per second of difference: small cuts are far more likely than huge ones. */
+const JUMP_COST = 12;
+const JUMP_CAP_SEC = 120;
+const MIN_PART_SEC = 90;
+
+/** `length` samples from `start`, silence where that falls outside the signal. */
+function cut(sig: Float64Array, start: number, length: number): Float64Array {
+  const out = new Float64Array(length);
+  const a = Math.max(0, start);
+  const b = Math.min(sig.length, start + length);
+  if (b > a) out.set(sig.subarray(a, b), a - start);
+  return out;
+}
+
+/** The delays at which some stretch of the film matches well (a few per stretch). */
+function candidateDelays(speech: Float64Array, sig: Float64Array): number[] {
+  const delays = [0];
+  for (let a = 0; a + (WINDOW_SEC / 2) * RATE < speech.length; a += (WINDOW_SEC / 2) * RATE) {
+    const part = centred(speech.subarray(a, a + WINDOW_SEC * RATE));
+    const from = a - SEARCH_SEC * RATE;
+    const seg = cut(sig, from, part.length + 2 * SEARCH_SEC * RATE);
+    const scores: [number, number][] = [];
+    // A coarse look (every 0.2 s) is enough to propose; the fit is refined afterwards.
+    for (let lag = 0; lag + part.length <= seg.length; lag += 20) {
+      let sum = 0;
+      for (let i = 0; i < part.length; i += 10) sum += part[i]! * seg[i + lag]!;
+      scores.push([sum, lag]);
+    }
+    scores.sort((x, y) => y[0] - x[0]);
+    const peaks: number[] = [];
+    for (const [, lag] of scores) {
+      if (peaks.length >= 4) break;
+      if (peaks.every((p) => Math.abs(p - lag) > 2 * RATE)) peaks.push(lag);
+    }
+    for (const lag of peaks) {
+      const delay = (a - from - lag) / RATE;
+      if (!delays.some((d) => Math.abs(d - delay) < 0.5)) delays.push(delay);
+    }
+  }
+  return delays;
+}
+
+/** The most convincing path of delays through the blocks of the film (Viterbi). */
+function followDelays(speech: Float64Array, sig: Float64Array, delays: number[]): number[] {
+  const block = BLOCK_SEC * RATE;
+  const voice = centred(speech);
+  const blocks = Math.ceil(speech.length / block);
+  const fit = delays.map((delay) => {
+    const shift = Math.round(delay * RATE);
+    return Array.from({ length: blocks }, (_, b) => {
+      let sum = 0;
+      for (let i = b * block; i < Math.min(speech.length, (b + 1) * block); i++)
+        sum += voice[i]! * (sig[i - shift] ?? 0);
+      return sum;
+    });
+  });
+  const jump = (seconds: number) => JUMP_COST * Math.min(Math.abs(seconds), JUMP_CAP_SEC);
+  let score = delays.map((d, k) => fit[k]![0]! - jump(d));
+  const back: number[][] = [];
+  for (let b = 1; b < blocks; b++) {
+    const came: number[] = [];
+    score = score.map((stay, k) => {
+      let best = stay;
+      let from = k;
+      for (let j = 0; j < score.length; j++) {
+        const moved = score[j]! - CHANGE_COST - jump(delays[k]! - delays[j]!);
+        if (moved > best) [best, from] = [moved, j];
+      }
+      came[k] = from;
+      return best + fit[k]![b]!;
+    });
+    back.push(came);
+  }
+  let k = 0;
+  for (let i = 1; i < score.length; i++) if (score[i]! > score[k]!) k = i;
+  const path = [delays[k]!];
+  for (let b = blocks - 2; b >= 0; b--) {
+    k = back[b]![k]!;
+    path.unshift(delays[k]!);
+  }
+  return path;
+}
+
+/**
+ * Fits the whole soundtrack's speech to the lines, allowing the delay to change. Null unless
+ * every stretch found stands on its own.
+ */
+export function alignParts(speech: Float64Array, cues: Cue[], scale = 1): SyncResult | null {
+  if (cues.length < 10 || speech.length < MIN_PART_SEC * RATE) return null;
+  const length = speech.length / RATE + SEARCH_SEC + 10;
+  const sig = subtitleSignal(cues, scale, length);
+  const path = followDelays(speech, sig, candidateDelays(speech, sig));
+
+  const stretches: { a: number; b: number; delay: number }[] = [];
+  path.forEach((delay, i) => {
+    const b = Math.min(speech.length, (i + 1) * BLOCK_SEC * RATE);
+    const last = stretches.at(-1);
+    if (last && last.delay === delay) last.b = b;
+    else stretches.push({ a: i * BLOCK_SEC * RATE, b, delay });
+  });
+  // Too short to be trusted (an ending with no dialogue…): the neighbour's delay goes on.
+  const long = stretches.filter((s) => s.b - s.a >= MIN_PART_SEC * RATE);
+  if (!long.length) return null;
+
+  const starts = onsets(sig);
+  const parts: Part[] = [];
+  for (const [i, s] of long.entries()) {
+    const heard = speech.subarray(s.a, s.b);
+    // On its own, within half a minute of the delay found, it must point to the same place.
+    const from = Math.round(s.a - (s.delay + 30) * RATE);
+    const near = cut(sig, from, heard.length + 60 * RATE);
+    const check = bestLag(heard, near);
+    const own = (s.a - from - check.lag) / RATE;
+    if (check.clarity < MIN_CLARITY || Math.abs(own - s.delay) > 1.5) return null;
+    // Line starts against speech starts, as for a single delay.
+    const pos = Math.round(s.a - own * RATE);
+    const lag = bestLagIn(onsets(heard), starts, pos - RATE, pos + RATE);
+    const fine = lag === null ? own : (s.a - lag) / RATE;
+    // Over music the starts can wander: a fine fit far from the rough one is not believed.
+    const delay = Math.abs(fine - own) <= 0.4 ? fine : own;
+    const previous = parts.at(-1);
+    if (previous && Math.abs(previous.offset - delay) < 1) continue;
+    parts.push({ from: i ? s.a / RATE : 0, offset: Math.round(delay * 100) / 100 });
+  }
+  return {
+    scale,
+    offset: parts[0]!.offset,
+    confidence: 0.9,
+    windows: long.length,
+    ...(parts.length > 1 ? { parts } : {}),
+  };
+}
+
 // ─── Reading the audio ────────────────────────────────────────────────────────
 
 /** Voice-band audio of one clip, as speech activity. */
@@ -291,6 +438,8 @@ export function speechWindow(
   timeoutMs = 60_000,
   signal?: AbortSignal,
   audioIndex = 0,
+  /** Listen to the centre channel alone, where a surround mix puts the voices. */
+  centre = false,
 ): Promise<Float64Array> {
   return new Promise((resolve, reject) => {
     if (!ffmpegPath) return reject(new Error('ffmpeg is not available'));
@@ -321,7 +470,7 @@ export function speechWindow(
         '-ar',
         '8000',
         '-af',
-        'highpass=f=200,lowpass=f=3400',
+        `${centre ? 'pan=mono|c0=FC,' : ''}highpass=f=100,lowpass=f=3800`,
         '-f',
         's16le',
         'pipe:1',
@@ -350,13 +499,16 @@ export function speechWindow(
   });
 }
 
+/** Up to this long, the whole soundtrack is read when clips don't settle it. */
+const WHOLE_SEC = 3600;
+const EPISODE_SEC = 1800;
 const CLIPS = 8;
 const CLIP_SEC = 60;
 /** Read in this order: the first four already cover the film from start to end. */
 const ORDER = [0, 7, 3, 5, 1, 6, 2, 4];
 /** Enough to stop reading: this many clips with speech, and this share of them agreeing. */
 const SURE_CLIPS = 4;
-const SURE = 0.75;
+const SURE = 0.8;
 
 /**
  * Listens to more of the film only while the answer isn't clear: most films are settled by
@@ -367,15 +519,30 @@ export async function sampleAndAlign(
   cues: Cue[],
   durationSec: number,
   signal?: AbortSignal,
+  /** Asked for by hand: when still unsure, listen between the first clips too. */
+  thorough = false,
+  /** Clips read at once in the first round (more on a connection that can take it). */
+  atOnce = 2,
+  /** Stop after the first round: the caller has a better way when that isn't clear. */
+  brief = false,
 ): Promise<SyncResult | null> {
   // Skip the opening and the end credits; spread the clips over the rest.
-  const starts = ORDER.map((i) => durationSec * (0.06 + (i * 0.82) / (CLIPS - 1)));
+  const first = ORDER.map((i) => durationSec * (0.06 + (i * 0.82) / (CLIPS - 1)));
+  const between = Array.from(
+    { length: CLIPS - 1 },
+    (_, i) => durationSec * (0.06 + ((i + 0.5) * 0.82) / (CLIPS - 1)),
+  );
+  const starts = thorough ? [...first, ...between] : first;
   const windows: SpeechWindow[] = [];
   // Two at a time: quick, without hammering a torrent or a remote server.
-  for (let i = 0; i < starts.length; i += 2) {
+  for (let i = 0, size = atOnce; i < starts.length; i += size, size = 2) {
+    if (i === CLIPS && thorough) {
+      const soFar = alignWindows(windows, cues, durationSec);
+      if (soFar && soFar.confidence >= 0.5) return soFar;
+    }
     const batch = await Promise.allSettled(
       starts
-        .slice(i, i + 2)
+        .slice(i, i + size)
         .map(async (start) => ({ start, speech: await listen(start, CLIP_SEC) })),
     );
     if (signal?.aborted) throw new Error('aborted');
@@ -383,9 +550,51 @@ export async function sampleAndAlign(
     if (windows.length < SURE_CLIPS) continue;
     const result = alignWindows(windows, cues, durationSec);
     if (result && result.windows >= SURE_CLIPS && result.confidence >= SURE) return result;
+    if (brief) return result;
   }
   return alignWindows(windows, cues, durationSec);
 }
+
+/**
+ * The clips already listened to: another subtitle file for the same film is measured without
+ * downloading the audio again.
+ */
+const heard = new Map<string, Float64Array>();
+
+async function listenTo(
+  input: string,
+  start: number,
+  seconds: number,
+  audioIndex: number,
+  surround: boolean,
+  signal?: AbortSignal,
+): Promise<Float64Array> {
+  const key = `${input}|${audioIndex}|${start.toFixed(2)}`;
+  const hit = heard.get(key);
+  if (hit) return hit;
+  const speech = await withDirectUrl(input, async (url) => {
+    const read = (centre: boolean) =>
+      speechWindow(
+        url,
+        start,
+        seconds,
+        seconds > 120 ? 300_000 : 60_000,
+        signal,
+        audioIndex,
+        centre,
+      );
+    if (surround) {
+      // A layout without a named centre, or a silent one: listen to the whole mix.
+      const voices = await read(true).catch(() => null);
+      if (voices?.some((v) => v > 0)) return voices;
+    }
+    return read(false);
+  });
+  heard.set(key, speech);
+  if (heard.size > 200) heard.delete(heard.keys().next().value!);
+  return speech;
+}
+
 const cache = new Map<string, Promise<SyncResult | null>>();
 /** Tail of the line of waiting sync jobs. */
 let queue: Promise<void> = Promise.resolve();
@@ -404,18 +613,47 @@ export function syncSubtitles(
   signal?: AbortSignal,
   /** The audio track being played: a dub speaks at other moments than the original. */
   audioIndex = 0,
+  { surround = false, thorough = false, fast = false } = {},
 ): Promise<SyncResult | null> {
-  const key = `${input}|${audioIndex}|${cuesKey(cues)}`;
+  const key = `${input}|${audioIndex}|${thorough}|${cuesKey(cues)}`;
   const hit = cache.get(key);
   if (hit) return hit;
   const run = async (): Promise<SyncResult | null> => {
     if (signal?.aborted) throw new Error('aborted');
-    return sampleAndAlign(
-      (start, seconds) => speechWindow(input, start, seconds, 60_000, signal, audioIndex),
+    const started = Date.now();
+    let clips = 0;
+    let result = await sampleAndAlign(
+      async (start, seconds) => {
+        const speech = await listenTo(input, start, seconds, audioIndex, surround, signal);
+        clips++;
+        return speech;
+      },
       cues,
       durationSec,
       signal,
+      thorough,
+      // An episode: when four clips don't settle it, the whole soundtrack is a better use of
+      // the connection than four more.
+      fast ? SURE_CLIPS : 2,
+      durationSec <= EPISODE_SEC && !thorough,
     );
+    // Not clear from clips: perhaps the delay changes along the way. That takes the whole
+    // soundtrack, so for a long film only when the viewer asked.
+    if ((!result || result.confidence < SURE) && (durationSec <= WHOLE_SEC || thorough)) {
+      const whole = await listenTo(input, 0, Math.ceil(durationSec), audioIndex, surround, signal);
+      const followed = alignParts(whole, cues);
+      // A single delay from clips that already agreed well enough is not overruled.
+      if (followed && (followed.parts || !result || result.confidence < 0.5)) result = followed;
+      // Four clips of which only half agree are not enough to move the lines by themselves.
+      else if (result && result.confidence < 0.75 && durationSec <= EPISODE_SEC) result = null;
+    }
+    const took = `${((Date.now() - started) / 1000).toFixed(1)} s${surround ? ', surround' : ''}${thorough ? ', thorough' : ''}`;
+    log(
+      result
+        ? `sync: ${result.parts ? `${result.parts.length} parts (${result.parts.map((p) => `${p.offset} s from ${Math.round(p.from)} s`).join(', ')}), ` : ''}×${result.scale.toFixed(4)} ${result.offset.toFixed(2)} s, ${Math.round(result.confidence * 100)}% of ${result.windows} clips, ${took}`
+        : `sync: no answer from ${clips} clips, ${took}`,
+    );
+    return result;
   };
   const p = (async () => {
     // One job at a time: switching subtitles quickly must not pile up ffmpeg processes

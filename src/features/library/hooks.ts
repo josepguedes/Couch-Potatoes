@@ -9,15 +9,20 @@ import {
   deleteProgress,
   fetchMyProgress,
   fetchMyWatchlist,
+  fetchWatched,
   markWatched,
   removeFromWatchlist,
   saveProgress,
+  unmarkWatched,
   type ProgressInput,
+  type WatchedEntry,
 } from './api';
 
 export const libraryKeys = {
   watchlist: (viewerId: string | null) => ['library', viewerId, 'watchlist'] as const,
   progress: (viewerId: string | null) => ['library', viewerId, 'progress'] as const,
+  watched: (viewerId: string | null, mediaType: MediaType, tmdbId: number) =>
+    ['library', viewerId, 'watched', mediaType, tmdbId] as const,
 };
 
 // ─── Watchlist ────────────────────────────────────────────────────────────────
@@ -136,12 +141,17 @@ export function useProgressWriter() {
       patchCache((old) => old.filter((o) => !(o.tmdb_id === tmdbId && o.media_type === mediaType)));
       await deleteProgress(viewerId, tmdbId, mediaType);
     },
-    markWatched: (
+    markWatched: async (
       tmdbId: number,
       mediaType: MediaType,
       season: number | null,
       episode: number | null,
-    ) => markWatched(user.id, viewerId, tmdbId, mediaType, season, episode),
+    ) => {
+      await markWatched(user.id, viewerId, tmdbId, mediaType, season, episode);
+      await queryClient.invalidateQueries({
+        queryKey: libraryKeys.watched(viewerId, mediaType, tmdbId),
+      });
+    },
   };
 }
 
@@ -154,4 +164,56 @@ export function useRemoveProgress() {
     onSuccess: () => toast.info(t('toast.progressRemoved')),
     onError: () => toast.error(t('toast.error')),
   });
+}
+
+// ─── Seen ─────────────────────────────────────────────────────────────────────
+
+const sameEntry = (a: WatchedEntry, b: WatchedEntry) =>
+  a.season === b.season && a.episode === b.episode;
+
+/**
+ * Whether the film, or an episode, was seen, and the switch for it. Finishing something in
+ * the player marks it; the viewer can mark or unmark it at any time.
+ */
+export function useWatched(tmdbId: number, mediaType: MediaType) {
+  const user = useUser();
+  const viewerId = useActiveViewerId();
+  const queryClient = useQueryClient();
+  const { t } = useI18n();
+  const key = libraryKeys.watched(viewerId, mediaType, tmdbId);
+  const { data = [] } = useQuery({
+    queryKey: key,
+    queryFn: () => fetchWatched(viewerId!, tmdbId, mediaType),
+    enabled: Boolean(viewerId),
+    // The player marks what is finished while this page stays open behind it.
+    refetchOnMount: 'always',
+  });
+  const toggle = useMutation({
+    mutationFn: ({ seen, season, episode }: WatchedEntry & { seen: boolean }) =>
+      seen
+        ? markWatched(user.id, viewerId!, tmdbId, mediaType, season, episode)
+        : unmarkWatched(viewerId!, tmdbId, mediaType, season, episode),
+    onMutate: async ({ seen, season, episode }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const previous = queryClient.getQueryData<WatchedEntry[]>(key);
+      const entry = { season, episode };
+      queryClient.setQueryData<WatchedEntry[]>(key, (old = []) => [
+        ...old.filter((w) => !sameEntry(w, entry)),
+        ...(seen ? [entry] : []),
+      ]);
+      return { previous };
+    },
+    onError: (_e, _v, ctx) => {
+      if (ctx?.previous) queryClient.setQueryData(key, ctx.previous);
+      toast.error(t('toast.error'));
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: key }),
+  });
+
+  return {
+    isSeen: (season: number | null = null, episode: number | null = null) =>
+      data.some((w) => sameEntry(w, { season, episode })),
+    setSeen: (seen: boolean, season: number | null = null, episode: number | null = null) =>
+      toggle.mutate({ seen, season, episode }),
+  };
 }

@@ -1,5 +1,6 @@
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { useState } from 'react';
+import { useWatched } from '@/features/library/hooks';
 import { canResume, type EpisodeRef } from '@/features/library/progress';
 import { Icon } from '@/features/player/icons';
 import type { WatchProgress } from '@/lib/database.types';
@@ -36,6 +37,7 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
       null,
   );
   const [range, setRange] = useState(0);
+  const watched = useWatched(tvId, 'tv');
   const { data, isPending, isError } = useSeason(tvId, selected);
   const dateFmt = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB', {
     dateStyle: 'medium',
@@ -148,6 +150,7 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
                 : null;
             const ref = { season: ep.season_number, episode: ep.episode_number };
             const playable = Boolean(onPlay) && !unreleased;
+            const seen = watched.isSeen(ref.season, ref.episode);
             return (
               <li
                 key={ep.id}
@@ -198,7 +201,26 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
                   )}
                 </button>
                 <div className="min-w-0 flex-1">
-                  <p className="line-clamp-1 font-medium">{ep.name}</p>
+                  <div className="flex items-start gap-2">
+                    <p className="line-clamp-1 min-w-0 flex-1 font-medium">{ep.name}</p>
+                    {!unreleased && (
+                      <button
+                        type="button"
+                        aria-pressed={seen}
+                        onClick={() => watched.setSeen(!seen, ref.season, ref.episode)}
+                        aria-label={`${t(seen ? 'watched.unmark' : 'watched.mark')}: ${ep.name}`}
+                        title={t(seen ? 'watched.unmark' : 'watched.mark')}
+                        className={`flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                          seen
+                            ? 'border-accent bg-accent text-bg'
+                            : 'border-border text-muted hover:border-accent hover:text-text'
+                        }`}
+                      >
+                        <Icon name="check" className="size-3.5" />
+                        {seen && t('watched.done')}
+                      </button>
+                    )}
+                  </div>
                   <p className="text-muted text-xs">
                     {[
                       ep.air_date ? dateFmt.format(new Date(ep.air_date)) : null,

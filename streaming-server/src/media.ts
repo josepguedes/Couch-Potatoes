@@ -4,6 +4,7 @@ import { accessSync, constants } from 'node:fs';
 import ffmpegStatic from 'ffmpeg-static';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
+import { withDirectUrl } from './resolve.ts';
 
 function findFfmpeg(): string | null {
   for (const candidate of [config.ffmpegPath, ffmpegStatic]) {
@@ -159,7 +160,7 @@ const probes = new Map<string, Promise<MediaInfo>>();
 export function probe(input: string, timeoutMs = 25_000): Promise<MediaInfo> {
   const cached = probes.get(input);
   if (cached) return cached;
-  const p = runProbe(input, timeoutMs);
+  const p = withDirectUrl(input, (url) => runProbe(url, timeoutMs));
   probes.set(input, p);
   p.catch(() => probes.delete(input));
   return p;

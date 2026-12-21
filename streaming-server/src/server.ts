@@ -336,6 +336,8 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
     src?: unknown;
     cues?: unknown;
     audio?: unknown;
+    thorough?: unknown;
+    fast?: unknown;
   };
   const input = await hlsInput(typeof body.src === 'string' ? body.src : null);
   const cues = (Array.isArray(body.cues) ? body.cues : [])
@@ -360,7 +362,11 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
   });
   const audio = Number(body.audio);
   const track = Number.isInteger(audio) && audio > 0 && audio < info.audio.length ? audio : 0;
-  const result = await syncSubtitles(input, cues, info.durationSec, abort.signal, track);
+  const result = await syncSubtitles(input, cues, info.durationSec, abort.signal, track, {
+    surround: info.audio[track]!.channels >= 6,
+    thorough: body.thorough === true,
+    fast: body.fast === true,
+  });
   sendJson(res, 200, { result });
 }
 

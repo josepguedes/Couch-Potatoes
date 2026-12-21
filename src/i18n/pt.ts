@@ -689,6 +689,9 @@ export const pt: Record<MessageKey, string> = {
   'play.watch': 'Ver',
   'play.continue': 'Continuar',
   'play.fromStart': 'Desde o início',
+  'watched.mark': 'Marcar como visto',
+  'watched.done': 'Visto',
+  'watched.unmark': 'Tirar de vistos',
   'watchlist.add': 'Ver mais tarde',
   'watchlist.saved': 'Guardado',
   'home.continueWatching': 'Continuar a ver',
@@ -758,6 +761,9 @@ export const pt: Record<MessageKey, string> = {
   'player.syncNotReady': 'As legendas ainda estão a carregar, tenta daqui a pouco',
   'player.report': 'Reportar um problema',
   'player.reportHint': 'Diz-nos o que está mal e o player tenta resolver sozinho.',
+  'player.diagnosticsCopy': 'Copiar diagnóstico',
+  'player.diagnosticsCopied': 'Copiado. Cola numa mensagem.',
+  'player.diagnosticsFailed': 'Não foi possível copiar',
   'player.problem.wrongTitle': 'Não é o filme ou episódio certo',
   'player.problem.wrongSubtitles': 'As legendas são de outra coisa',
   'player.problem.subtitleSync': 'As legendas estão dessincronizadas',
@@ -824,8 +830,6 @@ export const pt: Record<MessageKey, string> = {
   'player.subtitleSpeedHint':
     'Para legendas que se vão desacertando cada vez mais ao longo do filme.',
   'player.subtitleSpeedAdjusted': 'Ajustada: {what}',
-  'player.subtitleExploring': 'À procura de uma fonte com legendas em {lang} sincronizadas…',
-  'player.subtitleSourceSwitched': 'Mudámos para uma fonte com legendas em {lang} sincronizadas',
   'player.subtitleSourceNone':
     'Nenhuma fonte tem legendas em {lang} feitas para ela — a usar a mais próxima, com ajuste automático',
   'player.subtitleSyncing': 'A sincronizar as legendas com os diálogos…',

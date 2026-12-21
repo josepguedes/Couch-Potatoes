@@ -5,6 +5,7 @@ import { useEnabledAddons } from '@/features/addons/hooks';
 import { stremioType, supports, videoId, type StreamSubtitle } from '@/features/addons/stremio';
 import { checkServer, getServerUrl } from '@/features/addons/streamingServer';
 import { inDesktopApp } from '@/lib/desktop';
+import { mark, seconds } from './diagnostics';
 import { searchSources } from './sourceSearch';
 import type { Addon } from '@/lib/database.types';
 import type { MediaKind } from '@/lib/tmdb/types';
@@ -19,17 +20,34 @@ export const videoKeyOf = (kind: MediaKind, imdbId: string, ep?: EpisodeRef | nu
 export const addonsVersion = (addons: Addon[]) =>
   addons.map((a) => `${a.id}@${a.updated_at}`).join(',');
 
+/** How long slower addons are waited for once there is something to play. */
+const SOURCE_GRACE_MS = 2_500;
+
 async function findStreams(
   addons: Addon[],
   kind: MediaKind,
   id: string,
   signal: AbortSignal,
   filtered = true,
+  /** Given: don't wait for slow addons, and hand over their sources here when they come. */
+  onLate?: (streams: Candidate[], complete: boolean) => void,
 ): Promise<{ streams: Candidate[]; complete: boolean }> {
-  const { streams, reports } = await searchSources(addons, stremioType(kind), id, {
+  const found = await searchSources(addons, stremioType(kind), id, {
     signal,
     filtered,
+    graceMs: onLate && SOURCE_GRACE_MS,
   });
+  const { streams, reports } = found;
+  if (onLate)
+    void found.late?.then((full) => {
+      mark(`sources: the rest arrived, ${full.streams.length} in total`);
+      onLate(full.streams, !full.reports.some((r) => r.error));
+    });
+  for (const r of reports)
+    mark(
+      `sources: ${r.name}: ${r.count} in ${(r.ms / 1000).toFixed(1)} s, ${r.requests} request(s)` +
+        (r.error ? `, ${r.error}` : ''),
+    );
   const failed = reports.some((r) => r.error);
   if (streams.length === 0 && failed) throw new Error('All addons failed');
   return { streams, complete: !failed };
@@ -78,10 +96,25 @@ export function useStreams(
   const key = imdbId ? videoKeyOf(kind, imdbId, ep) : null;
   const cached = useMemo(() => (key ? getCachedStreams(key) : null), [key]);
 
+  const queryClient = useQueryClient();
+
   return useQuery({
     queryKey: ['streams', key, addonsVersion(addons)],
     queryFn: async ({ signal }) => {
-      let found = await findStreams(addons, kind, videoId(imdbId!, ep ?? undefined), signal);
+      const queryKey = ['streams', key, addonsVersion(addons)];
+      let found = await findStreams(
+        addons,
+        kind,
+        videoId(imdbId!, ep ?? undefined),
+        signal,
+        true,
+        (streams, complete) => {
+          if (signal.aborted || !streams.length) return;
+          if (complete) setCachedStreams(key!, streams);
+          // After the first answer is in place, however fast the rest was.
+          setTimeout(() => queryClient.setQueryData(queryKey, streams));
+        },
+      );
       if (found.streams.length === 0 && alternatives) {
         const others = (await alternatives(signal).catch(() => [])).slice(0, 4);
         for (const id of others) {
@@ -143,8 +176,12 @@ export async function fetchSubtitleList(
   match: FileMatch | null,
   signal?: AbortSignal,
 ): Promise<StreamSubtitle[]> {
+  const started = Date.now();
   const { subs, reports } = await searchSubtitles(urls, type, id, match, { signal });
   const failed = reports.filter((r) => r.error).length;
+  mark(
+    `subtitle list: ${subs.length} in ${seconds(started)}${failed ? `, ${failed} addon(s) failed` : ''}`,
+  );
   // Nobody answered is not "there are no subtitles": it is asked again.
   if (!subs.length && failed && failed === reports.length) throw new Error('Subtitles failed');
   if (failed) incomplete.add(subs);

@@ -424,7 +424,12 @@ export async function pickWorkingSubtitle(
 // 4% slow on a 25 fps (PAL) copy, so the gap grows minute by minute and no fixed delay
 // fixes it. Cue time × scale + offset = video time.
 
-export type Timing = { scale: number; offset: number };
+export type Timing = {
+  scale: number;
+  offset: number;
+  /** A file made for another cut: the delay that holds from each video time on. */
+  parts?: { from: number; offset: number }[];
+};
 export const NO_TIMING: Timing = { scale: 1, offset: 0 };
 
 const FILM = 24000 / 1001; // 23.976
@@ -513,8 +518,10 @@ export function guessTimingFromDuration(cues: Cue[], duration: number): Timing |
 }
 
 /** Cue time to look up for a video time, given the timing and the viewer's delay. */
-export const cueTime = (videoTime: number, timing: Timing, delay = 0) =>
-  (videoTime - delay - timing.offset) / timing.scale;
+export const cueTime = (videoTime: number, timing: Timing, delay = 0) => {
+  const part = timing.parts?.findLast((p) => p.from <= videoTime - delay);
+  return (videoTime - delay - (part?.offset ?? timing.offset)) / timing.scale;
+};
 
 // ─── Languages ────────────────────────────────────────────────────────────────
 

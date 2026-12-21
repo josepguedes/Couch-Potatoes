@@ -115,3 +115,40 @@ export async function markWatched(
   );
   if (error) throw error;
 }
+
+export type WatchedEntry = { season: number | null; episode: number | null };
+
+/** What this viewer has seen of one title: the film, or the episodes. */
+export async function fetchWatched(
+  viewerId: string,
+  tmdbId: number,
+  mediaType: MediaType,
+): Promise<WatchedEntry[]> {
+  const { data, error } = await supabase
+    .from('watch_history')
+    .select('season, episode')
+    .eq('viewer_id', viewerId)
+    .eq('tmdb_id', tmdbId)
+    .eq('media_type', mediaType);
+  if (error) throw error;
+  return data;
+}
+
+export async function unmarkWatched(
+  viewerId: string,
+  tmdbId: number,
+  mediaType: MediaType,
+  season: number | null,
+  episode: number | null,
+): Promise<void> {
+  let query = supabase
+    .from('watch_history')
+    .delete()
+    .eq('viewer_id', viewerId)
+    .eq('tmdb_id', tmdbId)
+    .eq('media_type', mediaType);
+  query = season === null ? query.is('season', null) : query.eq('season', season);
+  query = episode === null ? query.is('episode', null) : query.eq('episode', episode);
+  const { error } = await query;
+  if (error) throw error;
+}

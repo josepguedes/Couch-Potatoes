@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
+  alignParts,
   alignWindows,
   bestLag,
   RATE,
@@ -146,5 +147,70 @@ describe('speechFromPcm', () => {
     assert.equal(s[100], 1);
     assert.equal(s[160], 1, 'pause filled');
     assert.equal(s[280], 0);
+  });
+});
+
+describe('sampleAndAlign by hand', () => {
+  it('listens to more of the film only when asked and still unsure', async () => {
+    const count = async (thorough: boolean) => {
+      let clips = 0;
+      await sampleAndAlign(
+        async (_start, sec) => {
+          clips++;
+          return new Float64Array(sec * RATE);
+        },
+        dialogue(),
+        6900,
+        undefined,
+        thorough,
+      );
+      return clips;
+    };
+    assert.equal(await count(false), 8);
+    assert.equal(await count(true), 15);
+  });
+});
+
+describe('alignParts', () => {
+  const cues = dialogue(5);
+  const film = (at: (t: number) => number) => {
+    const r = rng(11);
+    const truth = subtitleSignal(
+      cues.map(([s, e]) => [Math.max(0, s + at(s)), Math.max(0, e + at(s))] as Cue),
+      1,
+      1400,
+    );
+    return truth.map((v) => (r() < 0.2 ? 1 - v : v));
+  };
+
+  it('follows a delay that changes after a cut', () => {
+    const r = alignParts(
+      film((t) => (t < 600 ? 0 : -25)),
+      cues,
+    )!;
+    assert.equal(r.parts?.length, 2);
+    assert.ok(Math.abs(r.parts![0]!.offset) < 0.1);
+    assert.ok(Math.abs(r.parts![1]!.offset + 25) < 0.1);
+    assert.ok(Math.abs(r.parts![1]!.from - 575) <= 30, `from ${r.parts![1]!.from}`);
+  });
+
+  it('keeps one delay for a file that only is late', () => {
+    const r = alignParts(
+      film(() => 3.2),
+      cues,
+    )!;
+    assert.equal(r.parts, undefined);
+    assert.ok(Math.abs(r.offset - 3.2) < 0.1, `offset ${r.offset}`);
+  });
+
+  it('gives no answer for lines that have nothing to do with the film', () => {
+    const other = dialogue(99);
+    assert.equal(
+      alignParts(
+        film(() => 0),
+        other,
+      ),
+      null,
+    );
   });
 });

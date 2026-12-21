@@ -180,7 +180,7 @@ ipcMain.handle('couch:server', async (event) => {
   try {
     tail = fs
       .readFileSync(path.join(app.getPath('userData'), 'streaming-server.log'), 'utf8')
-      .slice(-4000);
+      .slice(-16_000);
   } catch {
     // nothing written yet
   }

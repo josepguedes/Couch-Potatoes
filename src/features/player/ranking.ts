@@ -447,3 +447,28 @@ export function raceGroup(
   }
   return group;
 }
+
+/**
+ * Another source to try when the one playing is slow, without giving up picture quality:
+ * same resolution or better, and likely to be quicker (a debrid file the service already
+ * has, or a torrent shared by at least twice as many people).
+ */
+export function fasterAlternative(
+  ranked: RankedStream[],
+  current: RankedStream,
+  skip: ReadonlySet<string>,
+): RankedStream | null {
+  return (
+    ranked.find(
+      (s) =>
+        s.href !== current.href &&
+        !skip.has(s.href) &&
+        isPlayable(s) &&
+        s.info.res >= current.info.res &&
+        (s.kind === 'torrent'
+          ? current.kind === 'torrent' &&
+            (s.info.seeders ?? 0) >= Math.max(5, 2 * (current.info.seeders ?? 0))
+          : !isDebridLink(s) || s.info.cached),
+    ) ?? null
+  );
+}

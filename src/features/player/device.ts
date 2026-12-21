@@ -33,3 +33,8 @@ export function mediaSupport() {
     ),
   };
 }
+
+/** 4 cores or 4 GB or less: the player then keeps less in memory and does less at once. */
+export const isModestComputer = (
+  nav: { hardwareConcurrency?: number; deviceMemory?: number } = navigator,
+) => (nav.hardwareConcurrency ?? 8) <= 4 || (nav.deviceMemory ?? 8) <= 4;
