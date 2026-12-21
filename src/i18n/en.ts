@@ -413,6 +413,8 @@ export const en = {
   'auth.error.invalidEmail': 'Please enter a valid email address.',
   'auth.error.rateLimit': 'The server is limiting requests right now. Try again in a little while.',
   'auth.error.emailLimit': 'The email limit has been reached for now. Try again in about an hour.',
+  'auth.error.server':
+    "The server couldn't finish this (often the confirmation email failing). Try again later or tell the app's owner.",
   'auth.error.locked': 'Too many attempts. Try again in {seconds} s.',
   'auth.error.signupDisabled': 'New sign-ups are currently turned off.',
   'auth.error.passwordMismatch': 'Passwords do not match.',

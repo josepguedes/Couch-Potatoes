@@ -20,6 +20,9 @@ const BY_CODE: Partial<Record<string, MessageKey>> = {
 /** Map any thrown value from an auth call to a translatable message. */
 export function authErrorKey(err: unknown): MessageKey {
   // supabase-js wraps failed fetches (offline, DNS, CORS) in AuthRetryableFetchError.
+  // It also uses that error for the server's own 500s (e.g. the confirmation email failing),
+  // where saying "check your connection" would send the person the wrong way.
+  if (isAuthRetryableFetchError(err) && (err.status ?? 0) >= 500) return 'auth.error.server';
   if (isAuthRetryableFetchError(err) || err instanceof TypeError) return 'error.network';
   if (isAuthError(err)) {
     const byCode = err.code ? BY_CODE[err.code] : undefined;

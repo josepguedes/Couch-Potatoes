@@ -429,6 +429,8 @@ export const pt: Record<MessageKey, string> = {
   'auth.error.rateLimit': 'O servidor está a limitar os pedidos. Tenta outra vez daqui a pouco.',
   'auth.error.emailLimit':
     'Foi atingido o limite de emails por agora. Tenta outra vez daqui a cerca de uma hora.',
+  'auth.error.server':
+    'O servidor não conseguiu concluir (muitas vezes é o email de confirmação que falha). Tenta mais tarde ou avisa o dono da app.',
   'auth.error.locked': 'Demasiadas tentativas. Tenta outra vez daqui a {seconds} s.',
   'auth.error.signupDisabled': 'Os novos registos estão desativados.',
   'auth.error.passwordMismatch': 'As palavras-passe não coincidem.',
