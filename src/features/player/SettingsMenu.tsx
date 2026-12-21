@@ -7,11 +7,14 @@ import type { Problem } from './report';
 import { SPEEDS } from './subtitles';
 
 export type Option = { id: string; label: string; hint?: string };
-export type MenuPage = 'main' | 'subtitles' | 'style' | 'quality' | 'speed' | 'report';
+export type MenuPage = 'main' | 'audio' | 'subtitles' | 'style' | 'quality' | 'speed' | 'report';
 
 export type SettingsProps = {
   page: MenuPage;
   onPage: (p: MenuPage) => void;
+  audios: Option[];
+  audioId: string | null;
+  onAudio: (id: string) => void;
   subtitles: Option[];
   subtitleId: string | null;
   onSubtitle: (id: string | null) => void;
@@ -62,6 +65,13 @@ export function SettingsMenu(p: SettingsProps) {
     >
       {p.page === 'main' && (
         <>
+          {p.audios.length > 1 && (
+            <Row
+              label={t('player.audio')}
+              value={p.audios.find((a) => a.id === p.audioId)?.label ?? ''}
+              onClick={() => p.onPage('audio')}
+            />
+          )}
           <Row
             label={t('player.subtitles')}
             value={subLabel}
@@ -88,6 +98,21 @@ export function SettingsMenu(p: SettingsProps) {
             <Row label={t('player.report')} value="" onClick={() => p.onPage('report')} />
           )}
         </>
+      )}
+
+      {p.page === 'audio' && (
+        <Page title={t('player.audio')} onBack={() => p.onPage('main')}>
+          {p.audios.map((a) => (
+            <Choice
+              key={a.id}
+              selected={p.audioId === a.id}
+              onClick={() => p.onAudio(a.id)}
+              hint={a.hint}
+            >
+              {a.label}
+            </Choice>
+          ))}
+        </Page>
       )}
 
       {p.page === 'subtitles' && (

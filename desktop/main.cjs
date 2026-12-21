@@ -219,7 +219,8 @@ if (!app.requestSingleInstanceLock()) {
         ]),
       );
     if (process.platform === 'darwin') app.dock?.setIcon(ICON);
-    await startServer();
+    // Not waited for: on Windows finding the port free takes seconds. The site asks again.
+    void startServer();
     createWindow();
     // The window opens with the right icon straight away, before the site says so.
     if (process.platform !== 'darwin' && inChristmasSeason()) applyIcon(true);

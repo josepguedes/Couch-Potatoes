@@ -12,7 +12,7 @@ import { existsSync } from 'node:fs';
 import { constants, setPriority } from 'node:os';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
-import { encoder, maxHeight, SOFTWARE, useSoftware } from './encoder.ts';
+import { encoder, encoderReady, maxHeight, SOFTWARE, useSoftware } from './encoder.ts';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
@@ -234,6 +234,11 @@ class HlsSession {
     job.exited = true;
   }
 
+  /** Nobody is watching this one now; a segment asked for again restarts it. */
+  stop(): void {
+    this.#kill();
+  }
+
   async close(): Promise<void> {
     clearInterval(this.#ticker);
     this.#kill();
@@ -259,10 +264,15 @@ export class HlsManager {
     if (!ffmpegPath)
       return Promise.reject(new StreamError('no_ffmpeg', 501, 'ffmpeg is not available'));
     const key = HlsManager.keyOf(input, audioIndex);
+    // Another audio track of the same film: the old conversion would keep the PC busy.
+    for (const [other, pending] of this.#sessions) {
+      if (other === key) continue;
+      void pending.then((s) => s.input === input && s.stop()).catch(() => {});
+    }
     let session = this.#sessions.get(key);
     if (!session) {
       session = (async () => {
-        const info = await probe(input);
+        const [info] = await Promise.all([probe(input), encoderReady()]);
         if (!info.video) throw new StreamError('no_video', 422, 'The file has no video track');
         if (!info.durationSec)
           throw new StreamError('unknown_duration', 422, 'The video length is unknown');

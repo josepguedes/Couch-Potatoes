@@ -1,5 +1,5 @@
 import { OPENSUBTITLES_MANIFEST, searchSubtitles, type FileMatch } from './subtitleSearch';
-import { useQuery, type QueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useEnabledAddons } from '@/features/addons/hooks';
 import { stremioType, supports, videoId, type StreamSubtitle } from '@/features/addons/stremio';
@@ -143,8 +143,16 @@ export async function fetchSubtitleList(
   match: FileMatch | null,
   signal?: AbortSignal,
 ): Promise<StreamSubtitle[]> {
-  return (await searchSubtitles(urls, type, id, match, { signal })).subs;
+  const { subs, reports } = await searchSubtitles(urls, type, id, match, { signal });
+  const failed = reports.filter((r) => r.error).length;
+  // Nobody answered is not "there are no subtitles": it is asked again.
+  if (!subs.length && failed && failed === reports.length) throw new Error('Subtitles failed');
+  if (failed) incomplete.add(subs);
+  return subs;
 }
+
+/** Lists with an addon missing: asked again, to complete them. */
+const incomplete = new WeakSet<StreamSubtitle[]>();
 
 /**
  * Matched list first (its entries carry the match flags), then anything only the plain
@@ -202,7 +210,9 @@ async function subtitlesAcrossIds(
     ),
   );
   const [first, rest] = await Promise.all([main, others]);
-  return mergeSubtitleLists(first, rest.flat()) ?? first;
+  const all = mergeSubtitleLists(first, rest.flat()) ?? first;
+  if (incomplete.has(first)) incomplete.add(all);
+  return all;
 }
 
 /** Starts loading a title's subtitle list (and shares it with the player's own request). */
@@ -219,9 +229,12 @@ export function prefetchSubtitles(
   return queryClient.fetchQuery({
     queryKey: subtitlesQueryKey(type, id, addons),
     queryFn: ({ signal }) => subtitlesAcrossIds(addons, type, id, null, signal, alternatives),
-    staleTime: (q) => (q.state.data?.length ? 60 * 60 * 1000 : 0),
+    staleTime: (q) => listStaleTime(q.state.data),
   });
 }
+
+const listStaleTime = (subs: StreamSubtitle[] | undefined) =>
+  subs?.length && !incomplete.has(subs) ? 60 * 60 * 1000 : 0;
 
 export function useAddonSubtitles(
   kind: MediaKind,
@@ -234,16 +247,31 @@ export function useAddonSubtitles(
   const { data: addons = [], isPending } = useEnabledAddons();
   const type = stremioType(kind);
   const id = videoId(imdbId, ep ?? undefined);
+  const queryClient = useQueryClient();
 
   return useQuery({
     queryKey: subtitlesQueryKey(type, id, addons, match),
-    queryFn: ({ signal }) => subtitlesAcrossIds(addons, type, id, match, signal, alternatives),
+    queryFn: async ({ signal }) => {
+      const found = await subtitlesAcrossIds(addons, type, id, match, signal, alternatives);
+      // Asking again never takes away what was already listed.
+      const before = queryClient.getQueryData<StreamSubtitle[]>(
+        subtitlesQueryKey(type, id, addons, match),
+      );
+      const all = mergeSubtitleLists(found, before) ?? found;
+      if (incomplete.has(found)) incomplete.add(all);
+      return all;
+    },
     enabled: !isPending && enabled,
     // No subtitles is asked again next time; a list is good for an hour.
-    staleTime: (q) => (q.state.data?.length ? 60 * 60 * 1000 : 0),
-    // Addons that didn't answer leave the list empty: ask again a few times while watching.
-    refetchInterval: (q) =>
-      q.state.data?.length === 0 && q.state.dataUpdateCount < 4 ? 8_000 : false,
+    staleTime: (q) => listStaleTime(q.state.data),
+    // Addons that didn't answer (a slow PC busy starting the video): ask again while watching,
+    // soon at first, and never give up while there is nothing to show.
+    refetchInterval: (q) => {
+      const { data, dataUpdateCount, errorUpdateCount } = q.state;
+      const tries = dataUpdateCount + errorUpdateCount;
+      if (!data?.length) return tries < 6 ? 8_000 : 30_000;
+      return incomplete.has(data) && tries < 5 ? 10_000 : false;
+    },
     retry: 1,
   });
 }

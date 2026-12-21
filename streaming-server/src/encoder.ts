@@ -67,7 +67,10 @@ export const encoder = () => chosen;
 /** Tallest picture to convert to: without a video chip only a strong processor manages 1080p. */
 export const maxHeight = () =>
   config.hls.maxHeight ??
-  (availableParallelism() <= (chosen.name === SOFTWARE.name ? 8 : 4) ? 720 : 1080);
+  (slow || availableParallelism() <= (chosen.name === SOFTWARE.name ? 8 : 4) ? 720 : 1080);
+
+/** Measured: this processor converts 1080p too slowly to stay ahead of playback. */
+let slow = false;
 /** Gives up on the video chip for the rest of this run. */
 export const useSoftware = () => void (chosen = SOFTWARE);
 
@@ -83,7 +86,40 @@ const works = (ffmpeg: string, e: Encoder) =>
     );
   });
 
-export async function detectEncoder(ffmpeg: string | null): Promise<void> {
+/** Converts two seconds of 1080p and times it: cores alone don't say how fast they are. */
+const tooSlow = (ffmpeg: string) =>
+  new Promise<boolean>((resolve) => {
+    const started = Date.now();
+    const source = ['-f', 'lavfi', '-i', 'testsrc=size=1920x1080:rate=24', '-frames:v', '48'];
+    execFile(
+      ffmpeg,
+      [
+        '-loglevel',
+        'error',
+        ...source,
+        '-pix_fmt',
+        'yuv420p',
+        ...SOFTWARE.output,
+        '-f',
+        'null',
+        '-',
+      ],
+      { timeout: 15_000, windowsHide: true },
+      // Under 3x here is under playback speed with a real film to decode as well.
+      () => resolve(Date.now() - started > 700),
+    );
+  });
+
+let detection: Promise<void> = Promise.resolve();
+/** Settled once the video chip has been looked for: a film asked for at once waits for it. */
+export const encoderReady = () => detection;
+
+export function detectEncoder(ffmpeg: string | null): Promise<void> {
+  detection = detect(ffmpeg).catch((err) => log(`video encoder check failed: ${String(err)}`));
+  return detection;
+}
+
+async function detect(ffmpeg: string | null): Promise<void> {
   if (!ffmpeg || config.hls.videoEncoder === 'libx264') return;
   for (const e of HARDWARE[process.platform] ?? []) {
     if (await works(ffmpeg, e)) {
@@ -95,5 +131,6 @@ export async function detectEncoder(ffmpeg: string | null): Promise<void> {
   // a file that fails this way is tried again fully in software.
   if (chosen === SOFTWARE && process.platform === 'win32')
     chosen = { ...SOFTWARE, input: WINDOWS_DECODE };
-  log(`video encoder: ${chosen.name}`);
+  if (chosen.name === SOFTWARE.name) slow = await tooSlow(ffmpeg);
+  log(`video encoder: ${chosen.name}, up to ${maxHeight()}p`);
 }

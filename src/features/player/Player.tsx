@@ -65,7 +65,7 @@ import {
   type RankedStream,
 } from './ranking';
 import { pickSubtitleOption } from './subtitlePref';
-import { originalAudioIndex } from './audioTrack';
+import { audioIndexFor, loadAudioPick, saveAudioPick } from './audioTrack';
 import { AUDIO_CHECK_SECONDS, PREFLIGHT_MAX_MS, audioVerdict, subtitlesSettled } from './preflight';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
 import {
@@ -275,7 +275,8 @@ export function Player({
   /** Name of the video file inside each opened torrent (tells which release it is). */
   const [torrentFiles, setTorrentFiles] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
-  const [transcodes, setTranscodes] = useState<Record<string, string>>({});
+  /** Sources the browser failed to decode: played through the server's conversion. */
+  const [transcodes, setTranscodes] = useState<ReadonlySet<string>>(new Set());
   const baseSrc = current
     ? current.kind === 'direct'
       ? current.href
@@ -294,18 +295,18 @@ export function Player({
   // codecs only became known after playback had started.
   // Torrents and direct links alike: audio the browser can't decode (AC3 / DTS / TrueHD)
   // would otherwise play silently, with no error to react to.
-  // Always the film's original audio: a file with a dub first is converted so the
-  // original track is the one played.
-  const audioIdx = originalAudioIndex(mediaQ.data, request.originalLanguage);
-  const audioIdxRef = useRef(audioIdx);
-  useEffect(() => {
-    audioIdxRef.current = audioIdx;
-  });
-  const autoTranscode =
-    current && baseSrc && needsConversion(mediaQ.data ?? null, rankCtx, audioIdx)
-      ? transcodeUrl(serverUrl, baseSrc, audioIdx)
-      : undefined;
-  const src = current ? (transcodes[current.href] ?? autoTranscode ?? baseSrc) : undefined;
+  // The film's original audio unless the viewer chose another: a file with a dub first is
+  // converted so the right track is the one played.
+  const [audioPick, setAudioPick] = useState(() => loadAudioPick(titleKey));
+  const audioIdx = audioIndexFor(mediaQ.data, audioPick, request.originalLanguage);
+  const convert =
+    Boolean(current && baseSrc) &&
+    (transcodes.has(current!.href) || needsConversion(mediaQ.data ?? null, rankCtx, audioIdx));
+  const src = current
+    ? convert
+      ? transcodeUrl(serverUrl, baseSrc!, audioIdx)
+      : baseSrc
+    : undefined;
 
   // ── Refs shared with media callbacks ───────────────────────────────────────
   const container = useRef<HTMLDivElement>(null);
@@ -338,23 +339,20 @@ export function Player({
       if (
         reason === 'media' &&
         serverAvailable &&
-        !transcodes[href] &&
+        !transcodes.has(href) &&
         base &&
         !isHlsUrl(base) &&
         playing &&
         !isHlsUrl(playing)
       ) {
-        setTranscodes((m) => ({
-          ...m,
-          [href]: transcodeUrl(serverUrl, base, audioIdxRef.current),
-        }));
+        setTranscodes((s) => new Set(s).add(href));
         return;
       }
       addFailed(href);
       setTried((s) => new Set(s).add(href));
       setChosen(null);
     },
-    [serverAvailable, transcodes, serverUrl],
+    [serverAvailable, transcodes],
   );
   const failRef = useRef(fail);
   useEffect(() => {
@@ -434,6 +432,8 @@ export function Player({
     let cancelled = false;
     let hls: HlsType | null = null;
     const href = currentHref;
+    // Swapped for its converted version before being shown: still resume where asked.
+    if (!pendingSeek.current && !verifiedRef.current) pendingSeek.current = startAtRef.current;
 
     if (isHlsUrl(src) && !el.canPlayType('application/vnd.apple.mpegurl')) {
       void import('hls.js').then(({ default: Hls }) => {
@@ -1105,6 +1105,29 @@ export function Player({
     return () => cancelAnimationFrame(raf);
   }, [cuesQ.data, activeSub, subtitleDelay, timing]);
 
+  // Audio tracks: the ones inside the file, or those an HLS source offers itself.
+  const fileAudio = baseSrc && !isHlsUrl(baseSrc) ? (mediaQ.data?.audio ?? []) : null;
+  const audioOptions: Option[] = fileAudio
+    ? fileAudio.map((a, i) => ({
+        id: String(i),
+        label: a.lang ? languageName(normalizeLang(a.lang), lang) : `${t('player.track')} ${i + 1}`,
+        hint: `${a.codec.toUpperCase()} · ${a.channels > 2 ? `${a.channels - 1}.1` : `${a.channels}.0`}`,
+      }))
+    : hlsInfo.audio;
+  const chooseAudio = (id: string) => {
+    const index = Number(id);
+    if (!fileAudio) {
+      if (hlsRef.current) hlsRef.current.audioTrack = index;
+      return;
+    }
+    const el = video.current;
+    // Carry on from the same moment in the new track.
+    if (el && el.currentTime > 1 && index !== audioIdx) pendingSeek.current = el.currentTime;
+    const pick = { lang: fileAudio[index]?.lang ?? null, index };
+    setAudioPick(pick);
+    saveAudioPick(titleKey, pick);
+  };
+
   const chooseSubtitle = (id: string | null) => {
     setSubtitleChoice(id);
     // The exact choice ('pt-BR'), kept for the next episodes.
@@ -1308,7 +1331,11 @@ export function Player({
     fileFailed: cuesQ.isError,
   });
   const preflightDone =
-    startedFor !== null && startedFor === currentHref && audioOkFor === src && subsSettled;
+    startedFor !== null &&
+    startedFor === currentHref &&
+    audioOkFor === src &&
+    mediaDone &&
+    subsSettled;
   // Once the checks pass (or there is nothing left to check), the video is shown for good.
   if (!verified && (preflightDone || noSourceLeft)) setVerified(true);
   const revealed = useRef(false);
@@ -1325,10 +1352,11 @@ export function Player({
   }, [verified, prefs.muted]);
   // Never hold the viewer for long: whatever is still unsettled finishes in the background.
   useEffect(() => {
-    if (verified || !startedFor) return;
+    // The server gives up reading the tracks by itself, so this wait ends.
+    if (verified || !startedFor || !mediaDone) return;
     const id = setTimeout(() => setVerified(true), PREFLIGHT_MAX_MS);
     return () => clearTimeout(id);
-  }, [verified, startedFor]);
+  }, [verified, startedFor, mediaDone]);
 
   // ── Media element events ───────────────────────────────────────────────────
   const onPlaying = () => {
@@ -1421,7 +1449,7 @@ export function Player({
     clearFailed(ranked?.map((s) => s.href) ?? []);
     setFailedBefore(getBanned(titleKey)); // what was reported as wrong stays out
     setTried(new Set());
-    setTranscodes({});
+    setTranscodes(new Set());
   };
 
   // ── Server setup (torrents) ────────────────────────────────────────────────
@@ -1437,7 +1465,7 @@ export function Player({
     ? t('player.findingSource')
     : current?.kind === 'torrent' && !baseSrc
       ? t('player.connecting')
-      : current && transcodes[current.href] && !hasStarted
+      : convert && !hasStarted
         ? t('player.converting')
         : !hasStarted && !ready
           ? t('player.starting')
@@ -1844,6 +1872,9 @@ export function Player({
         <SettingsMenu
           page={menu}
           onPage={setMenu}
+          audios={audioOptions}
+          audioId={fileAudio ? String(audioIdx) : hlsInfo.audioId}
+          onAudio={chooseAudio}
           subtitles={subtitleOptions}
           subtitleId={subtitleId}
           onSubtitle={chooseSubtitle}

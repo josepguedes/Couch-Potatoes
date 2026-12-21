@@ -2,7 +2,7 @@ name: Desktop app
 
 # Builds the Mac (Apple Silicon + Intel) and Windows installers, then publishes one
 # GitHub Release with generated notes (what was added) and the three files; only the 2 newest
-# releases keep their files.
+# releases (and tags) are kept.
 # Run it from the Actions tab (pick a version like v0.1.0), or push a tag `desktop-v*`.
 on:
   workflow_dispatch:
@@ -197,15 +197,9 @@ jobs:
           body_path: notes.md
           files: installers/*
           fail_on_unmatched_files: true
-      - name: Remove the files of all but the 2 newest releases
-        # The release entry itself stays: installed versions up to 0.1.15 update without asking
-        # if their own release is gone.
+      - name: Keep only the 2 newest releases (and their tags)
         run: |
-          gh release list --limit 100 --json tagName,createdAt \
-            --jq 'map(select(.tagName | startswith("desktop-v"))) | sort_by(.createdAt) | reverse | .[2:][].tagName' \
-            | while read -r old; do
-              gh release view "$old" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' \
-                | while read -r file; do
-                  gh release delete-asset "$old" "$file" --yes --repo "$GITHUB_REPOSITORY"
-                done
-            done
+          git tag --list 'desktop-v*' --sort=-v:refname | tail -n +3 | while read -r old; do
+            gh release delete "$old" --yes --cleanup-tag --repo "$GITHUB_REPOSITORY" ||
+              git push origin --delete "$old"
+          done
