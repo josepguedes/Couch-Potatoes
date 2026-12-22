@@ -17,6 +17,7 @@ import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
 import { ffmpegPath, probe, type MediaInfo } from './media.ts';
+import { forgetRemote, localUrl } from './remote.ts';
 import { directUrl, forgetTarget, knownTarget } from './resolve.ts';
 
 const SEG = config.hls.segmentSeconds;
@@ -28,6 +29,23 @@ const LOOKAHEAD = 4;
  */
 const MAX_AHEAD = availableParallelism() <= 4 ? 20 : 60;
 const SEGMENT_WAIT_MS = 90_000;
+/** Fewer segments than this ahead of the player: the viewer is close to running dry. */
+const HEALTHY_AHEAD = 4;
+/** A conversion nobody has asked a segment of for this long isn't being watched. */
+const WATCHING_MS = 20_000;
+
+const live = new Set<HlsSession>();
+
+/**
+ * Does the video being watched need the connection to itself right now? Background reading of
+ * the same file (subtitle sync) waits while it does: on a line of 4 MB/s a film of 1 MB/s and
+ * a few 60 MB reads can't all be served, and it is the film that stops.
+ */
+export function playbackNeeds(): boolean {
+  if (!config.hls.playbackFirst) return false;
+  for (const session of live) if (session.hungry()) return true;
+  return false;
+}
 
 type Job = {
   proc: ChildProcess;
@@ -51,7 +69,11 @@ class HlsSession {
   readonly segments: number;
   lastAccess = Date.now();
   #job: Job | null = null;
+  /** The file's final address and the one ffmpeg reads it from (this server's copy of its ends). */
+  #proxied: { target: string; url: string } | null = null;
   #lastRequested = 0;
+  /** Segment requests waiting for ffmpeg right now: someone is watching and has run dry. */
+  #waiting = 0;
   readonly #ticker: NodeJS.Timeout;
 
   constructor(key: string, input: string, dir: string, info: MediaInfo, audioIndex = 0) {
@@ -64,6 +86,18 @@ class HlsSession {
     this.segments = Math.ceil(this.duration / SEG);
     this.#ticker = setInterval(() => this.#throttle(), 1000);
     this.#ticker.unref();
+    live.add(this);
+  }
+
+  /**
+   * Is someone watching this and short of video? A segment is being waited for, or ffmpeg is
+   * less than a few segments ahead of what the player asked for last.
+   */
+  hungry(): boolean {
+    if (Date.now() - this.lastAccess > WATCHING_MS) return false;
+    if (this.#waiting > 0) return true;
+    const job = this.#job;
+    return Boolean(job && !job.exited && job.cursor - this.#lastRequested < HEALTHY_AHEAD);
   }
 
   playlist(): string {
@@ -95,26 +129,36 @@ class HlsSession {
     if (existsSync(file)) return file;
 
     const elsewhere = (j: Job | null) => !j || j.exited || n < j.start || n > j.cursor + LOOKAHEAD;
-    // A new run of ffmpeg: find the file's final address first, unless still known.
-    if (elsewhere(this.#job)) await directUrl(this.input);
+    // A new run of ffmpeg: find the file's final address first, unless still known, and have
+    // the start and end of the file at hand so ffmpeg's jumping about in it is quick.
+    if (elsewhere(this.#job)) {
+      await directUrl(this.input);
+      const target = knownTarget(this.input);
+      this.#proxied = { target, url: await localUrl(target) };
+    }
     if (elsewhere(this.#job)) this.#startAt(n);
     else this.#resume();
 
     const started = Date.now();
     const first = this.#job?.start === n;
-    while (!existsSync(file)) {
-      if (signal.aborted) throw new StreamError('aborted', 499, 'Client went away');
-      const current = this.#job;
-      if (current?.exited && !existsSync(file)) {
-        throw new StreamError(
-          'transcode_failed',
-          500,
-          current.error || 'ffmpeg stopped before this segment',
-        );
+    this.#waiting++;
+    try {
+      while (!existsSync(file)) {
+        if (signal.aborted) throw new StreamError('aborted', 499, 'Client went away');
+        const current = this.#job;
+        if (current?.exited && !existsSync(file)) {
+          throw new StreamError(
+            'transcode_failed',
+            500,
+            current.error || 'ffmpeg stopped before this segment',
+          );
+        }
+        if (Date.now() - started > SEGMENT_WAIT_MS)
+          throw new StreamError('transcode_timeout', 504, 'Converting took too long');
+        await new Promise((r) => setTimeout(r, 150));
       }
-      if (Date.now() - started > SEGMENT_WAIT_MS)
-        throw new StreamError('transcode_timeout', 504, 'Converting took too long');
-      await new Promise((r) => setTimeout(r, 150));
+    } finally {
+      this.#waiting--;
     }
     // In the app's log, so a slow computer says how slow.
     if (first)
@@ -126,15 +170,16 @@ class HlsSession {
     this.#kill();
     const startSec = n * SEG;
     const video = encoder();
-    const source = knownTarget(this.input);
+    const target = knownTarget(this.input);
+    const source = this.#proxied?.target === target ? this.#proxied.url : target;
     const args = [
       '-hide_banner',
       '-loglevel',
       'error',
       '-nostdin',
       // Windows can't pause ffmpeg, so it would convert the whole film flat out and take
-      // the PC with it: there it reads at 3× playback speed after a first minute.
-      ...(canSignal ? [] : ['-readrate', '3', '-readrate_initial_burst', '60']),
+      // the PC with it: there it reads at 2× playback speed after a first minute.
+      ...(canSignal ? [] : ['-readrate', '2', '-readrate_initial_burst', '60']),
       ...video.input,
       '-ss',
       String(startSec),
@@ -201,8 +246,13 @@ class HlsSession {
       // The video chip gave up on this file: convert in software from the same place.
       const failed = Boolean(code && sig !== 'SIGKILL');
       if (failed && this.#job === job) {
-        // The remembered address may have expired: ask the link again before anything else.
-        if (source !== this.input) {
+        if (source !== target) {
+          // Read through the kept copy of the file's ends: once more straight from its server.
+          this.#proxied = null;
+          forgetRemote(target);
+          this.#startAt(n);
+          // The remembered address may have expired: ask the link again before anything else.
+        } else if (source !== this.input) {
           forgetTarget(this.input);
           this.#startAt(n);
         } else if (video !== SOFTWARE) {
@@ -254,6 +304,7 @@ class HlsSession {
 
   async close(): Promise<void> {
     clearInterval(this.#ticker);
+    live.delete(this);
     this.#kill();
     await rm(this.dir, { recursive: true, force: true });
   }

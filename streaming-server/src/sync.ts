@@ -10,8 +10,10 @@
  * (a file timed for 23.976 fps drifts on a 25 fps copy), measured, not guessed.
  */
 import { spawn } from 'node:child_process';
+import { playbackNeeds } from './hls.ts';
 import { log } from './log.ts';
 import { ffmpegPath } from './media.ts';
+import { localUrl } from './remote.ts';
 import { withDirectUrl } from './resolve.ts';
 
 /** Frames per second of the speech / subtitle signals (10 ms resolution). */
@@ -560,6 +562,20 @@ export async function sampleAndAlign(
  * downloading the audio again.
  */
 const heard = new Map<string, Float64Array>();
+/** Audio tracks (by file and track) whose centre channel has no voices in it. */
+const noCentre = new Set<string>();
+
+/** Longest a clip waits for the video being watched, so a stuck one can't hold sync forever. */
+const PLAYBACK_WAIT_MS = 45_000;
+
+/** Reading a clip means 60 MB or more of the film: not while the viewer's video is running dry. */
+async function letPlaybackFirst(signal?: AbortSignal): Promise<void> {
+  const until = Date.now() + PLAYBACK_WAIT_MS;
+  while (playbackNeeds() && Date.now() < until) {
+    if (signal?.aborted) throw new Error('aborted');
+    await new Promise((r) => setTimeout(r, 500));
+  }
+}
 
 async function listenTo(
   input: string,
@@ -572,24 +588,34 @@ async function listenTo(
   const key = `${input}|${audioIndex}|${start.toFixed(2)}`;
   const hit = heard.get(key);
   if (hit) return hit;
-  const speech = await withDirectUrl(input, async (url) => {
-    const read = (centre: boolean) =>
-      speechWindow(
-        url,
-        start,
-        seconds,
-        seconds > 120 ? 300_000 : 60_000,
-        signal,
-        audioIndex,
-        centre,
-      );
-    if (surround) {
-      // A layout without a named centre, or a silent one: listen to the whole mix.
-      const voices = await read(true).catch(() => null);
-      if (voices?.some((v) => v > 0)) return voices;
-    }
-    return read(false);
-  });
+  await letPlaybackFirst(signal);
+  const speech = await withDirectUrl(
+    input,
+    async (target) => {
+      const url = await localUrl(target, true);
+      const read = (centre: boolean) =>
+        speechWindow(
+          url,
+          start,
+          seconds,
+          seconds > 120 ? 300_000 : 60_000,
+          signal,
+          audioIndex,
+          centre,
+        );
+      const track = `${input}|${audioIndex}`;
+      if (surround && !noCentre.has(track)) {
+        // A layout without a named centre, or a silent one: listen to the whole mix.
+        const voices = await read(true).catch(() => null);
+        if (voices?.some((v) => v > 0)) return voices;
+        // Said once is enough: asking every clip costs a second read of it (60 MB on a film of
+        // 8 Mbit/s, measured), and a silent centre stays silent for the whole file.
+        if (!signal?.aborted) noCentre.add(track);
+      }
+      return read(false);
+    },
+    signal,
+  );
   heard.set(key, speech);
   if (heard.size > 200) heard.delete(heard.keys().next().value!);
   return speech;

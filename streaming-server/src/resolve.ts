@@ -4,6 +4,7 @@
  * file (codecs, hash, conversion, subtitle sync) for a few minutes.
  */
 import { assertPublicUrl } from './netguard.ts';
+import { forgetRemote } from './remote.ts';
 
 /** Short: the final address can expire, or be a "still downloading" placeholder. */
 const KEEP_MS = 10 * 60_000;
@@ -16,7 +17,12 @@ export function knownTarget(url: string): string {
   return hit && Date.now() - hit.at < KEEP_MS ? hit.target : url;
 }
 
-export const forgetTarget = (url: string): void => void known.delete(url);
+export function forgetTarget(url: string): void {
+  const target = known.get(url)?.target;
+  known.delete(url);
+  // What was kept of the file's ends belongs to that address too.
+  forgetRemote(target ?? url);
+}
 
 async function follow(url: string, check: (u: URL) => Promise<void>): Promise<string> {
   let current = new URL(url);
@@ -57,13 +63,20 @@ export function directUrl(url: string, check = assertPublicUrl): Promise<string>
   return p;
 }
 
-/** Runs `read` on the final address; if that fails, once more on the original one. */
-export async function withDirectUrl<T>(url: string, read: (target: string) => Promise<T>) {
+/**
+ * Runs `read` on the final address; if that fails, once more on the original one. Not when the
+ * caller gave up (`signal`): the address is fine, and asking the link again takes seconds.
+ */
+export async function withDirectUrl<T>(
+  url: string,
+  read: (target: string) => Promise<T>,
+  signal?: AbortSignal,
+) {
   const target = await directUrl(url);
   try {
     return await read(target);
   } catch (err) {
-    if (target === url) throw err;
+    if (target === url || signal?.aborted) throw err;
     forgetTarget(url);
     return read(url);
   }

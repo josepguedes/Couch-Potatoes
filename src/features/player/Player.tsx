@@ -491,7 +491,9 @@ export function Player({
 
   // Attach the source (hls.js for HLS outside Safari).
   const [hlsInfo, setHlsInfo] = useState<HlsInfo>(NO_HLS);
+  const mediaRecoveries = useRef(0);
   useEffect(() => {
+    mediaRecoveries.current = 0;
     const el = video.current;
     if (!el || !src || !currentHref) return;
     let cancelled = false;
@@ -500,7 +502,13 @@ export function Player({
     // Swapped for its converted version before being shown: still resume where asked.
     if (!pendingSeek.current && !verifiedRef.current) pendingSeek.current = startAtRef.current;
 
-    if (isHlsUrl(src) && !el.canPlayType('application/vnd.apple.mpegurl')) {
+    // Only Safari plays HLS well by itself. Chromium (and so Electron) now says it can too,
+    // but its own HLS player stops at random with a "could not parse" error on these videos.
+    const nativeHls =
+      Boolean(el.canPlayType('application/vnd.apple.mpegurl')) &&
+      /safari/i.test(navigator.userAgent) &&
+      !/chrome|chromium|crios|android|edg/i.test(navigator.userAgent);
+    if (isHlsUrl(src) && !nativeHls) {
       void import('hls.js').then(({ default: Hls }) => {
         if (cancelled) return;
         if (!Hls.isSupported()) return failRef.current(href, 'media');
@@ -1422,7 +1430,12 @@ export function Player({
   // if not, convert it on the server (AAC) or move to the next source, from the same
   // moment either way.
   const audioChecked = useRef<string | null>(null);
+  // The server's own conversion always comes out as AAC, which every browser plays: the
+  // check below can only say "none" for a file with no audio track, and the server has already
+  // said whether there is one. Waiting two more seconds of playback for it is waiting for nothing.
+  const audioTrusted = convert && Boolean(mediaQ.data && mediaQ.data.audio.length > 0);
   useEffect(() => {
+    if (audioTrusted) return;
     if (!hasStarted || !src || !currentHref || audioChecked.current === src) return;
     const el = video.current;
     if (!el) return;
@@ -1445,7 +1458,7 @@ export function Player({
       failRef.current(href, verdict === 'none' ? 'network' : 'media');
     }, 500);
     return () => clearInterval(id);
-  }, [hasStarted, src, currentHref, mediaQ.data, t]);
+  }, [audioTrusted, hasStarted, src, currentHref, mediaQ.data, t]);
 
   // ── Pre-flight: show the video once it plays, has sound and its subtitles are settled ──
   const subsSettled = subtitlesSettled({
@@ -1460,9 +1473,30 @@ export function Player({
   const preflightDone =
     startedFor !== null &&
     startedFor === currentHref &&
-    audioOkFor === src &&
+    (audioOkFor === src || audioTrusted) &&
     mediaDone &&
     subsSettled;
+  // What the video is still waiting for, for "Copy diagnostics" (a slow start says why).
+  const holdReason = [
+    startedFor === null || startedFor !== currentHref ? 'playing' : '',
+    audioOkFor !== src && !audioTrusted ? 'sound check' : '',
+    !mediaDone ? 'reading the file' : '',
+    !subsSettled
+      ? `subtitles (${
+          currentSynced === null
+            ? 'finding out if this source has them'
+            : explorer === 'exploring'
+              ? 'looking at other sources'
+              : (subtitleStatus ?? 'loading the file')
+        })`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(', ');
+  const holdRef = useRef('');
+  useEffect(() => {
+    holdRef.current = holdReason;
+  });
   // Once the checks pass (or there is nothing left to check), the video is shown for good.
   if (!verified && (preflightDone || noSourceLeft)) setVerified(true);
   const revealed = useRef(false);
@@ -1482,14 +1516,20 @@ export function Player({
   const exploring = explorer === 'exploring';
   useEffect(() => {
     if (verified || !startedFor || !exploring) return;
-    const id = setTimeout(() => setVerified(true), EXPLORE_WAIT_MS);
+    const id = setTimeout(() => {
+      mark(`shown without waiting longer for: ${holdRef.current || 'nothing'}`);
+      setVerified(true);
+    }, EXPLORE_WAIT_MS);
     return () => clearTimeout(id);
   }, [verified, startedFor, exploring]);
   // Never hold the viewer for long: whatever is still unsettled finishes in the background.
   useEffect(() => {
     // The server gives up reading the tracks by itself, so this wait ends.
     if (verified || !startedFor || !mediaDone) return;
-    const id = setTimeout(() => setVerified(true), PREFLIGHT_MAX_MS);
+    const id = setTimeout(() => {
+      mark(`shown without waiting longer for: ${holdRef.current || 'nothing'}`);
+      setVerified(true);
+    }, PREFLIGHT_MAX_MS);
     return () => clearTimeout(id);
   }, [verified, startedFor, mediaDone]);
 
@@ -1713,8 +1753,17 @@ export function Player({
         onError={() => {
           // Ignore errors from a previous source still unloading.
           const el = video.current;
-          if (!el?.error || !src || !currentHref || isHlsUrl(src) || el.getAttribute('src') !== src)
+          if (!el?.error || !src || !currentHref) return;
+          if (isHlsUrl(src)) {
+            // The browser gave up on a piece it could not read (hls.js doesn't see this one):
+            // start the player again from where it stopped, and only then give the source up.
+            const hls = hlsRef.current;
+            if (!hls) return;
+            if (mediaRecoveries.current++ < 3) hls.recoverMediaError();
+            else fail(currentHref, 'media');
             return;
+          }
+          if (el.getAttribute('src') !== src) return;
           fail(currentHref, 'media');
         }}
       />

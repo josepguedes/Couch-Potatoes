@@ -4,8 +4,12 @@
  * behind the loader; a source that fails one is swapped for the next, silently.
  */
 
-/** How long the checks may take once a source is playing, before it is shown anyway. */
-export const PREFLIGHT_MAX_MS = 15_000;
+/**
+ * How long the checks may take once a source is playing, before it is shown anyway. Measured
+ * on a Windows PC with a remote file: matching the subtitles to the sound took over 20 s there,
+ * so a long wait only held back a video that was ready; subtitles that come later just join in.
+ */
+export const PREFLIGHT_MAX_MS = 5_000;
 
 /** Seconds of playback after which the browser has decoded enough audio to tell. */
 export const AUDIO_CHECK_SECONDS = 2;

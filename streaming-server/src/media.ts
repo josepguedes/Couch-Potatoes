@@ -4,6 +4,7 @@ import { accessSync, constants } from 'node:fs';
 import ffmpegStatic from 'ffmpeg-static';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
+import { localUrl } from './remote.ts';
 import { withDirectUrl } from './resolve.ts';
 
 function findFfmpeg(): string | null {
@@ -70,11 +71,17 @@ const TEXT_SUBS = new Set([
   'stl',
 ]);
 
+/**
+ * The lines of ffmpeg's output. On Windows it ends them with \r\n, and `.` in a regex doesn't
+ * match \r, so every `(.*)$` below failed there: the file looked like it had no video and no audio.
+ */
+const lines = (text: string): string[] => text.split(/\r?\n/);
+
 /** Text subtitle tracks from `ffmpeg -i` output, with their language and title. */
 export function parseSubtitleTracks(stderr: string): SubtitleTrack[] {
   const tracks: SubtitleTrack[] = [];
   let last: SubtitleTrack | null = null;
-  for (const line of stderr.split('\n')) {
+  for (const line of lines(stderr)) {
     const m = /Stream #0:(\d+)(?:\[\w+\])?(?:\((\w+)\))?.*?: (\w+): (\w+)(.*)$/.exec(line);
     if (m) {
       last = null;
@@ -123,7 +130,7 @@ export function parseFfmpegInfo(stderr: string): MediaInfo | null {
 
   let video: MediaInfo['video'] = null;
   const audio: MediaInfo['audio'] = [];
-  for (const line of stderr.split('\n')) {
+  for (const line of lines(stderr)) {
     const m = /Stream #0:\d+.*?: (Video|Audio): (\w+)(.*)$/.exec(line);
     if (!m) continue;
     const [, kind, codec, rest] = m as unknown as [string, string, string, string];
@@ -160,7 +167,7 @@ const probes = new Map<string, Promise<MediaInfo>>();
 export function probe(input: string, timeoutMs = 25_000): Promise<MediaInfo> {
   const cached = probes.get(input);
   if (cached) return cached;
-  const p = withDirectUrl(input, (url) => runProbe(url, timeoutMs));
+  const p = withDirectUrl(input, async (url) => runProbe(await localUrl(url), timeoutMs));
   probes.set(input, p);
   p.catch(() => probes.delete(input));
   return p;

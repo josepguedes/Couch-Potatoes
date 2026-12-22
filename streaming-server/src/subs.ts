@@ -12,6 +12,8 @@ import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
 import { ffmpegPath, type SubtitleTrack } from './media.ts';
+import { localUrl } from './remote.ts';
+import { directUrl } from './resolve.ts';
 
 /** The player asks every 8–15 s while it needs a track: stop soon after it stops asking. */
 const IDLE_MS = 75_000;
@@ -99,6 +101,9 @@ export class SubtitleExtractor {
       'webvtt',
       path.join(dir, `${t.index}.vtt`),
     ]);
+    // A debrid link goes to its final address (ffmpeg would otherwise follow the redirect
+    // itself, taking seconds) and through the kept start and end of the file.
+    const source = opts.ffmpegInput ?? (await localUrl(await directUrl(input), true));
     const proc = spawn(
       ffmpegPath,
       [
@@ -107,8 +112,11 @@ export class SubtitleExtractor {
         'error',
         '-nostdin',
         '-y',
+        // Reading a whole remote file at full speed would take the link from the video being
+        // watched, so it is read at twice the speed it plays at.
+        ...(/^https?:/i.test(source) ? ['-readrate', '2'] : []),
         '-i',
-        opts.ffmpegInput ?? input,
+        source,
         ...outputs,
       ],
       { stdio: ['ignore', 'ignore', 'pipe'], windowsHide: true },
