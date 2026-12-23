@@ -186,7 +186,7 @@ export function Layout() {
           </header>
         )}
 
-        <main className="phone:pt-8 phone:pb-[calc(5.5rem+env(safe-area-inset-bottom))] w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
+        <main className="phone:pt-8 phone:pb-[calc(var(--tabs)+2rem)] w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
           <Suspense fallback={<PageLoader />}>
             {/* Each page eases in when you move between them. */}
             <div

@@ -8,19 +8,12 @@ import { PlayButton } from '@/features/player/PlayButton';
 import { useI18n } from '@/i18n/i18n';
 import { useMovie, useTv } from '@/lib/tmdb/hooks';
 import { onPhone } from '@/lib/phone';
-import { heroImage, tmdbImage } from '@/lib/tmdb/images';
 import { kindOf, titleOf, yearOf, type MediaSummary } from '@/lib/tmdb/types';
 import { InfoDialog } from './InfoDialog';
 import { Rating } from './PosterCard';
+import { slideImage } from './slideImage';
 
 const SLIDE_MS = 5000;
-
-/** A phone held upright shows the poster, which fills it; a backdrop would be cut to a strip. */
-function slideImage(m: MediaSummary) {
-  const tall = onPhone && window.innerWidth < window.innerHeight && window.innerWidth < 768;
-  const poster = tall ? tmdbImage(m.poster_path, 'w780') : undefined;
-  return poster ? { src: poster } : heroImage(m);
-}
 
 const WatchSkeleton = () => (
   <span
@@ -63,7 +56,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
 
   if (count === 0) {
     return (
-      <div className="bg-surface phone:mt-(--under-bar) phone:-order-2 -mx-4 -mt-20 grid h-[62svh] place-items-center lg:-mx-8">
+      <div className="bg-surface phone:mt-(--under-bar) phone:-order-2 phone:max-md:portrait:h-(--hero) -mx-4 -mt-20 grid h-[62svh] place-items-center lg:-mx-8">
         <LogoLoader />
       </div>
     );
@@ -104,24 +97,24 @@ export function Hero({ items }: { items: MediaSummary[] }) {
                 fetchPriority={i === 0 ? 'high' : 'low'}
                 loading={i === 0 ? 'eager' : 'lazy'}
                 className={`phone:max-md:object-top size-full object-cover object-[65%_center] transition-transform duration-[6000ms] ease-out sm:object-top ${
-                  i === index ? 'scale-110' : 'scale-100'
+                  i === index ? 'phone:scale-100 scale-110' : 'scale-100'
                 }`}
               />
             </div>
           )
         );
       })}
-      <div className="from-bg via-bg/60 to-bg/10 phone:max-md:via-bg/25 phone:max-md:to-transparent absolute inset-0 bg-gradient-to-t" />
+      <div className="from-bg via-bg/60 to-bg/10 phone:max-md:from-20% phone:max-md:via-bg/70 phone:max-md:via-45% phone:max-md:to-transparent phone:max-md:to-75% absolute inset-0 bg-gradient-to-t" />
       <div className="from-bg/90 via-bg/30 max-sm:from-bg/50 phone:max-md:hidden absolute inset-0 bg-gradient-to-r to-transparent" />
 
       <div
         key={item.id}
-        className="phone:max-md:portrait:min-h-[78svh] phone:max-md:items-center phone:max-md:text-center relative flex min-h-[62svh] max-w-3xl animate-[cp-rise_.7s_ease-out] flex-col justify-end gap-3 px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 2xl:max-w-4xl [@media(max-height:500px)]:pt-8 [@media(max-height:500px)]:pb-12"
+        className="phone:max-md:portrait:min-h-(--hero) phone:max-md:gap-2.5 phone:max-md:pb-12 phone:max-md:items-center phone:max-md:text-center relative flex min-h-[62svh] max-w-3xl animate-[cp-rise_.7s_ease-out] flex-col justify-end gap-3 px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 2xl:max-w-4xl [@media(max-height:500px)]:pt-8 [@media(max-height:500px)]:pb-12"
       >
-        <p className="text-accent text-xs font-semibold tracking-widest uppercase">
+        <p className="text-accent phone:[@media(max-height:620px)]:hidden text-xs font-semibold tracking-widest uppercase">
           {t('home.heroLabel')}
         </p>
-        <h1 className="text-3xl leading-tight font-extrabold drop-shadow sm:text-5xl lg:text-6xl 2xl:text-7xl [@media(max-height:500px)]:line-clamp-2 [@media(max-height:500px)]:text-3xl!">
+        <h1 className="phone:max-md:text-[clamp(1.6rem,8vw,2.5rem)] phone:max-md:line-clamp-2 phone:max-md:text-balance text-3xl leading-tight font-extrabold drop-shadow sm:text-5xl lg:text-6xl 2xl:text-7xl [@media(max-height:500px)]:line-clamp-2 [@media(max-height:500px)]:text-3xl!">
           {titleOf(item)}
         </h1>
         <div className="text-muted flex flex-wrap items-center gap-3 text-sm sm:text-base">
@@ -132,7 +125,7 @@ export function Hero({ items }: { items: MediaSummary[] }) {
         <p className="text-text/90 phone:max-md:hidden line-clamp-3 max-w-2xl text-sm sm:text-base lg:line-clamp-4 lg:text-lg [@media(max-height:500px)]:hidden">
           {item.overview}
         </p>
-        <div className="phone:max-md:w-full mt-3 grid max-w-md grid-cols-2 gap-3 sm:flex sm:max-w-none sm:flex-wrap sm:items-center">
+        <div className="phone:max-md:w-full phone:max-md:mt-2 phone:max-md:gap-2.5 mt-3 grid max-w-md grid-cols-2 gap-3 sm:flex sm:max-w-none sm:flex-wrap sm:items-center">
           {kind === 'movie' ? <MovieWatch id={item.id} /> : <TvWatch id={item.id} />}
           <button type="button" onClick={() => setInfoOpen(true)} className={heroButton.glass}>
             <Icon name="info" className="size-5" />

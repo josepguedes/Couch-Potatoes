@@ -34,9 +34,9 @@ export function PhoneHeader() {
   return (
     <>
       <div aria-hidden className="h-(--bar)" />
-      <header className="bg-bg fixed inset-x-0 top-0 z-30 h-(--bar) pt-[env(safe-area-inset-top)]">
+      <header className="bg-bg fixed inset-x-0 top-0 z-30 flex h-(--bar) flex-col justify-end">
         {onTab && <ChristmasLights />}
-        <div className="flex h-13 items-center gap-2 px-4">
+        <div className="flex h-(--row) items-center gap-2 px-4">
           {onTab ? (
             <Link
               to="/home"
@@ -76,7 +76,7 @@ export function PhoneTabs() {
   return (
     <nav
       aria-label={t('nav.main')}
-      className="bg-bg fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 pb-[env(safe-area-inset-bottom)]"
+      className="bg-bg fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 pb-(--tabs-gap)"
     >
       {TABS.map((tab) => (
         <NavLink
@@ -89,7 +89,7 @@ export function PhoneTabs() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={({ isActive }) =>
-            `flex h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-[color,transform] active:scale-90 ${
+            `flex h-13 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-[color,transform] active:scale-90 ${
               isActive ? 'text-accent' : 'text-muted'
             }`
           }
