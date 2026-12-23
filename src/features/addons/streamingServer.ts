@@ -34,10 +34,11 @@ export const DEFAULT_SERVER = inDesktopApp
 const STREMIO_PORT = /:11470(\/|$)/;
 
 /**
- * Neither the desktop app nor a server set up for the site: the phone (or the browser) plays
- * the video itself, with ffmpeg in the page, and no streaming server.
+ * Outside the desktop app the phone plays the video itself, with ffmpeg in the page, and no
+ * streaming server: even when the site has one set, because nobody keeps a computer on for it.
+ * (An address typed in the settings of this browser still wins.)
  */
-const DEVICE_DEFAULT = !inDesktopApp && !env.streamingServerUrl && deviceSupported();
+const DEVICE_DEFAULT = !inDesktopApp && deviceSupported();
 const FALLBACK_SERVER = DEVICE_DEFAULT ? DEVICE_SERVER : DEFAULT_SERVER;
 
 /** An address that only means something on the computer it is typed on. */
