@@ -3,6 +3,7 @@
  * the link piece by piece, each piece is turned into MP4 by ffmpeg in the browser and appended
  * to a MediaSource, a little ahead of where the viewer is. Seeking uses the file's own index.
  */
+import { mark, seconds } from '../diagnostics';
 import { clusterTicks, isCluster, timeSec } from './ebml';
 import { remux } from './ffmpeg';
 import { boxes, codecString } from './mp4';
@@ -42,6 +43,8 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
   let init: Uint8Array | null = null;
   let objectUrl = '';
   let pendingStart = hooks.startAt;
+  const opened = Date.now();
+  let firstData = false;
 
   const aheadOf = (t: number) => {
     for (let i = 0; i < video.buffered.length; i++)
@@ -129,6 +132,10 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       const last = Math.min(session.total - 1, pos + want + OVERSCAN);
       const data = await rangeBytes(url, pos, last);
       if (g !== gen || dead) return;
+      if (!firstData) {
+        firstData = true;
+        mark(`device: first piece downloaded after ${seconds(opened)}`);
+      }
       hooks.onData();
       // Cut at the last whole cluster, so each piece starts where a piece of video starts.
       let cut = data.length;
@@ -208,6 +215,7 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
     }
     pump(g, session, at.pos, at.time).catch((err: unknown) => {
       if (g !== gen || dead) return;
+      mark(`device: failed while reading: ${String(err).slice(0, 140)}`);
       const name = (err as Error)?.name;
       hooks.onError(
         name === 'TypeError' || /HTTP|network|fetch/i.test(String(err)) ? 'network' : 'media',
@@ -221,13 +229,19 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
     void run(video.currentTime);
   };
   const onVideoError = () => {
-    if (!dead) hooks.onError('media');
+    if (dead) return;
+    mark(
+      `device: the video element reported error ${video.error?.code ?? '?'} ${video.error?.message ?? ''}`,
+    );
+    hooks.onError('media');
   };
 
   void (async () => {
     try {
+      mark('device: opening the file');
       const session = await getSession(url);
       if (dead) return;
+      mark(`device: file ready after ${seconds(opened)} (${Math.round(session.duration)} s long)`);
       const MS =
         (window as unknown as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource ??
         MediaSource;
@@ -243,8 +257,10 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       video.addEventListener('seeking', onSeeking);
       video.addEventListener('error', onVideoError);
       await run(hooks.startAt);
-    } catch {
-      if (!dead) hooks.onError('network');
+    } catch (err) {
+      if (dead) return;
+      mark(`device: could not start: ${String(err).slice(0, 140)}`);
+      hooks.onError('network');
     }
   })();
 

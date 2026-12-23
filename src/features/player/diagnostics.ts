@@ -24,8 +24,24 @@ export function redact(text: string): string {
   );
 }
 
+/** The "server" on a phone is the phone itself: say what it can do. */
+async function phoneReport(): Promise<string | null> {
+  const [{ getServerUrl }, { isDeviceServer, deviceSupported }] = await Promise.all([
+    import('@/features/addons/streamingServer'),
+    import('./ondevice'),
+  ]);
+  if (!isDeviceServer(getServerUrl())) return null;
+  const mse = 'ManagedMediaSource' in window ? 'ManagedMediaSource' : 'MediaSource';
+  return [
+    'on this phone (no server): the video is read and converted here',
+    `playback engine: ${deviceSupported() ? 'supported' : 'NOT supported'} (${mse})`,
+    `secure page: ${window.isSecureContext}`,
+  ].join('\n');
+}
+
 export async function diagnosticsReport(): Promise<string> {
   const app = await window.couchDesktop?.getServer?.().catch(() => null);
+  const phone = app ? null : await phoneReport().catch(() => null);
   return redact(
     [
       `Couch Potatoes diagnostics · ${new Date().toISOString()}`,
@@ -36,7 +52,7 @@ export async function diagnosticsReport(): Promise<string> {
       ...lines,
       '',
       '--- streaming server',
-      app?.report ?? 'not available outside the desktop app',
+      app?.report ?? phone ?? 'not available outside the desktop app',
     ].join('\n'),
   );
 }
