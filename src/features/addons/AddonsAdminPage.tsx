@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
@@ -10,12 +10,12 @@ import {
   useAddons,
   useInstallAddon,
   usePreviewManifest,
-  useRefreshAddon,
   useRemoveAddon,
   useReorderAddons,
   useToggleAddon,
 } from './hooks';
 import { ManifestError, type ParsedManifest } from './manifest';
+import { formatRemaining, nextRefreshAt } from './nextRefresh';
 
 /** Turn any failure into a translated message (plus raw detail when it helps). */
 function useErrorText() {
@@ -50,10 +50,11 @@ export function AddonsAdminPage() {
       </section>
 
       <section>
-        <h2 className="mb-3 text-xl font-semibold">
+        <h2 className="mb-1 text-xl font-semibold">
           {t('addons.installed.title')}{' '}
           {addons && <span className="text-muted text-base font-normal">({addons.length})</span>}
         </h2>
+        <NextRefresh />
         {isPending ? (
           <Spinner className="text-accent size-8" />
         ) : isError ? (
@@ -332,14 +333,28 @@ function AddonFacts({ addon }: { addon: SummaryData }) {
 
 // ─── Installed list ───────────────────────────────────────────────────────────
 
+/** The server refreshes the addons once a day: this says how long until it does. */
+function NextRefresh() {
+  const { t } = useI18n();
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
+  return (
+    <p className="text-muted mb-3 text-sm">
+      {t('addons.nextRefresh', { time: formatRemaining(nextRefreshAt(now) - now) })}
+    </p>
+  );
+}
+
 function AddonList({ addons }: { addons: Addon[] }) {
   const { t } = useI18n();
   const errorText = useErrorText();
   const toggle = useToggleAddon();
   const reorder = useReorderAddons();
-  const refresh = useRefreshAddon();
   const remove = useRemoveAddon();
-  const error = toggle.error ?? reorder.error ?? refresh.error ?? remove.error;
+  const error = toggle.error ?? reorder.error ?? remove.error;
 
   function move(index: number, delta: -1 | 1) {
     const target = index + delta;
@@ -360,12 +375,10 @@ function AddonList({ addons }: { addons: Addon[] }) {
             first={i === 0}
             last={i === addons.length - 1}
             reordering={reorder.isPending}
-            refreshing={refresh.isPending && refresh.variables?.id === addon.id}
             removing={remove.isPending && remove.variables === addon.id}
             onToggle={() => toggle.mutate({ id: addon.id, enabled: !addon.enabled })}
             onMoveUp={() => move(i, -1)}
             onMoveDown={() => move(i, 1)}
-            onRefresh={() => refresh.mutate(addon)}
             onRemove={() =>
               window.confirm(t('addons.confirmRemove', { name: addon.name })) &&
               remove.mutate(addon.id)
@@ -382,19 +395,17 @@ type RowProps = {
   first: boolean;
   last: boolean;
   reordering: boolean;
-  refreshing: boolean;
   removing: boolean;
   onToggle: () => void;
   onMoveUp: () => void;
   onMoveDown: () => void;
-  onRefresh: () => void;
   onRemove: () => void;
 };
 
 function AddonRow(p: RowProps) {
   const { t, lang } = useI18n();
   const { addon } = p;
-  const busy = p.refreshing || p.removing;
+  const busy = p.removing;
   const updated = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB', {
     day: 'numeric',
     month: 'short',
@@ -460,9 +471,6 @@ function AddonRow(p: RowProps) {
             onClick={p.onMoveDown}
           >
             ↓
-          </Button>
-          <Button variant="secondary" loading={p.refreshing} disabled={busy} onClick={p.onRefresh}>
-            {t('addons.refresh')}
           </Button>
           <Button variant="danger" loading={p.removing} disabled={busy} onClick={p.onRemove}>
             {t('addons.remove')}

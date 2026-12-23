@@ -8,7 +8,6 @@ import {
   removeAddon,
   reorderAddons,
   setAddonEnabled,
-  updateAddonManifest,
 } from './api';
 import { fetchManifest, normalizeManifestUrl, type ParsedManifest } from './manifest';
 import { addonGet, parseMetas, resourceUrl } from './stremio';
@@ -75,18 +74,6 @@ export function useInstallAddon() {
     }) => installAddon(url, manifest, position),
     onSuccess: (_d, { manifest }) =>
       toast.success(t('toast.addonInstalled'), { detail: manifest.name }),
-    onError: () => toast.error(t('toast.error')),
-    onSettled: invalidate,
-  });
-}
-
-export function useRefreshAddon() {
-  const invalidate = useInvalidateAddons();
-  const { t } = useI18n();
-  return useMutation({
-    mutationFn: async (addon: Addon) =>
-      updateAddonManifest(addon.id, await fetchManifest(addon.manifest_url)),
-    onSuccess: () => toast.success(t('toast.addonUpdated')),
     onError: () => toast.error(t('toast.error')),
     onSettled: invalidate,
   });
