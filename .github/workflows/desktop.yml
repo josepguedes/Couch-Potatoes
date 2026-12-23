@@ -176,12 +176,13 @@ jobs:
           java-version: 17
       - name: Install
         run: npm ci
+      - name: Sync the web side
+        run: npx cap sync android
       - name: Build the app
         working-directory: android
         run: |
-          npx cap sync android
           chmod +x gradlew
-          ./gradlew assembleDebug
+          ./gradlew assembleDebug --console=plain > ../build.log 2>&1 || { tail -n 40 ../build.log | sed 's/^/::error::/'; exit 1; }
       - name: Name the file
         run: cp android/app/build/outputs/apk/debug/app-debug.apk Couch-Potatoes-android.apk
       - uses: actions/upload-artifact@v4
@@ -201,12 +202,14 @@ jobs:
           node-version: 22
       - name: Install
         run: npm ci
+      - name: Sync the web side
+        run: npx cap sync ios 2>&1 | tail -n 30 | sed 's/^/::notice::/'
       - name: Build the app (unsigned, AltStore or SideStore signs it on the phone)
         run: |
-          npx cap sync ios
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
             -sdk iphoneos -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build \
+            > build.log 2>&1 || { grep -E "error|Error|FAILED" build.log | tail -n 25 | sed 's/^/::error::/'; exit 1; }
       - name: Pack the .ipa
         run: |
           mkdir Payload
