@@ -201,6 +201,16 @@ export type AudioSync = {
   windows: number;
   /** The delay changes along the film: from each video time on (newer servers). */
   parts?: { from: number; offset: number }[];
+  /**
+   * The lines asked about fit nowhere and this one of the `alternatives` does: the timing is
+   * that file's (the one asked about often belongs to another episode).
+   */
+  alternative?: number;
+  /**
+   * Exact video times of lines of the stretch, from a subtitle track inside the file:
+   * [start of the line in the file, start, end].
+   */
+  lines?: [number, number, number][];
 };
 
 /**
@@ -217,7 +227,19 @@ export async function syncToAudio(
   thorough = false,
   /** The connection can take several clips at once. */
   fast = false,
+  /** Only a first estimate, from audio the server has already converted: ready in seconds. */
+  quick = false,
+  /** With `quick`: the video time to measure at (where the viewer is). */
+  at?: number,
+  /** With `at`: the delay known to hold just before there (lets the server find a cut). */
+  prior?: number,
+  /** With `quick`: the video is played as it is (not converted), so the server reads the file. */
+  direct = false,
+  /** With `quick`: the other files in the language, fitted when these lines fit nowhere. */
+  alternatives: { start: number; end: number }[][] = [],
 ): Promise<AudioSync | null> {
+  const pairs = (list: { start: number; end: number }[]) =>
+    list.map((c) => [Math.round(c.start * 100) / 100, Math.round(c.end * 100) / 100]);
   const timeout = AbortSignal.timeout(360_000);
   const res = await fetch(`${base(server)}/subtitles/sync`, {
     method: 'POST',
@@ -228,7 +250,12 @@ export async function syncToAudio(
       audio: audioIndex,
       thorough,
       fast,
-      cues: cues.map((c) => [Math.round(c.start * 100) / 100, Math.round(c.end * 100) / 100]),
+      quick,
+      ...(direct ? { direct } : {}),
+      ...(at === undefined ? {} : { at: Math.round(at) }),
+      ...(prior === undefined ? {} : { prior }),
+      cues: pairs(cues),
+      ...(alternatives.length ? { alternatives: alternatives.map(pairs) } : {}),
     }),
   });
   if (!res.ok)

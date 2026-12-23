@@ -8,7 +8,7 @@
  */
 import { spawn, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { availableParallelism, constants, setPriority } from 'node:os';
 import { mkdir, rm } from 'node:fs/promises';
 import path from 'node:path';
@@ -17,7 +17,7 @@ import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
 import { ffmpegPath, probe, type MediaInfo } from './media.ts';
-import { forgetRemote, localUrl } from './remote.ts';
+import { forgetRemote, localUrl, setPlaybackProbe } from './remote.ts';
 import { directUrl, forgetTarget, knownTarget } from './resolve.ts';
 
 const SEG = config.hls.segmentSeconds;
@@ -29,6 +29,8 @@ const LOOKAHEAD = 4;
  */
 const MAX_AHEAD = availableParallelism() <= 4 ? 20 : 60;
 const SEGMENT_WAIT_MS = 90_000;
+/** The most audio (in segments) a first look at the subtitles' timing may use. */
+export const QUICK_MAX_SEGMENTS = 40;
 /** Fewer segments than this ahead of the player: the viewer is close to running dry. */
 const HEALTHY_AHEAD = 4;
 /** A conversion nobody has asked a segment of for this long isn't being watched. */
@@ -46,6 +48,7 @@ export function playbackNeeds(): boolean {
   for (const session of live) if (session.hungry()) return true;
   return false;
 }
+setPlaybackProbe(playbackNeeds);
 
 type Job = {
   proc: ChildProcess;
@@ -54,6 +57,8 @@ type Job = {
   paused: boolean;
   exited: boolean;
   error: string;
+  /** Also writing the lines of a subtitle track in the file. */
+  withRef: boolean;
 };
 
 const canSignal = process.platform !== 'win32';
@@ -119,6 +124,73 @@ class HlsSession {
 
   #file = (n: number) => path.join(this.dir, `seg-${n}.ts`);
 
+  /** A subtitle track of the file whose lines each run also writes, or null (none, or refused). */
+  #refTrack(): number | null {
+    if (this.#refOff) return null;
+    const track = this.info.subtitles.find((t) => !t.forced);
+    return track ? track.index : null;
+  }
+  #refOff = false;
+
+  /**
+   * What the runs have written so far of that track (WebVTT, times as in the film): the timing
+   * the subtitles' sync is read from, for the stretches converted.
+   */
+  refVtt(): string[] {
+    try {
+      return readdirSync(this.dir)
+        .filter((f) => /^ref-\d+\.vtt$/.test(f))
+        .map((f) => readFileSync(path.join(this.dir, f), 'utf8'));
+    } catch {
+      return [];
+    }
+  }
+
+  /**
+   * The stretch of converted segments (on disk, free to read) that is best for looking at `at`:
+   * the one that holds it, else the nearest; without `at`, the longest.
+   */
+  convertedRun(at?: number): { startSec: number; files: string[] } {
+    const runs: { from: number; files: string[] }[] = [];
+    let files: string[] = [];
+    for (let n = 0; n <= this.segments; n++) {
+      const f = n < this.segments ? this.#file(n) : '';
+      if (f && existsSync(f)) {
+        files.push(f);
+      } else if (files.length) {
+        runs.push({ from: n - files.length, files });
+        files = [];
+      }
+    }
+    const distance = (r: { from: number; files: string[] }) => {
+      const a = at === undefined ? 0 : Math.floor(at / SEG);
+      return a < r.from
+        ? r.from - a
+        : a >= r.from + r.files.length
+          ? a - (r.from + r.files.length - 1)
+          : 0;
+    };
+    const best = runs.reduce<(typeof runs)[number] | null>((top, r) => {
+      if (!top) return r;
+      if (at === undefined) return r.files.length > top.files.length ? r : top;
+      return distance(r) < distance(top) ||
+        (distance(r) === distance(top) && r.files.length > top.files.length)
+        ? r
+        : top;
+    }, null);
+    if (!best) return { startSec: 0, files: [] };
+    if (at === undefined)
+      return { startSec: best.from * SEG, files: best.files.slice(0, QUICK_MAX_SEGMENTS) };
+    // Only a stretch that holds `at`, and the part of it around there.
+    if (distance(best) > 0) return { startSec: 0, files: [] };
+    const here = Math.floor(at / SEG) - best.from;
+    const lo = Math.max(0, Math.min(here - 8, best.files.length - QUICK_MAX_SEGMENTS));
+    return {
+      startSec: (best.from + lo) * SEG,
+      files: best.files.slice(lo, lo + QUICK_MAX_SEGMENTS),
+    };
+  }
+
   /** Path of segment `n` once it has been written (temp_file makes the write atomic). */
   async segment(n: number, signal: AbortSignal): Promise<string> {
     if (!Number.isInteger(n) || n < 0 || n >= this.segments)
@@ -178,8 +250,8 @@ class HlsSession {
       'error',
       '-nostdin',
       // Windows can't pause ffmpeg, so it would convert the whole film flat out and take
-      // the PC with it: there it reads at 2× playback speed after a first minute.
-      ...(canSignal ? [] : ['-readrate', '2', '-readrate_initial_burst', '60']),
+      // the PC with it: there it reads at 2× playback speed after the first two and a half minutes (enough for a first look at the subtitles' timing).
+      ...(canSignal ? [] : ['-readrate', '2', '-readrate_initial_burst', '150']),
       ...video.input,
       '-ss',
       String(startSec),
@@ -219,6 +291,21 @@ class HlsSession {
       path.join(this.dir, 'seg-%d.ts'),
       path.join(this.dir, `run-${n}.m3u8`),
     ];
+    // The lines of a subtitle track in the file, for the same stretch: the subtitles' sync reads
+    // their timing from it. Free, since the file is read for the video anyway.
+    const ref = this.#refTrack();
+    if (ref !== null)
+      args.push(
+        '-map',
+        `0:${ref}`,
+        '-c:s',
+        'webvtt',
+        '-flush_packets',
+        '1',
+        '-f',
+        'webvtt',
+        path.join(this.dir, `ref-${n}.vtt`),
+      );
     log(`hls ${this.key}: ffmpeg from segment ${n} (${startSec}s, ${video.name})`);
     const proc = spawn(ffmpegPath!, args, {
       stdio: ['ignore', 'ignore', 'pipe'],
@@ -232,7 +319,15 @@ class HlsSession {
         // it already ended
       }
     }
-    const job: Job = { proc, start: n, cursor: n, paused: false, exited: false, error: '' };
+    const job: Job = {
+      proc,
+      start: n,
+      cursor: n,
+      paused: false,
+      exited: false,
+      error: '',
+      withRef: ref !== null,
+    };
     proc.stderr!.setEncoding('utf8');
     proc.stderr!.on('data', (d: string) => {
       if (job.error.length < 4000) job.error += d;
@@ -246,7 +341,14 @@ class HlsSession {
       // The video chip gave up on this file: convert in software from the same place.
       const failed = Boolean(code && sig !== 'SIGKILL');
       if (failed && this.#job === job) {
-        if (source !== target) {
+        if (job.withRef) {
+          // The subtitle track may be what ffmpeg refused: the video never waits on it.
+          log(
+            `hls ${this.key}: again without the subtitle track: ${job.error.trim().slice(0, 200)}`,
+          );
+          this.#refOff = true;
+          this.#startAt(n);
+        } else if (source !== target) {
           // Read through the kept copy of the file's ends: once more straight from its server.
           this.#proxied = null;
           forgetRemote(target);
