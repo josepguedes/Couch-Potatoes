@@ -29,16 +29,18 @@ export function HomeSection({
           {icon && (
             <span
               aria-hidden
-              className="bg-accent/15 text-accent ring-accent/25 grid size-11 shrink-0 place-items-center rounded-2xl ring-1"
+              className="bg-accent/15 text-accent ring-accent/25 phone:max-md:hidden grid size-11 shrink-0 place-items-center rounded-2xl ring-1"
             >
               <NavIcon name={icon} className="size-6" />
             </span>
           )}
           <div className="min-w-0">
-            <h2 id={id} className="text-3xl font-black tracking-tight">
+            <h2 id={id} className="phone:max-md:text-2xl text-3xl font-black tracking-tight">
               {title}
             </h2>
-            {hint && <p className="text-muted mt-0.5 line-clamp-1 text-sm">{hint}</p>}
+            {hint && (
+              <p className="text-muted phone:max-md:hidden mt-0.5 line-clamp-1 text-sm">{hint}</p>
+            )}
           </div>
         </div>
         {href && seeAll && (

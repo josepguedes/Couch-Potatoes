@@ -14,11 +14,15 @@ describe('resolving a source link', () => {
       asked.push(u.toString());
       if (u.hostname === 'addon.test') return redirect('https://api.torbox.app/dl?token=k');
       if (u.hostname === 'api.torbox.app') return redirect('https://cdn.test/file.mkv');
-      return new Response('x', { status: 206 });
+      return new Response('x', {
+        status: 206,
+        headers: { 'content-range': 'bytes 0-0/1234' },
+      });
     });
-    expect(await follow(new URL('https://addon.test/r'), '1.2.3.4', anyone)).toBe(
-      'https://cdn.test/file.mkv',
-    );
+    expect(await follow(new URL('https://addon.test/r'), '1.2.3.4', anyone)).toEqual({
+      url: 'https://cdn.test/file.mkv',
+      total: 1234,
+    });
     expect(asked[1]).toContain('user_ip=1.2.3.4');
     expect(asked[2]).not.toContain('user_ip');
   });

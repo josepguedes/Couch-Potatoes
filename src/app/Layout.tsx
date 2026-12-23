@@ -11,6 +11,9 @@ import { Snowfall } from '@/features/christmas/Snowfall';
 import { ServerNotice } from '@/features/themes/ServerNotice';
 import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
 import { newsEnabled } from '@/lib/desktop';
+import { onPhone } from '@/lib/phone';
+import { PhoneHeader, PhoneTabs } from './PhoneChrome';
+import { useReadyPlayer } from './readyPlayer';
 import { testSpeed } from '@/features/player/speedTest';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
@@ -49,6 +52,7 @@ const side = ({ isActive }: { isActive: boolean }) =>
 export function Layout() {
   const { t } = useI18n();
   useProfileLanguageSync();
+  useReadyPlayer(onPhone);
   // Measure the connection once the first screen is up, and again when the network changes.
   useEffect(() => {
     const first = setTimeout(() => void testSpeed(), 3000);
@@ -139,46 +143,49 @@ export function Layout() {
           </div>
         </aside>
 
-        <header
-          className={`sticky top-0 z-30 transition-[background-color,box-shadow,backdrop-filter] duration-300 ${
-            scrolled || !onHome
-              ? 'bg-bg/95 shadow-lg shadow-black/30'
-              : 'bg-gradient-to-b from-black/70 to-transparent'
-          }`}
-        >
-          <ChristmasLights />
-          <div className="flex h-16 w-full items-center gap-3 px-4 lg:px-8">
-            <button
-              type="button"
-              onClick={() => setOpen(true)}
-              aria-label={t('nav.menu')}
-              aria-expanded={open}
-              className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 transition-[background-color,transform] hover:bg-white/20 active:scale-90"
-            >
-              <svg
-                viewBox="0 0 24 24"
-                className="size-6"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
+        {onPhone && <PhoneHeader scrolled={scrolled} />}
+        {!onPhone && (
+          <header
+            className={`sticky top-0 z-30 transition-[background-color,box-shadow,backdrop-filter] duration-300 ${
+              scrolled || !onHome
+                ? 'bg-bg/95 shadow-lg shadow-black/30'
+                : 'bg-gradient-to-b from-black/70 to-transparent'
+            }`}
+          >
+            <ChristmasLights />
+            <div className="flex h-16 w-full items-center gap-3 px-4 lg:px-8">
+              <button
+                type="button"
+                onClick={() => setOpen(true)}
+                aria-label={t('nav.menu')}
+                aria-expanded={open}
+                className="grid size-11 shrink-0 place-items-center rounded-full bg-white/10 transition-[background-color,transform] hover:bg-white/20 active:scale-90"
               >
-                <path d="M4 7h16M4 12h16M4 17h10" />
-              </svg>
-            </button>
-            <Link to="/home" className="flex items-center gap-2 font-extrabold tracking-tight">
-              <PotatoLogo className="size-8" />
-              <span className="hidden sm:inline">{t('app.name')}</span>
-              <BetaBadge />
-            </Link>
-            <div className="ml-auto flex items-center gap-2">
-              <SearchBox />
-              <ProfileMenu />
+                <svg
+                  viewBox="0 0 24 24"
+                  className="size-6"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                >
+                  <path d="M4 7h16M4 12h16M4 17h10" />
+                </svg>
+              </button>
+              <Link to="/home" className="flex items-center gap-2 font-extrabold tracking-tight">
+                <PotatoLogo className="size-8" />
+                <span className="hidden sm:inline">{t('app.name')}</span>
+                <BetaBadge />
+              </Link>
+              <div className="ml-auto flex items-center gap-2">
+                <SearchBox />
+                <ProfileMenu />
+              </div>
             </div>
-          </div>
-        </header>
+          </header>
+        )}
 
-        <main className="w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
+        <main className="phone:pt-8 phone:pb-[calc(5.5rem+env(safe-area-inset-bottom))] w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
           <Suspense fallback={<PageLoader />}>
             {/* Each page eases in when you move between them. */}
             <div key={pathname} className="animate-[cp-appear_.35s_ease-out]">
@@ -190,38 +197,41 @@ export function Layout() {
         <ServerNotice />
         <DesktopUpdateBanner />
 
-        {/* Phone: tabs at the thumb */}
-        <nav
-          aria-label={t('nav.main')}
-          style={{ gridTemplateColumns: `repeat(${MOBILE.length}, minmax(0, 1fr))` }}
-          className="border-border/60 bg-bg/95 fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 grid rounded-3xl border shadow-2xl shadow-black/60 lg:hidden"
-        >
-          {MOBILE.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.to === '/home'}
-              className={({ isActive }) =>
-                `group flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
-                  isActive ? 'text-accent' : 'text-muted'
-                }`
-              }
-            >
-              {({ isActive }) => (
-                <>
-                  <span
-                    className={`grid h-7 w-12 place-items-center rounded-full transition-[background-color,transform] duration-300 group-active:scale-90 ${
-                      isActive ? 'bg-accent/15' : ''
-                    }`}
-                  >
-                    <NavIcon name={item.icon} className="size-5" />
-                  </span>
-                  <span className="max-w-full truncate px-0.5">{t(item.key)}</span>
-                </>
-              )}
-            </NavLink>
-          ))}
-        </nav>
+        {/* A small window: tabs at the bottom */}
+        {onPhone && <PhoneTabs />}
+        {!onPhone && (
+          <nav
+            aria-label={t('nav.main')}
+            style={{ gridTemplateColumns: `repeat(${MOBILE.length}, minmax(0, 1fr))` }}
+            className="border-border/60 bg-bg/95 fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-40 grid rounded-3xl border shadow-2xl shadow-black/60 lg:hidden"
+          >
+            {MOBILE.map((item) => (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                end={item.to === '/home'}
+                className={({ isActive }) =>
+                  `group flex min-h-14 flex-col items-center justify-center gap-0.5 text-[10px] font-medium transition-colors ${
+                    isActive ? 'text-accent' : 'text-muted'
+                  }`
+                }
+              >
+                {({ isActive }) => (
+                  <>
+                    <span
+                      className={`grid h-7 w-12 place-items-center rounded-full transition-[background-color,transform] duration-300 group-active:scale-90 ${
+                        isActive ? 'bg-accent/15' : ''
+                      }`}
+                    >
+                      <NavIcon name={item.icon} className="size-5" />
+                    </span>
+                    <span className="max-w-full truncate px-0.5">{t(item.key)}</span>
+                  </>
+                )}
+              </NavLink>
+            ))}
+          </nav>
+        )}
       </div>
     </PlayerProvider>
   );

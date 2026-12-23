@@ -6,7 +6,9 @@
 import type { AudioSync, FileHash, MediaInfo } from '@/features/addons/streamingServer';
 import { REF_MIN_SEC, refAnswer } from '../../../../streaming-server/src/refsync';
 import { mark, seconds } from '../diagnostics';
-import { getSession, openSubtitlesHash } from './session';
+import { FULL_FIT_SEC } from './audioFit';
+import { fitInBackground } from './fitter';
+import { getSession, openSubtitlesHash, type Session } from './session';
 
 export { attachDevice, deviceSupported } from './engine';
 export type { DeviceHooks } from './engine';
@@ -56,15 +58,77 @@ const sleep = (ms: number, signal?: AbortSignal) =>
 
 type Lines = { start: number; end: number }[];
 const pairs = (list: Lines): [number, number][] => list.map((c) => [c.start, c.end]);
-/** Give up after this much video has been read without the lines settling anywhere. */
-const GIVE_UP_SEC = 180;
+/** The most listened to for one answer; when that can't tell, more would not either. */
+const LISTEN_SEC = 240;
+/** Asked again each time this much more has been read. */
+const STEP_SEC = 15;
 const WAIT_MS = 150_000;
+/** With this many lines of its own in the stretch, the file's track decides by itself. */
+const OWN_LINES = 10;
+
+/** Askers about the same stretch (the automatic sync, the button) share one measurement. */
+const measured = new Map<string, Promise<AudioSync | null>>();
+
+function fitStretch(
+  session: Session,
+  from: number,
+  to: number,
+  cues: Lines,
+  alternatives: Lines[],
+  prior: number | undefined,
+  wide: boolean,
+): Promise<AudioSync | null> {
+  const key = [
+    session.url,
+    from.toFixed(1),
+    to.toFixed(1),
+    cues.length,
+    cues[0]?.start,
+    cues.at(-1)?.start,
+    alternatives.length,
+    prior ?? '',
+    wide,
+  ].join('|');
+  const known = measured.get(key);
+  if (known) return known;
+  const pcm = session.audioBetween(from, to);
+  if (!pcm) return Promise.resolve(null);
+  const answer = fitInBackground({
+    pcm,
+    start: from,
+    duration: session.duration,
+    cues: pairs(cues),
+    alternatives: alternatives.map(pairs),
+    prior,
+    wide,
+  });
+  measured.set(key, answer);
+  if (measured.size > 20) measured.delete(measured.keys().next().value!);
+  return answer;
+}
+
+function fitOwnTrack(session: Session, run: [number, number], lists: Lines[]): AudioSync | null {
+  const from = Math.max(run[0], run[1] - 600);
+  for (const [i, list] of lists.entries()) {
+    const ans = refAnswer(pairs(list), session.refCues, from, run[1]);
+    if (ans)
+      return {
+        scale: 1,
+        offset: ans.offset,
+        confidence: 1,
+        windows: ans.lines.length,
+        ...(ans.parts ? { parts: ans.parts } : {}),
+        lines: ans.lines,
+        ...(i > 0 ? { alternative: i - 1 } : {}),
+      };
+  }
+  return null;
+}
 
 /**
- * The delay of the subtitle lines, measured against the subtitle track inside the file as it is
- * read (the stretch the viewer is in). Waits for enough of it to have been read; null when the
- * file has no such track or the lines fit nowhere. `alternatives`: other files in the language,
- * tried when these fit nowhere.
+ * The delay of the subtitle lines where the viewer is, measured as the video is read: against
+ * the subtitle track inside the file when it has one (exact), else against the voices.
+ * `alternatives`: other files in the language, tried when these lines fit nowhere.
  */
 export async function deviceSync(
   url: string,
@@ -72,31 +136,45 @@ export async function deviceSync(
   at: number | undefined,
   alternatives: Lines[],
   signal?: AbortSignal,
+  prior?: number,
+  wide = false,
 ): Promise<AudioSync | null> {
   const session = await getSession(url);
-  if (session.refStream === null) return null;
-  const until = Date.now() + WAIT_MS;
-  while (Date.now() < until) {
+  const started = Date.now();
+  let tried = 0;
+  let triedAt = started;
+  while (Date.now() - started < WAIT_MS) {
     const run = at === undefined ? session.lastCoverage : session.coverageAt(at);
-    if (run && run[1] - run[0] >= REF_MIN_SEC + 5) {
-      const from = Math.max(run[0], run[1] - 600);
-      const lists = [cues, ...alternatives];
-      for (const [i, list] of lists.entries()) {
-        const ans = refAnswer(pairs(list), session.refCues, from, run[1]);
-        if (ans)
-          return {
-            scale: 1,
-            offset: ans.offset,
-            confidence: 1,
-            windows: ans.lines.length,
-            ...(ans.parts ? { parts: ans.parts } : {}),
-            lines: ans.lines,
-            ...(i > 0 ? { alternative: i - 1 } : {}),
-          };
+    const length = run ? run[1] - run[0] : 0;
+    const whole = run !== null && run[0] < 1 && run[1] > session.duration - 5;
+    if (run && length >= REF_MIN_SEC + 5 && (length >= tried + STEP_SEC || (whole && !tried))) {
+      tried = length;
+      triedAt = Date.now();
+      const own = fitOwnTrack(session, run, [cues, ...alternatives]);
+      if (own) {
+        mark(`device: subtitles timed by the file's own track, ${own.offset.toFixed(2)} s`);
+        return own;
       }
-      if (run[1] - run[0] >= GIVE_UP_SEC) return null;
+      const has = session.refCues.filter(([s]) => s >= run[0] && s < run[1]).length;
+      if (has < OWN_LINES || length >= FULL_FIT_SEC) {
+        const near = Math.min((at ?? run[1]) - STEP_SEC, run[1] - LISTEN_SEC);
+        const from = Math.max(run[0], Math.floor(near / STEP_SEC) * STEP_SEC);
+        const to = Math.min(run[1], from + LISTEN_SEC);
+        const heard = await fitStretch(session, from, to, cues, alternatives, prior, wide);
+        if (signal?.aborted) throw signal.reason;
+        if (heard) {
+          mark(
+            `device: subtitles timed by the voices, ${heard.offset.toFixed(2)} s, from ${Math.round(to - from)} s of audio after ${seconds(started)}`,
+          );
+          return heard;
+        }
+        if (whole || to - from >= LISTEN_SEC - 2 * STEP_SEC) break;
+      }
     }
-    await sleep(700, signal);
+    // Enough was heard, and nothing more is being read (the video is paused).
+    if (tried >= FULL_FIT_SEC && Date.now() - triedAt > 15_000) break;
+    await sleep(500, signal);
   }
+  mark(`device: no timing found from ${Math.round(tried)} s read, after ${seconds(started)}`);
   return null;
 }

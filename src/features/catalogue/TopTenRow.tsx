@@ -95,12 +95,12 @@ export function TopTenRow({ kind }: { kind: MediaKind }) {
       {list.slice(0, 10).map((item, i) => (
         <li
           key={`${kind}-${item.id}`}
-          className="relative flex w-52 shrink-0 snap-start items-end sm:w-60 lg:w-64"
+          className="phone:max-sm:w-40 relative flex w-52 shrink-0 snap-start items-end sm:w-60 lg:w-64"
         >
           <span aria-hidden className="cp-rank absolute bottom-10 left-0 select-none">
             {i + 1}
           </span>
-          <div className="relative z-10 ml-auto w-32 sm:w-36 lg:w-40">
+          <div className="phone:max-sm:w-28 relative z-10 ml-auto w-32 sm:w-36 lg:w-40">
             <PosterCard item={item} kind={kindOf(item, kind)} eager={i < 4} />
           </div>
         </li>

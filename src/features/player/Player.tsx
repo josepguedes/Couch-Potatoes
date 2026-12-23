@@ -78,6 +78,7 @@ import {
   type Measured,
 } from './localSync';
 import { audioIndexFor, loadAudioPick, saveAudioPick } from './audioTrack';
+import { useHeldSound } from './heldSound';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { mark, seconds } from './diagnostics';
 import { AUDIO_CHECK_SECONDS, PREFLIGHT_MAX_MS, audioVerdict, subtitlesSettled } from './preflight';
@@ -139,6 +140,8 @@ const CONVERTED_IDLE_MS = 95_000;
 const MAX_SPEED_SWAPS = 2;
 /** The longest a source that keeps receiving data may take to start. */
 const MAX_START_MS = 120_000;
+/** On the phone the subtitles may come a moment after the picture. */
+const DEVICE_PREFLIGHT_MS = 1_500;
 const EXPLORE_WAIT_MS = 8_000;
 const SYNC_AFTER_MS = 3_000;
 /** Mbit/s from which the audio is read several clips at once. */
@@ -1852,17 +1855,19 @@ export function Player({
   // Once the checks pass (or there is nothing left to check), the video is shown for good.
   if (!verified && (preflightDone || noSourceLeft)) setVerified(true);
   const revealed = useRef(false);
+  const { soundOff, soundOn, checkSound, isHeld } = useHeldSound(video);
   useEffect(() => {
     if (!verified || revealed.current) return;
     revealed.current = true;
     const el = video.current;
     if (!el) return;
     el.muted = prefs.muted;
+    if (deviceMode && !prefs.muted) checkSound();
     // It played muted behind the loader: go back to where the viewer meant to start.
     if (!hlsRef.current && el.currentTime > startAtRef.current + 1.5) {
       el.currentTime = startAtRef.current;
     }
-  }, [verified, prefs.muted]);
+  }, [verified, prefs.muted, deviceMode, checkSound]);
   // The search for a source with the viewer's subtitles is waited for a little, then goes on
   // with the video on screen, and switches source when it finds one.
   const exploring = explorer === 'exploring';
@@ -1878,12 +1883,15 @@ export function Player({
   useEffect(() => {
     // The server gives up reading the tracks by itself, so this wait ends.
     if (verified || !startedFor || !mediaDone) return;
-    const id = setTimeout(() => {
-      mark(`shown without waiting longer for: ${holdRef.current || 'nothing'}`);
-      setVerified(true);
-    }, PREFLIGHT_MAX_MS);
+    const id = setTimeout(
+      () => {
+        mark(`shown without waiting longer for: ${holdRef.current || 'nothing'}`);
+        setVerified(true);
+      },
+      deviceMode ? DEVICE_PREFLIGHT_MS : PREFLIGHT_MAX_MS,
+    );
     return () => clearTimeout(id);
-  }, [verified, startedFor, mediaDone]);
+  }, [verified, startedFor, mediaDone, deviceMode]);
 
   useEffect(() => {
     if (startedFor) mark(`playing (hidden until checked) after ${seconds(openedAt)}`);
@@ -2008,7 +2016,7 @@ export function Player({
   };
 
   // The browser refused to start by itself (low power mode, for one): it takes a tap.
-  const needsTap = ready && !hasStarted && !playing && !buffering && !noSourceLeft;
+  const needsTap = deviceMode && ready && !hasStarted && !playing && !buffering && !noSourceLeft;
 
   // ── What to show ───────────────────────────────────────────────────────────
   const status = loadingStreams
@@ -2103,7 +2111,8 @@ export function Player({
         onVolumeChange={() => {
           // Not while it is held muted behind the loader: that isn't the viewer's choice.
           const el = video.current;
-          if (el && verifiedRef.current) setPrefs({ volume: el.volume, muted: el.muted });
+          if (el && verifiedRef.current && !isHeld())
+            setPrefs({ volume: el.volume, muted: el.muted });
         }}
         onError={() => {
           // Ignore errors from a previous source still unloading.
@@ -2146,6 +2155,17 @@ export function Player({
 
       {slowStart && !verified && !noSourceLeft && (
         <CopyDiagnostics className="absolute bottom-6 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs whitespace-nowrap backdrop-blur hover:bg-black/80" />
+      )}
+
+      {soundOff && !status && (
+        <button
+          type="button"
+          onClick={soundOn}
+          className="absolute top-20 left-1/2 z-[73] flex h-12 -translate-x-1/2 items-center gap-2 rounded-full bg-white px-5 font-semibold whitespace-nowrap text-black shadow-xl active:scale-95"
+        >
+          <Icon name="mute" className="size-6" />
+          {t('player.tapForSound')}
+        </button>
       )}
 
       {/* Subtitles */}

@@ -23,7 +23,7 @@ type Props = {
 };
 
 const GRID =
-  'grid grid-cols-2 gap-x-3 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 min-[1800px]:grid-cols-8';
+  'grid grid-cols-2 gap-x-3 gap-y-6 phone:max-sm:grid-cols-3 phone:max-sm:gap-x-2.5 phone:max-sm:gap-y-4 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 min-[1800px]:grid-cols-8';
 
 export function MediaGrid(props: Props) {
   const { t } = useI18n();

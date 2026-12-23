@@ -26,6 +26,7 @@ export const en = {
   'nav.series': 'Series',
   'nav.anime': 'Anime',
   'nav.search': 'Search',
+  'nav.libraryShort': 'Library',
   'nav.library': 'My Library',
   'nav.profile': 'Profile',
   'nav.menu': 'Menu',
@@ -221,8 +222,10 @@ export const en = {
   'landing.dl.phone.hero.title': 'Couch Potatoes on your phone',
   'landing.dl.phone.title': 'Phone',
   'landing.dl.phone.installed': 'The app is already installed on this phone.',
-  'landing.dl.phone.note': 'The video plays on the phone itself, so nothing needs to stay on at home. Sources from a debrid service only.',
-  'landing.dl.phone.hero.sub': 'Install it from this page in a few seconds: no store, no files. You still need an approved account to sign in.',
+  'landing.dl.phone.note':
+    'The video plays on the phone itself, so nothing needs to stay on at home. Sources from a debrid service only.',
+  'landing.dl.phone.hero.sub':
+    'Install it from this page in a few seconds: no store, no files. You still need an approved account to sign in.',
   'landing.dl.phone.text': 'iPhone and Android: installed from this page, no store needed.',
   'landing.dl.phone.btn': 'Install on this phone',
   'landing.dl.phone.ios.title': 'iPhone and iPad',
@@ -232,7 +235,8 @@ export const en = {
   'landing.dl.phone.ios.4': 'Tap Add, then open Couch Potatoes from your home screen.',
   'landing.dl.phone.android.title': 'Android',
   'landing.dl.phone.android.1': 'Open this page in Chrome.',
-  'landing.dl.phone.android.2': 'Tap “Install on this phone”, or the ⋮ menu and then “Install app”.',
+  'landing.dl.phone.android.2':
+    'Tap “Install on this phone”, or the ⋮ menu and then “Install app”.',
   'landing.dl.phone.android.3': 'Open Couch Potatoes from your home screen.',
   'landing.footer.legal': 'Trust',
   'landing.nav.contact': 'Contact',
@@ -754,6 +758,7 @@ export const en = {
   'player.rotate': 'Rotate',
   'player.syncSubtitles': 'Sync subtitles with the audio',
   'player.syncing': 'Syncing with the audio…',
+  'player.tapForSound': 'Tap for sound',
   'player.syncDone': 'Subtitles synced with the audio',
   'player.syncAlready': 'These subtitles come from the video itself, so they are already in sync',
   'player.syncUnsure': 'Could not tell how to sync these',

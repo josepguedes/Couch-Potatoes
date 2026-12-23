@@ -102,13 +102,13 @@ export function HomePage() {
     <>
       {!ready && <PageLoader />}
       <div
-        className={`flex flex-col gap-12 ${ready ? 'animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
+        className={`phone:max-md:gap-9 flex flex-col gap-12 ${ready ? 'animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
       >
         <Hero items={heroes} />
         <ChristmasBanner />
 
         {/* Yours: where you left off, and what you saved. */}
-        <div className="flex flex-col gap-10">
+        <div className="phone:max-md:gap-8 phone:-order-1 phone:empty:hidden flex flex-col gap-10">
           <ContinueWatchingRow />
           <WatchlistRow />
         </div>

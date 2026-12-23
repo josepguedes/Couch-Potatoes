@@ -3,7 +3,7 @@
  * height, one shape, one weight, so a row of them reads as a set. 48 px tall for an easy tap.
  */
 const BASE =
-  'inline-flex h-12 items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-bold whitespace-nowrap select-none transition-[background-color,border-color,box-shadow,transform] duration-200 active:scale-[0.97] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
+  'inline-flex h-12 items-center justify-center gap-2.5 rounded-full px-6 text-[15px] font-bold whitespace-nowrap select-none transition-[background-color,border-color,box-shadow,transform] duration-200 active:scale-[0.97] phone:max-md:gap-2 phone:max-md:px-3 phone:max-md:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white';
 
 export const heroButton = {
   /** The main action: solid accent. */

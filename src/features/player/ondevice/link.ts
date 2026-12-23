@@ -15,16 +15,20 @@ async function sizeOf(url: string): Promise<number | null> {
   }
 }
 
+/** Services whose links always pass through an address web pages may not read. */
+const CLOSED = /(^|\.)(torrentio\.strem\.fun|torbox\.app)$/;
+
 /**
  * The address the file can be read from here, and its size. Some links (TorBox) redirect
  * through a place that web pages may not read: the site is asked where they end.
  */
 export async function openLink(url: string): Promise<{ target: string; total: number }> {
   const t0 = Date.now();
-  const direct = await sizeOf(url);
+  // Trying them first only loses seconds: it always fails.
+  const direct = CLOSED.test(new URL(url).hostname) ? null : await sizeOf(url);
   if (direct) return { target: url, total: direct };
 
-  mark('device: the link is closed to web pages, asking the site where it leads');
+  mark('device: asking the site where the link leads');
   const { data } = await supabase.auth.getSession();
   const res = await fetch('/api/resolve', {
     method: 'POST',
@@ -36,8 +40,11 @@ export async function openLink(url: string): Promise<{ target: string; total: nu
     signal: timed(30_000),
   });
   if (!res.ok) throw new Error(`link not resolved: HTTP ${res.status}`);
-  const { url: target } = (await res.json()) as { url: string };
-  const total = await sizeOf(target);
+  const { url: target, total: known } = (await res.json()) as {
+    url: string;
+    total?: number | null;
+  };
+  const total = known ?? (await sizeOf(target));
   if (!total) throw new Error(`file not readable at ${new URL(target).host}`);
   mark(`device: link resolved after ${seconds(t0)}`);
   return { target, total };

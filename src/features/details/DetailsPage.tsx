@@ -23,6 +23,7 @@ import {
 import { CastRow } from './CastRow';
 import { Facts } from './Facts';
 import { certification, formatRuntime, pickTrailer } from './pick';
+import { PhoneSynopsis } from './PhoneSynopsis';
 import { Seasons } from './Seasons';
 import { TrailerButton } from './TrailerButton';
 
@@ -95,19 +96,19 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
   ].filter(Boolean);
 
   return (
-    <article className="flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">
-      <header className="relative -mx-4 -mt-6 overflow-hidden lg:-mx-8">
+    <article className="phone:max-md:gap-8 flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">
+      <header className="phone:mt-(--under-bar) relative -mx-4 -mt-6 overflow-hidden lg:-mx-8">
         {backdrop && (
           <LoadingImage
             src={backdrop}
             alt=""
             fetchPriority="high"
-            className="absolute inset-0 size-full object-cover object-top opacity-40"
+            className="phone:max-md:h-[75vw] phone:max-md:opacity-100 absolute inset-0 size-full object-cover object-top opacity-40"
           />
         )}
-        <div className="from-bg via-bg/70 to-bg/20 absolute inset-0 bg-gradient-to-t" />
-        <div className="relative flex flex-col gap-6 px-4 pt-10 pb-8 sm:flex-row sm:items-end lg:px-8 lg:pt-20">
-          <div className="bg-surface-2 relative w-40 shrink-0 self-center overflow-hidden rounded-xl shadow-2xl shadow-black/50 min-[1800px]:w-72 sm:w-56 sm:self-auto">
+        <div className="from-bg via-bg/70 to-bg/20 phone:max-md:via-bg/10 phone:max-md:bottom-auto phone:max-md:h-[calc(75vw+1px)] phone:max-md:to-transparent absolute inset-0 bg-gradient-to-t" />
+        <div className="phone:max-md:pt-[60vw] phone:max-md:pb-0 relative flex flex-col gap-6 px-4 pt-10 pb-8 sm:flex-row sm:items-end lg:px-8 lg:pt-20">
+          <div className="bg-surface-2 phone:max-md:hidden relative w-40 shrink-0 self-center overflow-hidden rounded-xl shadow-2xl shadow-black/50 min-[1800px]:w-72 sm:w-56 sm:self-auto">
             {details.poster_path ? (
               <LoadingImage {...poster!} alt="" className="aspect-[2/3] w-full object-cover" />
             ) : (
@@ -119,14 +120,16 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
               {t(kind === 'movie' ? 'catalogue.movie' : 'catalogue.series')}
             </p>
             <h1 className="text-3xl font-extrabold sm:text-5xl">{title}</h1>
-            {details.tagline && <p className="text-muted italic">{details.tagline}</p>}
+            {details.tagline && (
+              <p className="text-muted phone:max-md:hidden italic">{details.tagline}</p>
+            )}
             <div className="text-muted flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
               <Rating value={details.vote_average} />
               {facts.map((f) => (
                 <span key={f}>{f}</span>
               ))}
             </div>
-            <ul className="flex flex-wrap gap-2">
+            <ul className="phone:max-md:hidden flex flex-wrap gap-2">
               {details.genres.map((g) => (
                 <li
                   key={g.id}
@@ -136,20 +139,26 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="phone:max-md:gap-2.5 phone:max-md:[&>button]:grow phone:max-md:[&>button]:basis-[45%] phone:max-md:[&>button:first-child]:basis-full flex flex-wrap items-center gap-3 pt-2">
               <PlayButton details={details} kind={kind} />
               {trailer && <TrailerButton video={trailer} title={title} />}
               <WatchlistButton tmdbId={details.id} mediaType={kind} />
               {kind === 'movie' && <WatchedButton tmdbId={details.id} />}
             </div>
+            <PhoneSynopsis text={details.overview || t('details.noOverview')} />
+            {details.genres.length > 0 && (
+              <p className="text-muted phone:max-md:block hidden text-sm">
+                {details.genres.map((g) => g.name).join(' · ')}
+              </p>
+            )}
           </div>
         </div>
       </header>
 
       <div className="flex min-w-0 flex-col gap-8">
-        <div className="grid items-start gap-8 lg:grid-cols-[1fr_27rem] lg:gap-10">
+        <div className="phone:max-md:flex phone:max-md:flex-col-reverse phone:max-md:items-stretch grid items-start gap-8 lg:grid-cols-[1fr_27rem] lg:gap-10">
           <div className="flex min-w-0 flex-col gap-6">
-            <section>
+            <section className="phone:hidden">
               <h2 className="mb-2 text-lg font-semibold sm:text-xl">{t('details.synopsis')}</h2>
               <p className="text-text/90 max-w-3xl leading-relaxed">
                 {details.overview || t('details.noOverview')}
@@ -159,7 +168,11 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
           </div>
           <CastRow cast={movie?.credits?.cast ?? tv?.aggregate_credits?.cast} />
         </div>
-        {tv && <TvSeasons tv={tv} />}
+        {tv && (
+          <div className="phone:order-first">
+            <TvSeasons tv={tv} />
+          </div>
+        )}
       </div>
 
       <MediaRow

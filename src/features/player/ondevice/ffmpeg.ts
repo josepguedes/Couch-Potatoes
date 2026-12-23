@@ -6,6 +6,9 @@ import type { FFmpeg } from '@ffmpeg/ffmpeg';
 import { mark, seconds } from '../diagnostics';
 import type { EmbeddedSubtitle, MediaInfo } from '@/features/addons/streamingServer';
 
+/** Change it whenever public/ffmpeg changes: phones keep their copy by this address. */
+const CORE = '1';
+
 let loading: Promise<FFmpeg> | null = null;
 let captured = '';
 
@@ -23,8 +26,8 @@ export function loadFFmpeg(): Promise<FFmpeg> {
         ? URL.createObjectURL(new Blob([await (await fetch(file)).arrayBuffer()], { type }))
         : file;
     const loaded = ff.load({
-      coreURL: await at('/ffmpeg/ffmpeg-core.js', 'text/javascript'),
-      wasmURL: await at('/ffmpeg/ffmpeg-core.wasm', 'application/wasm'),
+      coreURL: await at(`/ffmpeg/ffmpeg-core.js?v=${CORE}`, 'text/javascript'),
+      wasmURL: await at(`/ffmpeg/ffmpeg-core.wasm?v=${CORE}`, 'application/wasm'),
     });
     await Promise.race([
       loaded,
@@ -125,18 +128,10 @@ export type RemuxOptions = {
   copyAudio: boolean;
   /** HEVC needs the `hvc1` tag for Safari to show it. */
   hevc: boolean;
-  /** Stream number of the file's own subtitle track, to read its lines (with film times). */
-  refStream: number | null;
 };
 
-/**
- * A piece of the file (header + whole clusters) as fragmented MP4, plus the lines of the
- * file's own subtitle track in that piece (WebVTT, times of the film).
- */
-export function remux(
-  bytes: Uint8Array,
-  o: RemuxOptions,
-): Promise<{ mp4: Uint8Array; vtt: string }> {
+/** A piece of the file (header + whole clusters) as fragmented MP4. */
+export function remux(bytes: Uint8Array, o: RemuxOptions): Promise<Uint8Array> {
   return exclusive(async (ff) => {
     await ff.writeFile('in.mkv', bytes); // handed over: the caller must not reuse `bytes`
     const audio = o.copyAudio ? ['-c:a', 'copy'] : ['-c:a', 'aac', '-b:a', '192k', '-ac', '2'];
@@ -158,29 +153,40 @@ export function remux(
       'out.mp4',
     ]);
     const mp4 = (await ff.readFile('out.mp4')) as Uint8Array;
-    let vtt = '';
-    if (o.refStream !== null) {
-      try {
-        const code = await ff.exec([
-          '-copyts',
-          '-i',
-          'in.mkv',
-          '-map',
-          `0:${o.refStream}`,
-          '-c:s',
-          'webvtt',
-          '-f',
-          'webvtt',
-          'ref.vtt',
-        ]);
-        if (code === 0) vtt = (await ff.readFile('ref.vtt', 'utf8')) as string;
-      } catch {
-        // the track could not be read in this piece: the sync waits for another one
-      }
-      await ff.deleteFile('ref.vtt').catch(() => 0);
-    }
     await ff.deleteFile('in.mkv').catch(() => 0);
     await ff.deleteFile('out.mp4').catch(() => 0);
-    return { mp4, vtt };
+    return mp4;
+  });
+}
+
+/**
+ * What the subtitle sync needs from a piece: its voices (8 kHz mono, 16-bit) and the lines of
+ * the file's own subtitle track (WebVTT, times of the film), when it has one.
+ */
+export function listen(
+  bytes: Uint8Array,
+  audio: number,
+  refStream: number | null,
+): Promise<{ pcm: Uint8Array; vtt: string }> {
+  return exclusive(async (ff) => {
+    await ff.writeFile('hear.mkv', bytes);
+    const voices = ['-map', `0:a:${audio}`, '-ac', '1', '-ar', '8000'];
+    voices.push('-af', 'highpass=f=100,lowpass=f=3800', '-f', 's16le', 'hear.pcm');
+    const lines =
+      refStream === null
+        ? []
+        : ['-map', `0:${refStream}`, '-c:s', 'webvtt', '-f', 'webvtt', 'hear.vtt'];
+    const read = async (args: string[]) => {
+      await ff.exec(['-copyts', '-i', 'hear.mkv', ...args]).catch(() => 1);
+      return ((await ff.readFile('hear.pcm').catch(() => null)) as Uint8Array | null) ?? null;
+    };
+    let pcm = await read([...voices, ...lines]);
+    // The subtitle track may be what ffmpeg refused: the audio never waits on it.
+    if (!pcm?.length && lines.length) pcm = await read(voices);
+    const vtt = lines.length
+      ? ((await ff.readFile('hear.vtt', 'utf8').catch(() => '')) as string)
+      : '';
+    for (const f of ['hear.mkv', 'hear.pcm', 'hear.vtt']) await ff.deleteFile(f).catch(() => 0);
+    return { pcm: pcm ?? new Uint8Array(0), vtt };
   });
 }

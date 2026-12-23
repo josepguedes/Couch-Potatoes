@@ -94,7 +94,7 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
       )}
 
       {current && (
-        <div className="bg-surface border-border flex flex-col gap-1 rounded-xl border p-4">
+        <div className="bg-surface border-border phone:max-md:hidden flex flex-col gap-1 rounded-xl border p-4">
           <p className="flex flex-wrap items-baseline gap-x-3 font-semibold">
             {current.name}
             <span className="text-muted text-sm font-normal">
@@ -154,7 +154,7 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
             return (
               <li
                 key={ep.id}
-                className={`bg-surface flex gap-4 rounded-xl border p-3 ${
+                className={`bg-surface phone:max-md:gap-3 phone:max-md:p-2 flex gap-4 rounded-xl border p-3 ${
                   isCurrent ? 'border-accent/60' : 'border-border'
                 } ${unreleased ? 'opacity-70' : ''}`}
               >
@@ -183,7 +183,7 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
                     </span>
                   )}
                   {playable && (
-                    <span className="absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                    <span className="phone:bg-transparent phone:opacity-100 absolute inset-0 grid place-items-center bg-black/30 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
                       <span className="grid size-10 place-items-center rounded-full bg-black/60">
                         <Icon name="play" className="size-5 text-white" />
                       </span>
@@ -241,7 +241,9 @@ export function Seasons({ tvId, seasons, onPlay, progress }: Props) {
                     )
                   ) : (
                     ep.overview && (
-                      <p className="text-text/80 mt-1 line-clamp-3 text-sm">{ep.overview}</p>
+                      <p className="text-text/80 phone:max-md:line-clamp-2 phone:max-md:text-xs mt-1 line-clamp-3 text-sm">
+                        {ep.overview}
+                      </p>
                     )
                   )}
                 </div>

@@ -53,8 +53,8 @@ export function SearchPage() {
   const items = list.data?.items.filter((m) => matchesFilters(m, filters));
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-3xl font-bold">{t('nav.search')}</h1>
+    <div className="phone:gap-5 flex flex-col gap-6">
+      <h1 className="phone:sr-only text-3xl font-bold">{t('nav.search')}</h1>
 
       <div className="flex flex-col gap-4">
         <input
@@ -65,7 +65,7 @@ export function SearchPage() {
           aria-label={t('nav.search')}
           maxLength={100}
           autoFocus
-          className="border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent min-h-14 w-full rounded-xl border px-4 text-lg focus:outline-none"
+          className="border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent phone:min-h-12 phone:rounded-full phone:px-5 min-h-14 w-full rounded-xl border px-4 text-lg focus:outline-none"
         />
         <div className="flex flex-wrap items-end gap-4">
           <div role="tablist" className="bg-surface flex gap-1 rounded-lg p-1">

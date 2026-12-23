@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 
 @custom-variant dark (&:where(.dark, .dark *));
+/* Phones and tablets only (src/lib/phone.ts): never a computer, whatever the window size. */
+@custom-variant phone (&:where(.on-phone, .on-phone *));
 
 @theme {
   --color-bg: #0b0d12;
@@ -547,6 +549,24 @@ html.in-app::-webkit-scrollbar {
 html.cp-idle :is(.cp-flake, .cp-marquee, .cp-lights, .cp-float, .cp-hat, .cp-shades, .cp-glint),
 html.cp-idle .cp-lights * {
   animation-play-state: paused !important;
+}
+
+/* On a phone the site behaves like an app: no page bounce, no copy menu on long presses. */
+html.on-phone {
+  --bar: calc(3.25rem + env(safe-area-inset-top));
+  /* Takes a page's top picture up behind the bar. */
+  --under-bar: calc(-2rem - var(--bar));
+  scrollbar-width: none;
+  overscroll-behavior-y: none;
+  -webkit-text-size-adjust: 100%;
+}
+html.on-phone::-webkit-scrollbar {
+  display: none;
+}
+html.on-phone :is(a, button, img, nav, header) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
 }
 
 /* Behind the player nothing is seen: don't draw it at all. */

@@ -43,7 +43,7 @@ export function BrowsePage({ section }: Props) {
   const list = useTmdbPaged(`discover/${kind}`, query, section !== 'anime');
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="phone:gap-4 flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <h1 className="text-3xl font-bold">{t(TITLES[section])}</h1>
         {section === 'anime' && (

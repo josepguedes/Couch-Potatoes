@@ -283,9 +283,9 @@ export async function syncToAudio(
   /** With `quick`: the other files in the language, fitted when these lines fit nowhere. */
   alternatives: { start: number; end: number }[][] = [],
 ): Promise<AudioSync | null> {
-  // On the device only the subtitle track inside the file is measured, as the video is read.
+  // On the device what is measured is what has been read of the video, around the viewer.
   if (isDeviceServer(server))
-    return quick ? deviceSync(mediaUrl, cues, at, alternatives, signal) : null;
+    return quick ? deviceSync(mediaUrl, cues, at, alternatives, signal, prior, thorough) : null;
   const pairs = (list: { start: number; end: number }[]) =>
     list.map((c) => [Math.round(c.start * 100) / 100, Math.round(c.end * 100) / 100]);
   const timeout = AbortSignal.timeout(360_000);

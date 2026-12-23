@@ -9,6 +9,7 @@ import { isoDay } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
 import { useNow } from '@/lib/clock';
 import { LIVE_MS, useTv } from '@/lib/tmdb/hooks';
+import { onPhone } from '@/lib/phone';
 import { heroImage } from '@/lib/tmdb/images';
 import { titleOf, yearOf, type Episode, type MediaSummary } from '@/lib/tmdb/types';
 import { InfoDialog } from './InfoDialog';
@@ -139,8 +140,8 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
   return (
     <section
       aria-label={t('anime.trendingNow')}
-      className="relative -mx-4 -mt-6 overflow-hidden lg:-mx-8"
-      onMouseEnter={() => setPaused(true)}
+      className="phone:mt-(--under-bar) relative -mx-4 -mt-6 overflow-hidden lg:-mx-8"
+      onMouseEnter={() => !onPhone && setPaused(true)}
       onMouseLeave={() => setPaused(false)}
     >
       {items.map((m, i) => {
@@ -198,7 +199,7 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
             {item.overview}
           </p>
           <EpisodeStatus id={item.id} />
-          <div className="mt-2 flex flex-wrap items-center gap-3">
+          <div className="phone:max-md:grid phone:max-md:grid-cols-2 mt-2 flex flex-wrap items-center gap-3">
             <Watch id={item.id} />
             <button type="button" onClick={() => setInfoOpen(true)} className={heroButton.glass}>
               <Icon name="info" className="size-5" />

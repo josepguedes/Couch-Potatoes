@@ -11,6 +11,7 @@
  *  3. torrents (a couple at most, they cost bandwidth): the same once opened.
  * A few are checked at once and the first that has them wins.
  */
+import { isDeviceServer } from './ondevice';
 import { useEffect, useRef, useState } from 'react';
 import { useEnabledAddons } from '@/features/addons/hooks';
 import {
@@ -86,7 +87,10 @@ export function useSubtitleExplorer(p: {
     latest.current = p;
   });
 
-  const { lang, current, currentSynced, locked, ranked } = p;
+  const { lang, current, currentSynced, ranked } = p;
+  // On the phone it would open other sources' files at the service to look inside them, with
+  // the viewer waiting: there the subtitles are lined up by the sync instead.
+  const locked = p.locked || isDeviceServer(p.serverUrl);
   const ready = Boolean(lang && current && ranked && currentSynced === false && !locked);
   const runKey = ready ? `${lang}|${current!.href}` : null;
 

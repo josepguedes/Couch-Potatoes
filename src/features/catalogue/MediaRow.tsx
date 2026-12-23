@@ -17,7 +17,8 @@ type Props = {
   headingLevel?: 2 | 3;
 };
 
-export const ROW_ITEM = 'w-36 shrink-0 snap-start sm:w-40 lg:w-44 min-[1800px]:w-60';
+export const ROW_ITEM =
+  'w-36 shrink-0 snap-start phone:max-sm:w-28 sm:w-40 lg:w-44 min-[1800px]:w-60';
 const ITEM = ROW_ITEM;
 
 /** TMDB titles in a horizontal row. */
@@ -108,7 +109,7 @@ export function ScrollRow({
       </div>
       <ul
         ref={scroller}
-        className="-mx-4 -my-3 flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 pt-4 pb-4 lg:-mx-8 lg:scroll-px-8 lg:px-8 [&::-webkit-scrollbar]:hidden"
+        className="phone:snap-none phone:gap-2.5 phone:pt-3 -mx-4 -my-3 flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 pt-4 pb-4 lg:-mx-8 lg:scroll-px-8 lg:px-8 [&::-webkit-scrollbar]:hidden"
       >
         {children}
       </ul>

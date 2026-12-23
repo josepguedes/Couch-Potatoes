@@ -7,10 +7,13 @@ import type { MediaInfo } from '@/features/addons/streamingServer';
 import { refCuesOf, type Cue } from '../../../../streaming-server/src/refsync';
 import { mark, seconds } from '../diagnostics';
 import { durationSec, parseCuesElement, parseHead, type CuePoint, type MkvHead } from './ebml';
-import { parseProbe, probeBytes } from './ffmpeg';
+import { PCM_BYTES_PER_SEC } from './audioFit';
+import { loadFFmpeg, parseProbe, probeBytes } from './ffmpeg';
 import { openLink, timed } from './link';
 
-const HEAD_BYTES = 3 * 1024 * 1024;
+const HEAD_BYTES = 2 * 1024 * 1024;
+/** Audio kept for the sync: the last minutes read. */
+const KEEP_AUDIO_SEC = 480;
 
 export async function rangeBytes(
   url: string,
@@ -37,6 +40,7 @@ function pickRefStream(media: MediaInfo): number | null {
 export class Session {
   readonly refVtts: string[] = [];
   refCues: Cue[] = [];
+  private audio: { start: number; pcm: Uint8Array }[] = [];
   /** Stretches of the film read so far: [from, to] in film seconds. */
   private runs: [number, number][] = [];
   /** The stretch most recently read (where the viewer is, or just was). */
@@ -50,6 +54,8 @@ export class Session {
     readonly headBytes: Uint8Array,
     readonly media: MediaInfo,
     readonly cues: CuePoint[],
+    /** The first video of the file, which came with its header: used once, then let go. */
+    public opening: Uint8Array | null,
   ) {}
 
   get hevc(): boolean {
@@ -63,6 +69,31 @@ export class Session {
     if (!vtt) return;
     this.refVtts.push(vtt);
     this.refCues = refCuesOf(this.refVtts);
+  }
+
+  /** Voices from film time `start` on. */
+  addAudio(start: number, pcm: Uint8Array): void {
+    if (!pcm.length) return;
+    this.audio.push({ start, pcm });
+    let kept = this.audio.reduce((n, a) => n + a.pcm.length, 0);
+    while (kept > KEEP_AUDIO_SEC * PCM_BYTES_PER_SEC && this.audio.length > 1)
+      kept -= this.audio.shift()!.pcm.length;
+  }
+
+  /** The voices from film time `from` to `to`; null when a good part of them is missing. */
+  audioBetween(from: number, to: number): Uint8Array | null {
+    const at = (sec: number) => Math.round((sec - from) * (PCM_BYTES_PER_SEC / 2)) * 2;
+    const out = new Uint8Array(Math.max(0, at(to)));
+    let filled = 0;
+    for (const { start, pcm } of this.audio) {
+      const pos = at(start);
+      const a = Math.max(0, pos);
+      const b = Math.min(out.length, pos + (pcm.length & ~1));
+      if (b <= a) continue;
+      out.set(pcm.subarray(a - pos, b - pos), a);
+      filled += b - a;
+    }
+    return filled >= out.length * 0.95 ? out : null;
   }
 
   addCoverage(from: number, to: number): void {
@@ -128,6 +159,7 @@ const isMp4 = (b: Uint8Array) => String.fromCharCode(...b.subarray(4, 8)) === 'f
 
 async function open(link: string): Promise<Session> {
   const t0 = Date.now();
+  void loadFFmpeg().catch(() => {}); // alongside the reading, which takes as long
   const { target: url, total } = await openLink(link);
   mark(`device: ${Math.round(total / 1e6)} MB file found after ${seconds(t0)}`);
   let bytes = await rangeBytes(url, 0, Math.min(total, HEAD_BYTES) - 1);
@@ -138,14 +170,24 @@ async function open(link: string): Promise<Session> {
     head = parseHead(bytes);
   }
   if (head.firstCluster < 0) throw new Error('no video found');
-  let cues = head.cues;
-  if (!cues && head.cuePos !== null) {
-    const at = head.segStart + head.cuePos;
-    cues = parseCuesElement(await rangeBytes(url, at, at + 2 * 1024 * 1024));
-  }
   mark(`device: header downloaded after ${seconds(t0)}, starting ffmpeg`);
-  const media = parseProbe(await probeBytes(bytes), durationSec(head));
-  return new Session(url, total, head, bytes.slice(0, head.firstCluster), media, cues ?? []);
+  const at = head.cuePos === null ? null : head.segStart + head.cuePos;
+  const [log, cues] = await Promise.all([
+    probeBytes(bytes),
+    head.cues ??
+      (at === null || at >= total
+        ? []
+        : rangeBytes(url, at, Math.min(total, at + 2 * 1024 * 1024) - 1).then(parseCuesElement)),
+  ]);
+  return new Session(
+    url,
+    total,
+    head,
+    bytes.slice(0, head.firstCluster),
+    parseProbe(log, durationSec(head)),
+    cues,
+    bytes.slice(head.firstCluster),
+  );
 }
 
 /** OpenSubtitles hash of the file (its size plus the first and last 64 KiB). */

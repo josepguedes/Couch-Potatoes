@@ -5,15 +5,19 @@
  */
 import { mark, seconds } from '../diagnostics';
 import { clusterTicks, isCluster, timeSec } from './ebml';
-import { remux } from './ffmpeg';
+import { listen, remux } from './ffmpeg';
 import { boxes, codecString } from './mp4';
 import { forgetSession, getSession, PlainVideo, rangeBytes, type Session } from './session';
 
-/** How far ahead of the playhead to keep reading, in seconds. */
-const AHEAD_SEC = 45;
-const FIRST_BYTES = 3 * 1024 * 1024;
-const PIECE_BYTES = 10 * 1024 * 1024;
+/** How far ahead of the playhead to keep reading: as much as this many bytes hold… */
+const AHEAD_BYTES = 60 * 1024 * 1024;
+/** …within these seconds (the subtitle sync listens to two minutes to be sure). */
+const AHEAD_MIN_SEC = 45;
+const AHEAD_MAX_SEC = 150;
+/** Small pieces first, so the picture comes soon, then bigger ones. */
+const PIECE_BYTES = [3, 5, 10].map((mb) => mb * 1024 * 1024);
 const OVERSCAN = 256 * 1024;
+const MORE_BYTES = 3 * 1024 * 1024;
 
 export type DeviceHooks = {
   /** Where to start (seconds). */
@@ -33,6 +37,19 @@ export const deviceSupported = () =>
   typeof WebAssembly === 'object' &&
   typeof window !== 'undefined' &&
   ('ManagedMediaSource' in window || 'MediaSource' in window);
+
+/** Where the last cluster of the piece begins, or -1 when it holds only one. */
+export function lastCluster(data: Uint8Array): number {
+  for (let i = data.length - 8; i > 8; i--) if (isCluster(data, i)) return i;
+  return -1;
+}
+
+const withHeader = (session: Session, piece: Uint8Array) => {
+  const file = new Uint8Array(session.headBytes.length + piece.length);
+  file.set(session.headBytes);
+  file.set(piece, session.headBytes.length);
+  return file;
+};
 
 /** Starts playing `url` in `video`; returns the function that stops it. */
 export function attachDevice(video: HTMLVideoElement, url: string, hooks: DeviceHooks): () => void {
@@ -98,20 +115,57 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       }
     });
   };
-  const appendOrMakeRoom = async (data: Uint8Array) => {
-    try {
-      await append(data);
-    } catch (e) {
-      if ((e as Error).name !== 'QuotaExceededError') throw e;
-      await removeRange(0, Math.max(0, video.currentTime - 20));
-      await append(data);
+  /** The browser is full: drop what was watched, and wait for more of it to be watched. */
+  const appendOrMakeRoom = async (data: Uint8Array, g: number) => {
+    while (g === gen && !dead) {
+      try {
+        await append(data);
+        return;
+      } catch (e) {
+        if ((e as Error).name !== 'QuotaExceededError') throw e;
+        await removeRange(0, Math.max(0, video.currentTime - 10));
+        try {
+          await append(data);
+          return;
+        } catch (again) {
+          if ((again as Error).name !== 'QuotaExceededError') throw again;
+          await sleep(2000);
+        }
+      }
     }
   };
 
-  async function pump(g: number, session: Session, startPos: number, startTime: number) {
+  /** One at a time, behind the playing: the sync listens to what has just been read. */
+  let listening: Promise<void> = Promise.resolve();
+  const hear = (session: Session, piece: Uint8Array, from: number, end: number) => {
+    listening = listening.then(async () => {
+      if (dead) return;
+      try {
+        const { pcm, vtt } = await listen(
+          withHeader(session, piece),
+          hooks.audio,
+          session.refStream,
+        );
+        session.addRef(vtt);
+        session.addAudio(from, pcm);
+        session.addCoverage(from, end);
+      } catch (err) {
+        // The sync goes by the other pieces.
+        mark(`device: a piece could not be listened to: ${String(err).slice(0, 140)}`);
+      }
+    });
+    return listening;
+  };
+
+  async function pump(g: number, session: Session, startPos: number) {
     let pos = startPos;
     let first = true;
-    let runFrom = startTime;
+    let count = 0;
+    let heard: Promise<void> = Promise.resolve();
+    const aheadSec = Math.min(
+      AHEAD_MAX_SEC,
+      Math.max(AHEAD_MIN_SEC, (AHEAD_BYTES / session.total) * session.duration || 0),
+    );
     while (g === gen && !dead) {
       if (pos >= session.total) {
         if (ms?.readyState === 'open') {
@@ -124,49 +178,54 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
         }
         return;
       }
-      if (!first && aheadOf(video.currentTime) > AHEAD_SEC) {
+      if (!first && aheadOf(video.currentTime) > aheadSec) {
         await sleep(400);
         continue;
       }
-      const want = first ? FIRST_BYTES : PIECE_BYTES;
-      const last = Math.min(session.total - 1, pos + want + OVERSCAN);
-      const data = await rangeBytes(session.url, pos, last);
+      const opening = pos === session.head.firstCluster ? session.opening : null;
+      if (opening) session.opening = null;
+      const want = opening?.length ?? PIECE_BYTES[Math.min(count, PIECE_BYTES.length - 1)]!;
+      let data =
+        opening ??
+        (await rangeBytes(session.url, pos, Math.min(session.total, pos + want + OVERSCAN) - 1));
+      count++;
       if (g !== gen || dead) return;
       if (!firstData) {
         firstData = true;
         mark(`device: first piece downloaded after ${seconds(opened)}`);
       }
       hooks.onData();
-      // Cut at the last whole cluster, so each piece starts where a piece of video starts.
-      let cut = data.length;
-      if (last < session.total - 1) {
-        cut = -1;
-        for (let i = data.length - 8; i > want / 2; i--)
-          if (isCluster(data, i)) {
-            cut = i;
-            break;
-          }
-        if (cut < 0) cut = data.length;
+      // Cut where the last cluster begins, so each piece holds whole ones. A cluster of a heavy
+      // film can be larger than the piece: read on until its end shows, or seconds would be lost.
+      let cut = lastCluster(data);
+      while (cut < 0 && pos + data.length < session.total) {
+        const from = pos + data.length;
+        const more = await rangeBytes(
+          session.url,
+          from,
+          Math.min(session.total, from + MORE_BYTES) - 1,
+        );
+        if (g !== gen || dead) return;
+        const longer = new Uint8Array(data.length + more.length);
+        longer.set(data);
+        longer.set(more, data.length);
+        data = longer;
+        cut = lastCluster(data);
       }
+      if (cut < 0 || pos + data.length >= session.total) cut = data.length;
       const piece = data.subarray(0, cut);
       if (piece.length < 16 || !isCluster(piece, 0)) {
         pos += cut || data.length;
         continue;
       }
       const startsAt = timeSec(session.head, clusterTicks(piece, 0));
-      if (first) runFrom = startsAt;
-      const merged = new Uint8Array(session.headBytes.length + piece.length);
-      merged.set(session.headBytes);
-      merged.set(piece, session.headBytes.length);
       const audioCodec = session.media.audio[hooks.audio]?.codec;
-      const { mp4, vtt } = await remux(merged, {
+      const mp4 = await remux(withHeader(session, piece), {
         audio: hooks.audio,
         copyAudio: audioCodec === 'aac',
         hevc: session.hevc,
-        refStream: session.refStream,
       });
       if (g !== gen || dead) return;
-      session.addRef(vtt);
 
       const bx = boxes(mp4);
       const firstFragment = bx.find((b) => b.type === 'moof');
@@ -182,7 +241,7 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
         await append(init);
       }
       sb!.timestampOffset = startsAt;
-      await appendOrMakeRoom(mp4.subarray(media[0]!.start, media[media.length - 1]!.end));
+      await appendOrMakeRoom(mp4.subarray(media[0]!.start, media[media.length - 1]!.end), g);
       if (g !== gen || dead) return;
       first = false;
       pos += cut;
@@ -191,7 +250,9 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       for (let i = 0; i < video.buffered.length; i++)
         if (startsAt + 0.5 >= video.buffered.start(i) && startsAt + 0.5 <= video.buffered.end(i))
           end = video.buffered.end(i);
-      session.addCoverage(runFrom, end);
+      // Two pieces at most wait to be listened to, or they would pile up in memory.
+      await heard;
+      heard = hear(session, piece, startsAt, end);
       if (pendingStart > 0) {
         const t = pendingStart;
         pendingStart = 0;
@@ -214,7 +275,7 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       }
       await removeRange(0, Number.isFinite(ms!.duration) ? ms!.duration : 1e9);
     }
-    pump(g, session, at.pos, at.time).catch((err: unknown) => {
+    pump(g, session, at.pos).catch((err: unknown) => {
       if (g !== gen || dead) return;
       mark(`device: failed while reading: ${String(err).slice(0, 140)}`);
       forgetSession(url);

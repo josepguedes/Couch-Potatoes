@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useI18n } from '@/i18n/i18n';
+import { onPhone } from '@/lib/phone';
 import { useGenres } from '@/lib/tmdb/hooks';
 import type { MediaKind } from '@/lib/tmdb/types';
 import { RATINGS, readFilters, SORTS, writeFilters, YEARS, type Filters } from './filters';
@@ -17,12 +18,12 @@ function Select({
   children: ReactNode;
 }) {
   return (
-    <label className="text-muted flex min-w-0 flex-col gap-1 text-xs font-medium">
-      {label}
+    <label className="text-muted phone:relative phone:shrink-0 flex min-w-0 flex-col gap-1 text-xs font-medium">
+      <span className="phone:sr-only">{label}</span>
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="border-border bg-surface text-text focus:border-accent min-h-11 min-w-0 rounded-lg border px-3 text-sm focus:outline-none"
+        className={`border-border bg-surface text-text focus:border-accent phone:min-h-10 phone:max-w-44 phone:rounded-full phone:font-semibold ${value && value !== 'popularity' ? 'phone:border-accent phone:text-accent' : ''} min-h-11 min-w-0 rounded-lg border px-3 text-sm focus:outline-none`}
       >
         {children}
       </select>
@@ -50,13 +51,13 @@ export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
   const active = filters.genre || filters.year || filters.rating || filters.sort !== 'popularity';
 
   return (
-    <div className="grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
+    <div className="phone:-mx-4 phone:flex phone:max-w-[100vw] phone:flex-nowrap phone:gap-2 phone:overflow-x-auto phone:px-4 phone:[scrollbar-width:none] grid grid-cols-2 items-end gap-3 sm:flex sm:flex-wrap">
       <Select
         label={t('filters.genre')}
         value={String(filters.genre ?? '')}
         onChange={(v) => set({ genre: num(v) })}
       >
-        <option value="">{t('filters.all')}</option>
+        <option value="">{t(onPhone ? 'filters.genre' : 'filters.all')}</option>
         {genres
           .filter((g) => !hideGenres.includes(g.id))
           .map((g) => (
@@ -70,7 +71,7 @@ export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
         value={String(filters.year ?? '')}
         onChange={(v) => set({ year: num(v) })}
       >
-        <option value="">{t('filters.any')}</option>
+        <option value="">{t(onPhone ? 'filters.year' : 'filters.any')}</option>
         {YEARS.map((y) => (
           <option key={y} value={y}>
             {y}
@@ -82,7 +83,7 @@ export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
         value={String(filters.rating ?? '')}
         onChange={(v) => set({ rating: num(v) })}
       >
-        <option value="">{t('filters.any')}</option>
+        <option value="">{t(onPhone ? 'filters.rating' : 'filters.any')}</option>
         {RATINGS.map((r) => (
           <option key={r} value={r}>
             ★ {r}+
@@ -106,7 +107,7 @@ export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
         <button
           type="button"
           onClick={() => set({ genre: null, year: null, rating: null, sort: 'popularity' })}
-          className="text-muted hover:text-text min-h-11 rounded-lg px-3 text-sm"
+          className="text-muted hover:text-text phone:shrink-0 min-h-11 rounded-lg px-3 text-sm"
         >
           {t('filters.clear')}
         </button>

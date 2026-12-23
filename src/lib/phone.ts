@@ -1,0 +1,15 @@
+import { detectPhone, inDesktopApp, inMobileApp } from './desktop';
+
+/** Open on a phone or tablet (in the browser or from the home screen); never in the desktop app. */
+export const onPhone =
+  !inDesktopApp &&
+  typeof navigator !== 'undefined' &&
+  (inMobileApp || detectPhone(navigator.userAgent, navigator.maxTouchPoints) !== null);
+
+/**
+ * Marks the page, so the `phone:` styles apply here and nowhere else: a small window on a
+ * computer, or the desktop app, keeps its own look.
+ */
+export function markPhone(): void {
+  if (onPhone) document.documentElement.classList.add('on-phone');
+}

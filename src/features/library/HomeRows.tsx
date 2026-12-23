@@ -108,7 +108,7 @@ function ProgressCard({
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
         {canPlay && (
-          <span className="absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/55 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
+          <span className="phone:opacity-100 absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/55 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
             <Icon name="play" className="size-6 text-white" />
           </span>
         )}
@@ -122,7 +122,7 @@ function ProgressCard({
           )}
         </div>
       </button>
-      <div className="absolute top-2 right-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
+      <div className="phone:opacity-100 absolute top-2 right-2 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100">
         <Link
           to={detailsPath(kind, details.id)}
           aria-label={t('home.moreInfo')}

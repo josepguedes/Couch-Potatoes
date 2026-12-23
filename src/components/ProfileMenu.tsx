@@ -9,6 +9,7 @@ import { useMyProfile } from '@/features/profiles/hooks';
 import { ViewerContext } from '@/features/viewers/context';
 import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
+import { onPhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 
 /** The avatar in the header opens a small menu: edit profile, back office (admins), sign out. */
@@ -39,6 +40,14 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
   const name = profile?.display_name ?? meta?.display_name ?? user?.email ?? '';
   const items: { to: string; label: string; icon: NavIconName }[] = [
     { to: '/profile', label: t('profile.edit'), icon: 'user' },
+    // On a phone the tabs hold only the main pages: the others are here.
+    ...(onPhone && variant === 'app'
+      ? [
+          { to: '/coming-soon', label: t('nav.comingSoon'), icon: 'soon' as const },
+          { to: '/news', label: t('nav.news'), icon: 'news' as const },
+          { to: '/help', label: t('nav.help'), icon: 'help' as const },
+        ]
+      : []),
     ...(isAdminRole(profile?.role) && !inDesktopApp
       ? [{ to: '/admin', label: t('nav.admin'), icon: 'admin' as const }]
       : []),

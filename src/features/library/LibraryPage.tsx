@@ -10,7 +10,7 @@ import { ContinueWatchingRow, WatchlistCard } from './HomeRows';
 import { useMyProgress, useToggleWatchlist, useWatchlist } from './hooks';
 
 const GRID =
-  'grid grid-cols-2 gap-x-3 gap-y-6 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 min-[1800px]:grid-cols-8';
+  'grid grid-cols-2 gap-x-3 gap-y-6 phone:max-sm:grid-cols-3 phone:max-sm:gap-x-2.5 phone:max-sm:gap-y-4 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 min-[1800px]:grid-cols-8';
 
 /** Everything that is yours: what you're in the middle of, and what you saved for later. */
 export function LibraryPage() {
@@ -60,7 +60,7 @@ export function LibraryPage() {
                   }
                   aria-label={t('library.remove')}
                   title={t('library.remove')}
-                  className="absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full bg-black/70 text-sm text-white backdrop-blur transition-[opacity,background-color,transform] hover:scale-110 hover:bg-red-600 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
+                  className="phone:top-1 phone:right-1 absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full bg-black/70 text-sm text-white backdrop-blur transition-[opacity,background-color,transform] hover:scale-110 hover:bg-red-600 focus-visible:opacity-100 active:scale-95 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                 >
                   ✕
                 </button>

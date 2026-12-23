@@ -33,8 +33,12 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Built files carry a hash in their name, so a saved copy never goes stale.
-  if (url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icons/')) {
+  // Built files carry a hash in their name (the video converter, a version in its address), so
+  // a saved copy never goes stale.
+  if (
+    /^\/(assets|icons)\//.test(url.pathname) ||
+    (/^\/ffmpeg\//.test(url.pathname) && url.search)
+  ) {
     event.respondWith(
       caches.match(req).then(
         (hit) =>

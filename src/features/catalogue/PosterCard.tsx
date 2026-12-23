@@ -54,7 +54,7 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
         title={title}
         {...prefetch}
       >
-        <div className="bg-surface-2 group-hover:ring-accent/40 relative aspect-[2/3] overflow-hidden rounded-2xl shadow-lg ring-1 shadow-black/40 ring-white/5 transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:scale-[1.04] group-hover:shadow-2xl group-hover:shadow-black/70 group-focus-visible:scale-[1.05]">
+        <div className="bg-surface-2 group-hover:ring-accent/40 phone:transform-none phone:rounded-xl relative aspect-[2/3] overflow-hidden rounded-2xl shadow-lg ring-1 shadow-black/40 ring-white/5 transition-[transform,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:scale-[1.04] group-hover:shadow-2xl group-hover:shadow-black/70 group-focus-visible:scale-[1.05]">
           {src ? (
             <LoadingImage
               src={src}
@@ -70,13 +70,13 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
               {title}
             </div>
           )}
-          <div className="absolute top-2 left-2">
+          <div className="phone:top-1.5 phone:left-1.5 absolute top-2 left-2">
             <Rating value={item.vote_average} />
           </div>
           {/* On hover or focus: a short synopsis and a play mark. */}
           <div
             aria-hidden
-            className="absolute inset-0 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
+            className="phone:hidden absolute inset-0 flex flex-col items-center justify-end gap-2 bg-gradient-to-t from-black/90 via-black/55 to-transparent p-3 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100"
           >
             <span className="bg-accent/95 text-bg grid size-11 translate-y-2 place-items-center rounded-full text-lg shadow-lg transition-transform duration-200 group-hover:translate-y-0">
               ▶
@@ -98,7 +98,9 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
             </div>
           )}
         </div>
-        <p className="text-text mt-2 line-clamp-1 text-sm font-medium">{title}</p>
+        <p className="text-text phone:mt-1.5 phone:text-[13px] mt-2 line-clamp-1 text-sm font-medium">
+          {title}
+        </p>
         <p className="text-muted text-xs">{yearOf(item) || ' '}</p>
       </Link>
       {/* Save for later, without opening the title. Always visible once saved, on touch too. */}
@@ -108,10 +110,10 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
         aria-label={t(saved ? 'library.remove' : 'watchlist.add')}
         title={t(saved ? 'library.remove' : 'watchlist.add')}
         onClick={() => toggle.mutate({ tmdbId: item.id, mediaType: k, add: !saved })}
-        className={`absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full backdrop-blur transition-[opacity,background-color,transform] hover:scale-110 focus-visible:opacity-100 active:scale-95 ${
+        className={`phone:top-1.5 phone:right-1.5 phone:size-7 absolute top-2 right-2 z-10 grid size-8 place-items-center rounded-full backdrop-blur transition-[opacity,background-color,transform] hover:scale-110 focus-visible:opacity-100 active:scale-95 ${
           saved
             ? 'bg-accent text-bg'
-            : 'bg-black/65 text-white hover:bg-black/85 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100'
+            : 'phone:hidden bg-black/65 text-white hover:bg-black/85 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100'
         }`}
       >
         <svg

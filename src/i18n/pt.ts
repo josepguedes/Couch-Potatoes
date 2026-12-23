@@ -30,6 +30,7 @@ export const pt: Record<MessageKey, string> = {
   'nav.series': 'Séries',
   'nav.anime': 'Anime',
   'nav.search': 'Pesquisar',
+  'nav.libraryShort': 'Biblioteca',
   'nav.library': 'A Minha Biblioteca',
   'nav.profile': 'Perfil',
   'nav.menu': 'Menu',
@@ -232,8 +233,10 @@ export const pt: Record<MessageKey, string> = {
   'landing.dl.phone.hero.title': 'O Couch Potatoes no teu telemóvel',
   'landing.dl.phone.title': 'Telemóvel',
   'landing.dl.phone.installed': 'A app já está instalada neste telemóvel.',
-  'landing.dl.phone.note': 'O vídeo toca no próprio telemóvel, por isso não é preciso nada ligado em casa. Só fontes de um serviço de debrid.',
-  'landing.dl.phone.hero.sub': 'Instala-o a partir desta página em poucos segundos: sem loja e sem ficheiros. Continuas a precisar de uma conta aprovada para entrar.',
+  'landing.dl.phone.note':
+    'O vídeo toca no próprio telemóvel, por isso não é preciso nada ligado em casa. Só fontes de um serviço de debrid.',
+  'landing.dl.phone.hero.sub':
+    'Instala-o a partir desta página em poucos segundos: sem loja e sem ficheiros. Continuas a precisar de uma conta aprovada para entrar.',
   'landing.dl.phone.text': 'iPhone e Android: instala-se a partir desta página, sem loja.',
   'landing.dl.phone.btn': 'Instalar neste telemóvel',
   'landing.dl.phone.ios.title': 'iPhone e iPad',
@@ -243,7 +246,8 @@ export const pt: Record<MessageKey, string> = {
   'landing.dl.phone.ios.4': 'Toca em Adicionar e abre o Couch Potatoes a partir do ecrã principal.',
   'landing.dl.phone.android.title': 'Android',
   'landing.dl.phone.android.1': 'Abre esta página no Chrome.',
-  'landing.dl.phone.android.2': 'Toca em “Instalar neste telemóvel”, ou no menu ⋮ e depois em “Instalar app”.',
+  'landing.dl.phone.android.2':
+    'Toca em “Instalar neste telemóvel”, ou no menu ⋮ e depois em “Instalar app”.',
   'landing.dl.phone.android.3': 'Abre o Couch Potatoes a partir do ecrã principal.',
   'landing.footer.legal': 'Confiança',
   'landing.nav.contact': 'Contacto',
@@ -771,6 +775,7 @@ export const pt: Record<MessageKey, string> = {
   'player.rotate': 'Rodar',
   'player.syncSubtitles': 'Sincronizar legendas com o áudio',
   'player.syncing': 'A sincronizar com o áudio…',
+  'player.tapForSound': 'Toca para ligar o som',
   'player.syncDone': 'Legendas sincronizadas com o áudio',
   'player.syncAlready': 'Estas legendas vêm do próprio vídeo, por isso já estão sincronizadas',
   'player.syncUnsure': 'Não foi possível perceber como sincronizar',
