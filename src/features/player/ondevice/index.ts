@@ -5,6 +5,7 @@
  */
 import type { AudioSync, FileHash, MediaInfo } from '@/features/addons/streamingServer';
 import { REF_MIN_SEC, refAnswer } from '../../../../streaming-server/src/refsync';
+import { mark, seconds } from '../diagnostics';
 import { getSession, openSubtitlesHash } from './session';
 
 export { attachDevice, deviceSupported } from './engine';
@@ -21,11 +22,17 @@ export function parseDeviceSrc(src: string): { url: string; audio: number } | nu
 }
 
 export async function deviceProbe(url: string, signal?: AbortSignal): Promise<MediaInfo | null> {
+  const started = Date.now();
+  mark('device: reading the start of the file');
   try {
     const { media } = await getSession(url, signal);
+    mark(
+      `device: file read after ${seconds(started)}: ${media.video?.codec}/${media.audio[0]?.codec}`,
+    );
     // Embedded tracks are read for the sync only (their lines are not shown as a choice yet).
     return { ...media, subtitles: [] };
-  } catch {
+  } catch (err) {
+    mark(`device: could not read the file after ${seconds(started)}: ${String(err).slice(0, 140)}`);
     return null;
   }
 }

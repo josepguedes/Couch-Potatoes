@@ -3,6 +3,7 @@
  * into the MP4 pieces the browser plays, without any server. One instance, one job at a time.
  */
 import type { FFmpeg } from '@ffmpeg/ffmpeg';
+import { mark, seconds } from '../diagnostics';
 import type { EmbeddedSubtitle, MediaInfo } from '@/features/addons/streamingServer';
 
 let loading: Promise<FFmpeg> | null = null;
@@ -10,6 +11,8 @@ let captured = '';
 
 export function loadFFmpeg(): Promise<FFmpeg> {
   loading ??= (async () => {
+    const t0 = Date.now();
+    mark('device: loading ffmpeg');
     const { FFmpeg } = await import('@ffmpeg/ffmpeg');
     const ff = new FFmpeg();
     ff.on('log', (e) => (captured += `${e.message}\n`));
@@ -23,8 +26,10 @@ export function loadFFmpeg(): Promise<FFmpeg> {
       coreURL: await at('/ffmpeg/ffmpeg-core.js', 'text/javascript'),
       wasmURL: await at('/ffmpeg/ffmpeg-core.wasm', 'application/wasm'),
     });
+    mark(`device: ffmpeg ready after ${seconds(t0)}`);
     return ff;
   })().catch((err: unknown) => {
+    mark(`device: ffmpeg failed to load: ${String(err).slice(0, 140)}`);
     loading = null;
     throw err;
   });

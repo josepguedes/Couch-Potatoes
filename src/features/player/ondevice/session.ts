@@ -5,6 +5,7 @@
  */
 import type { MediaInfo } from '@/features/addons/streamingServer';
 import { refCuesOf, type Cue } from '../../../../streaming-server/src/refsync';
+import { mark, seconds } from '../diagnostics';
 import { durationSec, parseCuesElement, parseHead, type CuePoint, type MkvHead } from './ebml';
 import { parseProbe, probeBytes } from './ffmpeg';
 
@@ -108,8 +109,12 @@ export function getSession(url: string, signal?: AbortSignal): Promise<Session> 
 }
 
 async function open(url: string, signal?: AbortSignal): Promise<Session> {
+  const t0 = Date.now();
   const headRes = await fetch(url, { method: 'HEAD', signal });
   const total = Number(headRes.headers.get('content-length'));
+  mark(
+    `device: size ${headRes.ok ? Math.round(total / 1e6) + ' MB' : 'HTTP ' + headRes.status} after ${seconds(t0)}`,
+  );
   if (!headRes.ok || !total) throw new Error('size unknown');
   let bytes = await rangeBytes(url, 0, Math.min(total, HEAD_BYTES) - 1, signal);
   let head = parseHead(bytes);
@@ -123,6 +128,7 @@ async function open(url: string, signal?: AbortSignal): Promise<Session> {
     const at = head.segStart + head.cuePos;
     cues = parseCuesElement(await rangeBytes(url, at, at + 2 * 1024 * 1024, signal));
   }
+  mark(`device: header downloaded after ${seconds(t0)}, starting ffmpeg`);
   const media = parseProbe(await probeBytes(bytes), durationSec(head));
   return new Session(url, total, head, bytes.slice(0, head.firstCluster), media, cues ?? []);
 }
