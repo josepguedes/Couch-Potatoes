@@ -201,7 +201,7 @@ jobs:
           node-version: 22
       - name: Install
         run: npm ci
-      - name: Build the app (unsigned: AltStore / SideStore sign it on the phone)
+      - name: Build the app (unsigned, AltStore or SideStore signs it on the phone)
         run: |
           npx cap sync ios
           xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
