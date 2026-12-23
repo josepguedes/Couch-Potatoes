@@ -228,6 +228,12 @@
   transform-origin: 50% 100%;
   animation: cp-sway 1.1s ease-in-out infinite;
 }
+/* On a phone the loader only shows when the wait is long enough to notice. */
+@keyframes cp-late {
+  from {
+    opacity: 0;
+  }
+}
 @keyframes cp-appear {
   from {
     opacity: 0;
@@ -554,8 +560,9 @@ html.cp-idle .cp-lights * {
 /* On a phone the site behaves like an app: no page bounce, no copy menu on long presses. */
 html.on-phone {
   --bar: calc(3.25rem + env(safe-area-inset-top));
-  /* Takes a page's top picture up behind the bar. */
-  --under-bar: calc(-2rem - var(--bar));
+  /* Takes a page's top picture up to the bar. The bar is always solid: iOS blurs whatever is
+     behind the clock, and over a picture that shows. */
+  --under-bar: -2rem;
   scrollbar-width: none;
   overscroll-behavior-y: none;
   -webkit-text-size-adjust: 100%;

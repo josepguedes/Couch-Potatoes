@@ -15,20 +15,16 @@ const TABS: { to: string; key: MessageKey; icon: NavIconName }[] = [
   { to: '/anime', key: 'nav.anime', icon: 'anime' },
   { to: '/library', key: 'nav.libraryShort', icon: 'later' },
 ];
-/** Pages whose picture goes up behind the bar. */
-const UNDER_BAR = /^\/(home$|anime$|movie\/|tv\/)/;
 
 const round =
   'grid size-10 shrink-0 place-items-center rounded-full transition-transform active:scale-90';
 
 /** The top bar on a phone: under the clock, with a way back (the home screen app has none). */
-export function PhoneHeader({ scrolled }: { scrolled: boolean }) {
+export function PhoneHeader() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const onTab = TABS.some((tab) => tab.to === pathname);
-  // Over the picture there is no bar at all; once scrolled it is solid, so nothing shows blurred.
-  const clear = UNDER_BAR.test(pathname) && !scrolled;
   const back = () => {
     const { idx } = (window.history.state ?? {}) as { idx?: number };
     if (idx) navigate(-1);
@@ -36,43 +32,40 @@ export function PhoneHeader({ scrolled }: { scrolled: boolean }) {
   };
 
   return (
-    <header
-      className={`sticky top-0 z-30 h-(--bar) pt-[env(safe-area-inset-top)] ${clear ? '' : 'bg-bg'}`}
-    >
-      {onTab && <ChristmasLights />}
-      <div className="flex h-13 items-center gap-2 px-4">
-        {onTab ? (
-          <Link
-            to="/home"
-            className="flex items-center gap-2 text-lg font-extrabold tracking-tight [text-shadow:0_1px_6px_rgb(0_0_0/.7)]"
-          >
-            <PotatoLogo className="size-8" />
-            {t('app.name')}
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={back}
-            aria-label={t('player.back')}
-            className={`${round} -ml-1 bg-black/45`}
-          >
-            <Icon name="back" className="size-6" />
-          </button>
-        )}
-        <div className="ml-auto flex items-center gap-1">
-          {pathname !== '/search' && (
+    <>
+      <div aria-hidden className="h-(--bar)" />
+      <header className="bg-bg fixed inset-x-0 top-0 z-30 h-(--bar) pt-[env(safe-area-inset-top)]">
+        {onTab && <ChristmasLights />}
+        <div className="flex h-13 items-center gap-2 px-4">
+          {onTab ? (
             <Link
-              to="/search"
-              aria-label={t('nav.search')}
-              className={`${round} ${clear ? 'bg-black/45' : ''}`}
+              to="/home"
+              className="flex items-center gap-2 text-lg font-extrabold tracking-tight"
             >
-              <NavIcon name="search" className="size-6" />
+              <PotatoLogo className="size-8" />
+              {t('app.name')}
             </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={back}
+              aria-label={t('player.back')}
+              className={`${round} -ml-2`}
+            >
+              <Icon name="back" className="size-6" />
+            </button>
           )}
-          <ProfileMenu />
+          <div className="ml-auto flex items-center gap-1">
+            {pathname !== '/search' && (
+              <Link to="/search" aria-label={t('nav.search')} className={round}>
+                <NavIcon name="search" className="size-6" />
+              </Link>
+            )}
+            <ProfileMenu />
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+    </>
   );
 }
 

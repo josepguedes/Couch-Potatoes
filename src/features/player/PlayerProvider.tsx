@@ -1,10 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { PlayerContext, type PlayRequest } from './context';
+import { piece } from '@/lib/chunks';
 import { ReleaseGate } from './ReleaseGate';
 import { StreamGate } from './StreamGate';
 
 // The player (and hls.js) only downloads the first time someone presses Play.
-const Player = lazy(() => import('./Player').then((m) => ({ default: m.Player })));
+const Player = lazy(piece(() => import('./Player').then((m) => ({ default: m.Player }))));
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<PlayRequest | null>(null);

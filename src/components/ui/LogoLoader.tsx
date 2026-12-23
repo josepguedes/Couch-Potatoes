@@ -49,7 +49,7 @@ export function MiniPotato({ className = 'size-8' }: { className?: string }) {
 /** Page-level loader: the logo centred in the content area. */
 export function PageLoader({ label }: { label?: string }) {
   return (
-    <div className="grid place-items-center py-32">
+    <div className="phone:animate-[cp-late_.2s_.4s_both] grid place-items-center py-32">
       <LogoLoader label={label} />
     </div>
   );

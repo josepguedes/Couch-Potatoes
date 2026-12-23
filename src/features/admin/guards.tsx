@@ -28,13 +28,14 @@ export function RequireMember() {
     );
   }
   // The website never parks anyone on a waiting screen: pending and rejected accounts see the
-  // normal site (their status is on the profile), and there is no player on the web yet. Only the
+  // normal site (their status is on the profile). The films are for phones; on a computer only the
   // back office stays reachable here, for admins.
   if (!inDesktopApp) {
     const backOffice = pathname.startsWith('/admin');
-    if (!isMemberRole(profile.role) || (!webPlayerEnabled && !backOffice)) {
-      return <Navigate to="/" replace />;
-    }
+    if (!isMemberRole(profile.role)) return <Navigate to="/" replace />;
+    // A computer watches in its app: say so, and offer it.
+    if (!webPlayerEnabled && !backOffice)
+      return <Navigate to="/download" replace state={{ fromFilms: true }} />;
     return <Outlet />;
   }
   // The desktop app is for approved accounts only.

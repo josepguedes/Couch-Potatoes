@@ -1,0 +1,52 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { isMissingPiece, piece } from './chunks';
+
+const site = (reloadedAt: number | null, onLine = true) => {
+  const reload = vi.fn();
+  const kept = new Map<string, string>(reloadedAt ? [['cp.reloadedAt', String(reloadedAt)]] : []);
+  vi.stubGlobal('navigator', { onLine });
+  vi.stubGlobal('window', { location: { reload } });
+  vi.stubGlobal('sessionStorage', {
+    getItem: (k: string) => kept.get(k) ?? null,
+    setItem: (k: string, v: string) => kept.set(k, v),
+  });
+  return reload;
+};
+const gone = async () => {
+  throw new TypeError('Importing a module script failed.');
+};
+afterEach(() => vi.unstubAllGlobals());
+
+describe('pieces of the site', () => {
+  it('tries again before anything else', async () => {
+    const reload = site(null);
+    const load = vi.fn().mockRejectedValueOnce(new Error('x')).mockResolvedValue('page');
+    expect(await piece(load)()).toBe('page');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('opens the latest version when a piece is gone', async () => {
+    const reload = site(null);
+    void piece(gone)();
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledTimes(1), 2000);
+  });
+
+  it('never reloads over and over, nor without network', async () => {
+    let reload = site(Date.now() - 5000);
+    await expect(piece(gone)()).rejects.toThrow('module script');
+    expect(reload).not.toHaveBeenCalled();
+    reload = site(null, false);
+    await expect(piece(gone)()).rejects.toThrow('module script');
+    expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('knows the message of each browser', () => {
+    expect(isMissingPiece(new TypeError('Importing a module script failed.'))).toBe(true);
+    expect(isMissingPiece(new TypeError('Failed to fetch dynamically imported module: x'))).toBe(
+      true,
+    );
+    expect(isMissingPiece(new Error("Cannot read properties of undefined (reading 'id')"))).toBe(
+      false,
+    );
+  });
+});

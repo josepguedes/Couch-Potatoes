@@ -96,6 +96,20 @@ export function useTmdbPaged(path: string | null, params: Params = {}, noAnime =
   });
 }
 
+/** Gets one TMDB resource (as useTmdb asks for it) before it is needed. */
+export function prefetchTmdb(
+  queryClient: QueryClient,
+  lang: Language,
+  path: string,
+  params: Params = {},
+): Promise<void> {
+  return queryClient.prefetchQuery({
+    queryKey: ['tmdb', lang, path, params],
+    queryFn: ({ signal }) => tmdbGet(path, lang, params, signal),
+    staleTime: HOUR,
+  });
+}
+
 /** Gets the first page of a list (as useTmdbPaged asks for it) before its section is opened. */
 export function prefetchPaged(
   queryClient: QueryClient,

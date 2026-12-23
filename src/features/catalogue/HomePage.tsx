@@ -102,7 +102,7 @@ export function HomePage() {
     <>
       {!ready && <PageLoader />}
       <div
-        className={`phone:max-md:gap-9 flex flex-col gap-12 ${ready ? 'animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
+        className={`phone:max-md:gap-9 flex flex-col gap-12 ${ready ? 'phone:animate-none animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
       >
         <Hero items={heroes} />
         <ChristmasBanner />

@@ -40,7 +40,7 @@ export function LibraryPage() {
   if (!ready) return <PageLoader />;
 
   return (
-    <div className="flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">
+    <div className="phone:animate-none flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">
       <h1 className="text-3xl font-bold">{t('nav.library')}</h1>
 
       {progress.data?.length ? <ContinueWatchingRow /> : null}

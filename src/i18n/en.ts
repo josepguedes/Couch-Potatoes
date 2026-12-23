@@ -18,6 +18,9 @@ export const en = {
   'landing.badge.beta': 'Beta',
   'landing.nav.getApp': 'Get the app',
   'landing.hero.noteBeta': 'Beta · watching is in the Mac and Windows app',
+  'landing.dl.pcOnly.title': 'On a computer, you watch in the app',
+  'landing.dl.pcOnly.text':
+    'The web version is only for phones and tablets. Install the app below and sign in with the same account.',
   'landing.web.paused':
     'Paused during the beta: for now, watching is only in the desktop app. You can still create an account and join the waiting list here.',
   'app.name': 'Couch Potatoes',

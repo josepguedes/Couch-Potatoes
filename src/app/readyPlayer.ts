@@ -2,7 +2,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { discoverParams, readFilters } from '@/features/catalogue/filters';
 import { useI18n } from '@/i18n/i18n';
-import { prefetchPaged } from '@/lib/tmdb/hooks';
+import { freshAnime } from '@/features/catalogue/animeLists';
+import { prefetchPaged, prefetchTmdb } from '@/lib/tmdb/hooks';
 
 const saving = () =>
   Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
@@ -38,6 +39,8 @@ export function useReadySections(enabled: boolean) {
       const filters = readFilters(new URLSearchParams());
       for (const kind of ['movie', 'tv'] as const)
         void prefetchPaged(queryClient, lang, `discover/${kind}`, discoverParams(kind, filters));
+      const anime = freshAnime();
+      void prefetchTmdb(queryClient, lang, anime.path, anime.params);
     }, 1200);
     return () => clearTimeout(id);
   }, [enabled, lang, queryClient]);

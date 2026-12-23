@@ -1,6 +1,6 @@
 import { JoinButton } from '@/features/access/JoinButton';
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AppleIcon, PhoneIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
 import { detectOs, detectPhone, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
@@ -46,6 +46,7 @@ export function DownloadPage() {
   const { t } = useI18n();
   const os = detectOs(typeof navigator === 'undefined' ? '' : navigator.userAgent);
   const access = useDownloadAccess();
+  const fromFilms = Boolean((useLocation().state as { fromFilms?: boolean } | null)?.fromFilms);
   const phone = detectPhone(
     typeof navigator === 'undefined' ? '' : navigator.userAgent,
     typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints,
@@ -84,6 +85,11 @@ export function DownloadPage() {
           className={`${wrap} relative grid grid-cols-[minmax(0,1fr)] items-center gap-12 pt-12 pb-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:pt-20`}
         >
           <div className="flex flex-col items-start gap-6">
+            {fromFilms && !phone && (
+              <Callout tone="warn" title={t('landing.dl.pcOnly.title')}>
+                {t('landing.dl.pcOnly.text')}
+              </Callout>
+            )}
             <Chip>Beta</Chip>
             <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
               {t(lk(phone ? 'dl.phone.hero.title' : 'dl.title'))}

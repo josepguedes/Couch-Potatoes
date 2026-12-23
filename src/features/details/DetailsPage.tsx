@@ -10,6 +10,7 @@ import { MediaRow } from '@/features/catalogue/MediaRow';
 import { Rating } from '@/features/catalogue/PosterCard';
 import { TMDB_REGION, useI18n } from '@/i18n/i18n';
 import { homePath } from '@/lib/desktop';
+import { onPhone } from '@/lib/phone';
 import { useMovie, useTv } from '@/lib/tmdb/hooks';
 import { posterSrcSet, tmdbImage } from '@/lib/tmdb/images';
 import { TmdbError } from '@/lib/tmdb/client';
@@ -24,6 +25,7 @@ import { CastRow } from './CastRow';
 import { Facts } from './Facts';
 import { certification, formatRuntime, pickTrailer } from './pick';
 import { PhoneSynopsis } from './PhoneSynopsis';
+import { PhoneTitlePreview } from './PhoneTitlePreview';
 import { Seasons } from './Seasons';
 import { TrailerButton } from './TrailerButton';
 
@@ -36,12 +38,12 @@ export function DetailsPage({ kind }: { kind: MediaKind }) {
 
 function MovieLoader({ id }: { id: number }) {
   const q = useMovie(id);
-  return <Loaded query={q} kind="movie" />;
+  return <Loaded query={q} kind="movie" id={id} />;
 }
 
 function TvLoader({ id }: { id: number }) {
   const q = useTv(id);
-  return <Loaded query={q} kind="tv" />;
+  return <Loaded query={q} kind="tv" id={id} />;
 }
 
 type Query = {
@@ -50,10 +52,10 @@ type Query = {
   error: unknown;
 };
 
-function Loaded({ query, kind }: { query: Query; kind: MediaKind }) {
+function Loaded({ query, kind, id }: { query: Query; kind: MediaKind; id: number }) {
   const { t } = useI18n();
   if (query.isPending) {
-    return <PageLoader />;
+    return onPhone ? <PhoneTitlePreview kind={kind} id={id} /> : <PageLoader />;
   }
   if (query.error instanceof TmdbError && query.error.status === 404) return <NotFoundTitle />;
   if (query.error || !query.data) return <Alert tone="error">{t('error.generic')}</Alert>;
@@ -96,7 +98,7 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
   ].filter(Boolean);
 
   return (
-    <article className="phone:max-md:gap-8 flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">
+    <article className="phone:max-md:gap-8 phone:animate-none flex animate-[cp-appear_.4s_ease-out] flex-col gap-10">
       <header className="phone:mt-(--under-bar) relative -mx-4 -mt-6 overflow-hidden lg:-mx-8">
         {backdrop && (
           <LoadingImage

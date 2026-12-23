@@ -22,6 +22,9 @@ export const pt: Record<MessageKey, string> = {
   'landing.badge.beta': 'Beta',
   'landing.nav.getApp': 'Obter a app',
   'landing.hero.noteBeta': 'Beta · ver é na app para Mac e Windows',
+  'landing.dl.pcOnly.title': 'No computador, vês na app',
+  'landing.dl.pcOnly.text':
+    'A versão web é só para telemóveis e tablets. Instala a app aqui em baixo e entra com a mesma conta.',
   'landing.web.paused':
     'Em pausa durante a beta: para já, ver só é possível na app. Aqui podes na mesma criar conta e entrar na lista de espera.',
   'app.name': 'Couch Potatoes',

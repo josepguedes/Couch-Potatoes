@@ -144,7 +144,7 @@ export function Layout() {
           </div>
         </aside>
 
-        {onPhone && <PhoneHeader scrolled={scrolled} />}
+        {onPhone && <PhoneHeader />}
         {!onPhone && (
           <header
             className={`sticky top-0 z-30 transition-[background-color,box-shadow,backdrop-filter] duration-300 ${
@@ -189,7 +189,10 @@ export function Layout() {
         <main className="phone:pt-8 phone:pb-[calc(5.5rem+env(safe-area-inset-bottom))] w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
           <Suspense fallback={<PageLoader />}>
             {/* Each page eases in when you move between them. */}
-            <div key={pathname} className="animate-[cp-appear_.35s_ease-out]">
+            <div
+              key={pathname}
+              className="phone:animate-[cp-late_.15s_ease-out] animate-[cp-appear_.35s_ease-out]"
+            >
               <Outlet />
             </div>
           </Suspense>

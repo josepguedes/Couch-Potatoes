@@ -40,6 +40,9 @@ async function getList(event) {
   });
 }
 
+/** A piece of the site that no longer exists may be answered with a page: that is not a copy to keep. */
+const isPiece = (res) => res.ok && !/text\/html/.test(res.headers.get('content-type') ?? '');
+
 self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (event) => {
@@ -85,16 +88,16 @@ self.addEventListener('fetch', (event) => {
     (/^\/ffmpeg\//.test(url.pathname) && url.search)
   ) {
     event.respondWith(
-      caches.match(req).then(
-        (hit) =>
-          hit ??
-          fetch(req).then((res) => {
-            if (res.ok) {
-              const copy = res.clone();
-              void caches.open(VERSION).then((c) => c.put(req, copy));
-            }
-            return res;
-          }),
+      caches.match(req).then((hit) =>
+        hit && isPiece(hit)
+          ? hit
+          : fetch(req).then((res) => {
+              if (isPiece(res)) {
+                const copy = res.clone();
+                void caches.open(VERSION).then((c) => c.put(req, copy));
+              }
+              return res;
+            }),
       ),
     );
   }

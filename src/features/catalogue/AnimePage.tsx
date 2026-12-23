@@ -2,16 +2,16 @@ import { useMemo, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { LazyMount } from '@/components/LazyMount';
 import { PageLoader } from '@/components/ui/LogoLoader';
-import { isoDay } from '@/features/upcoming/release';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
+import { onPhone } from '@/lib/phone';
 import { useImagesReady, usePageReady } from '@/lib/preload';
 import { useNow } from '@/lib/clock';
-import { animeParams, LIVE_MS, useGenres, useTmdb, useTv } from '@/lib/tmdb/hooks';
+import { LIVE_MS, useGenres, useTmdb, useTv } from '@/lib/tmdb/hooks';
 import { heroImage } from '@/lib/tmdb/images';
-import type { Params } from '@/lib/tmdb/client';
 import { type MediaKind, type MediaSummary, type Paged } from '@/lib/tmdb/types';
 import { HomeSection } from './HomeSection';
+import { discover, freshAnime, newAnime, type Query } from './animeLists';
 import { AnimeHero } from './AnimeHero';
 import { BrowsePage } from './BrowsePage';
 import { MediaRow, ScrollRow } from './MediaRow';
@@ -25,13 +25,6 @@ const THEME = {
 
 /** The carousel moves on to the next set of anime this often. */
 const ROTATE_MS = 3 * 60 * 60 * 1000;
-
-type Query = { path: string; params: Params };
-
-const discover = (kind: MediaKind, extra: Params): Query => ({
-  path: `discover/${kind}`,
-  params: { ...animeParams(), ...extra },
-});
 
 function useList(q: Query, refreshMs?: number) {
   return useTmdb<Paged<MediaSummary>>(q.path, q.params, undefined, refreshMs);
@@ -148,13 +141,6 @@ function Top10({ items }: { items: MediaSummary[] }) {
   );
 }
 
-/** `days` ago, as TMDB's date filters want it. */
-function recentDay(days: number): string {
-  const d = new Date();
-  d.setDate(d.getDate() - days);
-  return isoDay(d);
-}
-
 function AnimeLanding() {
   const { t } = useI18n();
   const season = useMemo(() => currentSeason(), []);
@@ -162,15 +148,7 @@ function AnimeLanding() {
   const popular = useList(discover('tv', { sort_by: 'popularity.desc', 'vote_count.gte': 100 }));
   // The carousel is new anime (started within the last months) with an episode out lately:
   // long runners like Naruto or One Piece keep airing but are not new.
-  const newAnime = (months: number, withinDays: number) =>
-    discover('tv', {
-      'first_air_date.gte': recentDay(months * 30),
-      'air_date.gte': recentDay(withinDays),
-      'air_date.lte': isoDay(),
-      sort_by: 'popularity.desc',
-      'vote_count.gte': 20,
-    });
-  const fresh = useList(newAnime(9, 14), LIVE_MS);
+  const fresh = useList(freshAnime(), LIVE_MS);
   // Too few: look further back (a season that started a year ago may still be airing).
   const withBackdrop = (r?: Paged<MediaSummary>) =>
     (r?.results ?? []).filter((m) => m.backdrop_path);
@@ -196,7 +174,7 @@ function AnimeLanding() {
   const ready = usePageReady(
     (airing.isError || Boolean(airing.data)) &&
       imagesReady &&
-      (!heroes[0] || first.isError || Boolean(first.data)),
+      (onPhone || !heroes[0] || first.isError || Boolean(first.data)),
     'anime',
     10_000,
   );
@@ -205,7 +183,7 @@ function AnimeLanding() {
     <>
       {!ready && <PageLoader />}
       <div
-        className={`flex flex-col gap-12 ${ready ? 'animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
+        className={`flex flex-col gap-12 ${ready ? 'phone:animate-none animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
       >
         <AnimeHero items={heroes} />
 
