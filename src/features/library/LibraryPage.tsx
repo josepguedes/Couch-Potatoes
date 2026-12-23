@@ -1,6 +1,7 @@
 import { useQueries } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { PageLoader } from '@/components/ui/LogoLoader';
+import { onPhone } from '@/lib/phone';
 import { useImagesReady, usePageReady } from '@/lib/preload';
 import { tmdbGet } from '@/lib/tmdb/client';
 import { posterImage } from '@/lib/tmdb/images';
@@ -30,7 +31,10 @@ export function LibraryPage() {
   });
   const imagesReady = useImagesReady(first.map((q) => (q.data ? posterImage(q.data) : null)));
   const ready = usePageReady(
-    !later.isPending && !progress.isPending && !first.some((q) => q.isPending) && imagesReady,
+    !later.isPending &&
+      !progress.isPending &&
+      (onPhone || !first.some((q) => q.isPending)) &&
+      imagesReady,
     'library',
   );
   if (!ready) return <PageLoader />;

@@ -560,6 +560,11 @@ html.on-phone {
   overscroll-behavior-y: none;
   -webkit-text-size-adjust: 100%;
 }
+/* Blurring what is behind is redrawn on every move of the finger: costly on a phone. */
+html.on-phone [class*='backdrop-blur'] {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 html.on-phone::-webkit-scrollbar {
   display: none;
 }

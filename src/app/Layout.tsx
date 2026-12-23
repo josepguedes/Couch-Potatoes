@@ -13,7 +13,7 @@ import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
 import { newsEnabled } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { PhoneHeader, PhoneTabs } from './PhoneChrome';
-import { useReadyPlayer } from './readyPlayer';
+import { useReadyPlayer, useReadySections } from './readyPlayer';
 import { testSpeed } from '@/features/player/speedTest';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
@@ -53,6 +53,7 @@ export function Layout() {
   const { t } = useI18n();
   useProfileLanguageSync();
   useReadyPlayer(onPhone);
+  useReadySections(onPhone);
   // Measure the connection once the first screen is up, and again when the network changes.
   useEffect(() => {
     const first = setTimeout(() => void testSpeed(), 3000);

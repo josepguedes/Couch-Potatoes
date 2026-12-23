@@ -362,6 +362,7 @@ export function Player({
   // ── Refs shared with media callbacks ───────────────────────────────────────
   const container = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
+  const { soundOff, soundOn, checkSound, isHeld } = useHeldSound(video);
   const hlsRef = useRef<HlsType | null>(null);
   const started = useRef(false);
   /** Source loaded enough to play (even if autoplay was blocked). */
@@ -546,6 +547,10 @@ export function Player({
         startAt: pendingSeek.current,
         audio: onDevice.audio,
         onData: () => (lastData.current = Date.now()),
+        // Changed or opened again while watching: the phone may not start it by itself.
+        onReady: () => {
+          if (!cancelled && verifiedRef.current) checkSound();
+        },
         onError: (reason) => {
           if (!cancelled) failRef.current(href, reason);
         },
@@ -631,7 +636,7 @@ export function Player({
       el.removeAttribute('src');
       el.load();
     };
-  }, [src, currentHref, lang, t, request.originalLanguage, request.startAt]);
+  }, [src, currentHref, lang, t, request.originalLanguage, request.startAt, checkSound]);
 
   // ── Playback state ─────────────────────────────────────────────────────────
   const [prefs, setPrefsState] = useState<PlayerPrefs>(() => loadPrefs(lang));
@@ -1855,7 +1860,6 @@ export function Player({
   // Once the checks pass (or there is nothing left to check), the video is shown for good.
   if (!verified && (preflightDone || noSourceLeft)) setVerified(true);
   const revealed = useRef(false);
-  const { soundOff, soundOn, checkSound, isHeld } = useHeldSound(video);
   useEffect(() => {
     if (!verified || revealed.current) return;
     revealed.current = true;
@@ -1931,8 +1935,10 @@ export function Player({
     const now = Date.now();
     stalls.current = [...stalls.current.filter((x) => now - x < 60_000), now];
     if (stalls.current.length < 3) return;
+    // On the phone a new source takes longer to open than this one to go on.
+    if (deviceMode && stalls.current.length < 6) return;
     // First a quicker source with the same picture; a lower one only when there is none.
-    if (swapForFaster()) {
+    if (!deviceMode && swapForFaster()) {
       stalls.current = [];
       return;
     }

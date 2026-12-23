@@ -7,17 +7,24 @@ import { mark, seconds } from '../diagnostics';
 import { clusterTicks, isCluster, timeSec } from './ebml';
 import { listen, remux } from './ffmpeg';
 import { boxes, codecString } from './mp4';
-import { forgetSession, getSession, PlainVideo, rangeBytes, type Session } from './session';
+import { away, HttpError, readRange } from './reader';
+import { forgetSession, getSession, PlainVideo, type Session } from './session';
 
 /** How far ahead of the playhead to keep reading: as much as this many bytes hold… */
-const AHEAD_BYTES = 60 * 1024 * 1024;
+const AHEAD_BYTES = 48 * 1024 * 1024;
 /** …within these seconds (the subtitle sync listens to two minutes to be sure). */
-const AHEAD_MIN_SEC = 45;
+const AHEAD_MIN_SEC = 30;
 const AHEAD_MAX_SEC = 150;
 /** Small pieces first, so the picture comes soon, then bigger ones. */
 const PIECE_BYTES = [3, 5, 10].map((mb) => mb * 1024 * 1024);
 const OVERSCAN = 256 * 1024;
 const MORE_BYTES = 3 * 1024 * 1024;
+/** What was watched is kept this long, for going back a little. */
+const KEEP_BEHIND_SEC = 40;
+/** Between two pieces: too short to notice, played over. */
+const SMALL_GAP_SEC = 0.5;
+/** Times the video is opened again where it was before the source is given up. */
+const MAX_REOPENS = 3;
 
 export type DeviceHooks = {
   /** Where to start (seconds). */
@@ -26,10 +33,10 @@ export type DeviceHooks = {
   audio: number;
   /** A piece arrived: the video is alive. */
   onData: () => void;
+  /** The picture can start (or start again). */
+  onReady: () => void;
   onError: (reason: 'media' | 'network') => void;
 };
-
-type MediaSourceLike = MediaSource;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -55,20 +62,30 @@ const withHeader = (session: Session, piece: Uint8Array) => {
 export function attachDevice(video: HTMLVideoElement, url: string, hooks: DeviceHooks): () => void {
   let dead = false;
   let gen = 0;
-  let ms: MediaSourceLike | null = null;
+  let ms: MediaSource | null = null;
   let sb: SourceBuffer | null = null;
   let init: Uint8Array | null = null;
   let objectUrl = '';
   let pendingStart = hooks.startAt;
-  const opened = Date.now();
+  let opened = Date.now();
+  let reopens = 0;
+  let played = false;
+  /** Seconds it moved since it was last opened. */
+  let moved = 0;
   let firstData = false;
 
-  const aheadOf = (t: number) => {
-    for (let i = 0; i < video.buffered.length; i++)
-      if (t >= video.buffered.start(i) - 0.3 && t <= video.buffered.end(i))
-        return video.buffered.end(i) - t;
-    return 0;
+  /** The end of what plays without stopping from `t` on, or null when `t` isn't loaded. */
+  const loadedTo = (t: number): number | null => {
+    let end: number | null = null;
+    for (let i = 0; i < video.buffered.length; i++) {
+      const from = video.buffered.start(i);
+      const to = video.buffered.end(i);
+      if (end === null ? t >= from - SMALL_GAP_SEC && t <= to : from <= end + SMALL_GAP_SEC)
+        end = Math.max(end ?? 0, to);
+    }
+    return end;
   };
+  const aheadOf = (t: number) => Math.max(0, (loadedTo(t) ?? t) - t);
 
   const whenIdle = async () => {
     while (sb?.updating) await sleep(20);
@@ -161,35 +178,56 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
     let pos = startPos;
     let first = true;
     let count = 0;
+    let ended = false;
     let heard: Promise<void> = Promise.resolve();
-    const aheadSec = Math.min(
+    /** The furthest read: where to go on after filling a hole. */
+    let far = { pos: startPos, time: -1 };
+    /** Holes already read again once: the file has nothing for them. */
+    const empty = new Set<number>();
+    const alive = () => g === gen && !dead;
+    const read = (from: number, to: number) =>
+      readRange(session, from, Math.min(session.total, to) - 1, { alive, onData: hooks.onData });
+    let aheadSec = Math.min(
       AHEAD_MAX_SEC,
       Math.max(AHEAD_MIN_SEC, (AHEAD_BYTES / session.total) * session.duration || 0),
     );
-    while (g === gen && !dead) {
-      if (pos >= session.total) {
-        if (ms?.readyState === 'open') {
-          await whenIdle();
-          try {
-            ms.endOfStream();
-          } catch {
-            // already closed
+    while (alive()) {
+      if (!first) {
+        // An iPhone throws away video it had loaded when it needs the memory: read it again,
+        // or the film would stop there for good.
+        const now = video.currentTime;
+        const end = loadedTo(now) ?? now;
+        const hole = Math.round(end);
+        if (end < far.time - 1 && end - now < aheadSec && !empty.has(hole)) {
+          empty.add(hole);
+          setTimeout(() => empty.delete(hole), 30_000);
+          aheadSec = Math.max(AHEAD_MIN_SEC, aheadSec * 0.7);
+          mark(`device: the phone dropped the video at ${hole} s, reading it again`);
+          pos = session.clusterFor(end).pos;
+        } else if (pos >= session.total) {
+          if (!ended && ms?.readyState === 'open') {
+            ended = true;
+            await whenIdle();
+            try {
+              ms.endOfStream();
+            } catch {
+              // already closed
+            }
           }
+          await sleep(500);
+          continue;
+        } else if (end - now > aheadSec) {
+          await sleep(400);
+          continue;
         }
-        return;
       }
-      if (!first && aheadOf(video.currentTime) > aheadSec) {
-        await sleep(400);
-        continue;
-      }
+      if (pos >= session.total) return;
       const opening = pos === session.head.firstCluster ? session.opening : null;
       if (opening) session.opening = null;
       const want = opening?.length ?? PIECE_BYTES[Math.min(count, PIECE_BYTES.length - 1)]!;
-      let data =
-        opening ??
-        (await rangeBytes(session.url, pos, Math.min(session.total, pos + want + OVERSCAN) - 1));
+      let data = opening ?? (await read(pos, pos + want + OVERSCAN));
       count++;
-      if (g !== gen || dead) return;
+      if (!alive()) return;
       if (!firstData) {
         firstData = true;
         mark(`device: first piece downloaded after ${seconds(opened)}`);
@@ -200,12 +238,8 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       let cut = lastCluster(data);
       while (cut < 0 && pos + data.length < session.total) {
         const from = pos + data.length;
-        const more = await rangeBytes(
-          session.url,
-          from,
-          Math.min(session.total, from + MORE_BYTES) - 1,
-        );
-        if (g !== gen || dead) return;
+        const more = await read(from, from + MORE_BYTES);
+        if (!alive()) return;
         const longer = new Uint8Array(data.length + more.length);
         longer.set(data);
         longer.set(more, data.length);
@@ -219,45 +253,67 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
         continue;
       }
       const startsAt = timeSec(session.head, clusterTicks(piece, 0));
+      session.addPlace(startsAt, pos);
       const audioCodec = session.media.audio[hooks.audio]?.codec;
-      const mp4 = await remux(withHeader(session, piece), {
-        audio: hooks.audio,
-        copyAudio: audioCodec === 'aac',
-        hevc: session.hevc,
+      const convert = () =>
+        remux(withHeader(session, piece), {
+          audio: hooks.audio,
+          copyAudio: audioCodec === 'aac',
+          hevc: session.hevc,
+        });
+      const mp4 = await convert().catch((err: unknown) => {
+        mark(`device: converting again: ${String(err).slice(0, 100)}`);
+        return convert();
       });
-      if (g !== gen || dead) return;
+      if (!alive()) return;
 
       const bx = boxes(mp4);
       const firstFragment = bx.find((b) => b.type === 'moof');
       const media = bx.filter((b) => b.type === 'moof' || b.type === 'mdat');
-      if (!firstFragment || !media.length) throw new Error('empty piece');
+      if (!firstFragment || !media.length) {
+        // The last bytes of a file may hold no picture; anywhere else it is an error.
+        if (first || pos + cut < session.total) throw new Error('empty piece');
+        pos = session.total;
+        continue;
+      }
       if (first) mark(`device: first piece converted after ${seconds(opened)}`);
-      if (!init) {
+      await whenIdle();
+      if (!alive()) return;
+      if (!sb) {
         init = mp4.slice(0, firstFragment.start);
         sb = ms!.addSourceBuffer(`video/mp4; codecs="${codecString(init)}"`);
         sb.mode = 'segments';
         await append(init);
       } else if (first) {
-        await append(init);
+        await append(init!);
       }
-      sb!.timestampOffset = startsAt;
+      sb.timestampOffset = startsAt;
       await appendOrMakeRoom(mp4.subarray(media[0]!.start, media[media.length - 1]!.end), g);
-      if (g !== gen || dead) return;
+      if (!alive()) return;
+      const wasFirst = first;
       first = false;
+      ended = false;
       pos += cut;
 
-      let end = startsAt + 20;
-      for (let i = 0; i < video.buffered.length; i++)
-        if (startsAt + 0.5 >= video.buffered.start(i) && startsAt + 0.5 <= video.buffered.end(i))
-          end = video.buffered.end(i);
-      // Two pieces at most wait to be listened to, or they would pile up in memory.
-      await heard;
-      heard = hear(session, piece, startsAt, end);
+      const end = loadedTo(startsAt + 0.5) ?? startsAt;
+      if (pos > far.pos) far = { pos, time: end };
+      // A hole was filled up to what was already there: go on from the furthest read.
+      else if (end >= far.time - 1) pos = far.pos;
+      if (video.currentTime > KEEP_BEHIND_SEC + 20)
+        await removeRange(0, video.currentTime - KEEP_BEHIND_SEC);
+
+      // The picture comes first: with little ahead, a piece isn't listened to.
+      if (count <= 3 || aheadOf(video.currentTime) > 10) {
+        // Two pieces at most wait to be listened to, or they would pile up in memory.
+        await heard;
+        heard = hear(session, piece, startsAt, Math.max(end, startsAt));
+      }
       if (pendingStart > 0) {
         const t = pendingStart;
         pendingStart = 0;
         video.currentTime = t;
       }
+      if (wasFirst && alive()) hooks.onReady();
     }
   }
 
@@ -278,12 +334,30 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
     pump(g, session, at.pos).catch((err: unknown) => {
       if (g !== gen || dead) return;
       mark(`device: failed while reading: ${String(err).slice(0, 140)}`);
-      forgetSession(url);
-      const name = (err as Error)?.name;
-      hooks.onError(
-        name === 'TypeError' || /HTTP|network|fetch/i.test(String(err)) ? 'network' : 'media',
-      );
+      const reason =
+        err instanceof HttpError ||
+        /HTTP|network|fetch|load failed|silent|cut short/i.test(String(err))
+          ? 'network'
+          : 'media';
+      recover(reason);
     });
+  }
+
+  /** Opens the video again where it was; only when that doesn't help is the source given up. */
+  function recover(reason: 'media' | 'network') {
+    if (dead) return;
+    forgetSession(url);
+    // Never played: another source is the quicker way out.
+    if (!played || reopens >= MAX_REOPENS) return hooks.onError(reason);
+    reopens++;
+    pendingStart = video.currentTime || pendingStart;
+    mark(`device: opening the video again at ${Math.round(pendingStart)} s`);
+    const mine = ++gen;
+    void (async () => {
+      do await sleep(500 * reopens);
+      while (away());
+      if (mine === gen && !dead) await open();
+    })();
   }
 
   const onSeeking = () => {
@@ -296,51 +370,97 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
     mark(
       `device: the video element reported error ${video.error?.code ?? '?'} ${video.error?.message ?? ''}`,
     );
-    hooks.onError('media');
+    gen++;
+    if (plain) hooks.onError('media');
+    else recover('media');
   };
+  let plain = false;
 
-  void (async () => {
+  /** A film that stands still with video loaded: step over the gap, or give it a push. */
+  let last = -1;
+  let still = 0;
+  const watch = setInterval(() => {
+    const t = video.currentTime;
+    if (video.paused || video.ended || video.seeking || t !== last || plain) {
+      if (!video.paused && t !== last && last >= 0) {
+        played = true;
+        if (++moved > 60) reopens = 0;
+      }
+      last = t;
+      still = 0;
+      return;
+    }
+    still++;
+    if (still < 2) return;
+    for (let i = 0; i < video.buffered.length; i++) {
+      const from = video.buffered.start(i);
+      const gap = from - t;
+      // A wide gap is first read again by the pump.
+      if (gap > 0 && (gap < 1.5 || (gap < 15 && still >= 20))) {
+        mark(`device: stepped over a gap of ${gap.toFixed(2)} s`);
+        video.currentTime = from + 0.05;
+        still = 0;
+        return;
+      }
+    }
+    if (still % 5 === 0 && aheadOf(t) > 2) {
+      mark('device: the video stood still with more loaded, pushed on');
+      video.currentTime = t + 0.1;
+    }
+  }, 1000);
+
+  async function open() {
+    const mine = ++gen;
+    const gone = () => dead || mine !== gen;
+    opened = Date.now();
+    moved = 0;
+    sb = null;
+    init = null;
     try {
       mark('device: opening the file');
       const session = await getSession(url);
-      if (dead) return;
+      if (gone()) return;
       mark(`device: file ready after ${seconds(opened)} (${Math.round(session.duration)} s long)`);
       const MS =
         (window as unknown as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource ??
         MediaSource;
-      ms = new MS();
+      const source = new MS();
+      ms = source;
       if ('ManagedMediaSource' in window)
         (video as HTMLVideoElement & { disableRemotePlayback: boolean }).disableRemotePlayback =
           true;
-      objectUrl = URL.createObjectURL(ms);
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+      objectUrl = URL.createObjectURL(source);
       video.src = objectUrl;
       await new Promise<void>((r, no) => {
-        ms!.addEventListener('sourceopen', () => r(), { once: true });
+        source.addEventListener('sourceopen', () => r(), { once: true });
         setTimeout(() => no(new Error('the video element did not open')), 20_000);
       });
-      if (dead) return;
-      ms.duration = session.duration;
-      video.addEventListener('seeking', onSeeking);
-      video.addEventListener('error', onVideoError);
-      await run(hooks.startAt);
+      if (gone()) return;
+      source.duration = session.duration;
+      await run(pendingStart);
     } catch (err) {
-      if (dead) return;
+      if (gone()) return;
       if (err instanceof PlainVideo) {
         mark('device: MP4, played as it is');
-        video.addEventListener('error', onVideoError);
+        plain = true;
         video.addEventListener('progress', hooks.onData);
         video.src = err.url;
-        if (hooks.startAt > 0) video.currentTime = hooks.startAt;
+        if (pendingStart > 0) video.currentTime = pendingStart;
         void video.play().catch(() => {});
         return;
       }
       mark(`device: could not start: ${String(err).slice(0, 140)}`);
-      hooks.onError('network');
+      recover('network');
     }
-  })();
+  }
+  video.addEventListener('seeking', onSeeking);
+  video.addEventListener('error', onVideoError);
+  void open();
 
   return () => {
     dead = true;
+    clearInterval(watch);
     gen++;
     video.removeEventListener('seeking', onSeeking);
     video.removeEventListener('error', onVideoError);

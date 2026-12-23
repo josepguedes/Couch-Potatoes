@@ -9,25 +9,12 @@ import { mark, seconds } from '../diagnostics';
 import { durationSec, parseCuesElement, parseHead, type CuePoint, type MkvHead } from './ebml';
 import { PCM_BYTES_PER_SEC } from './audioFit';
 import { loadFFmpeg, parseProbe, probeBytes } from './ffmpeg';
-import { openLink, timed } from './link';
+import { openLink } from './link';
+import { readRange, type Source } from './reader';
 
 const HEAD_BYTES = 2 * 1024 * 1024;
 /** Audio kept for the sync: the last minutes read. */
 const KEEP_AUDIO_SEC = 480;
-
-export async function rangeBytes(
-  url: string,
-  from: number,
-  to: number,
-  signal?: AbortSignal,
-): Promise<Uint8Array> {
-  const res = await fetch(url, {
-    headers: { Range: `bytes=${from}-${to}` },
-    signal: timed(60_000, signal),
-  });
-  if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`);
-  return new Uint8Array(await res.arrayBuffer());
-}
 
 /** The file's own text subtitle track to measure against: English if it has it. */
 function pickRefStream(media: MediaInfo): number | null {
@@ -46,9 +33,13 @@ export class Session {
   /** The stretch most recently read (where the viewer is, or just was). */
   lastCoverage: [number, number] | null = null;
 
+  /** Where clusters begin, as they are read: [film time, place in the file]. */
+  private seen: { time: number; pos: number }[] = [];
+
   constructor(
-    /** Where the file is read from (the link's redirects already followed). */
-    readonly url: string,
+    readonly link: string,
+    /** Where the file is read from (the link's redirects already followed); it may be renewed. */
+    public url: string,
     readonly total: number,
     readonly head: MkvHead,
     readonly headBytes: Uint8Array,
@@ -114,6 +105,10 @@ export class Session {
     return this.runs.find((r) => at >= r[0] - 1 && at <= r[1] + 1) ?? null;
   }
 
+  addPlace(time: number, pos: number): void {
+    if (!this.seen.some((s) => s.pos === pos)) this.seen.push({ time, pos });
+  }
+
   /** The piece of the file to start from to play at film time `t` (index of the file). */
   clusterFor(t: number): { pos: number; time: number } {
     let best: CuePoint | null = null;
@@ -121,9 +116,12 @@ export class Session {
       if ((c.time * this.head.scale) / 1e9 <= t) best = c;
       else break;
     }
-    return best
+    let at = best
       ? { pos: this.head.segStart + best.pos, time: (best.time * this.head.scale) / 1e9 }
       : { pos: this.head.firstCluster, time: 0 };
+    // Files with a poor index, or none: what was already read says it better.
+    for (const s of this.seen) if (s.time <= t && s.time > at.time) at = s;
+    return at;
   }
 
   get duration(): number {
@@ -162,11 +160,14 @@ async function open(link: string): Promise<Session> {
   void loadFFmpeg().catch(() => {}); // alongside the reading, which takes as long
   const { target: url, total } = await openLink(link);
   mark(`device: ${Math.round(total / 1e6)} MB file found after ${seconds(t0)}`);
-  let bytes = await rangeBytes(url, 0, Math.min(total, HEAD_BYTES) - 1);
-  if (isMp4(bytes)) throw new PlainVideo(url);
+  const src: Source = { link, url, total };
+  // Not started yet: with another source to try, don't insist for long.
+  const read = (from: number, to: number) => readRange(src, from, to, { patienceMs: 20_000 });
+  let bytes = await read(0, Math.min(total, HEAD_BYTES) - 1);
+  if (isMp4(bytes)) throw new PlainVideo(src.url);
   let head = parseHead(bytes);
   if (head.firstCluster < 0) {
-    bytes = await rangeBytes(url, 0, Math.min(total, 10 * HEAD_BYTES) - 1);
+    bytes = await read(0, Math.min(total, 10 * HEAD_BYTES) - 1);
     head = parseHead(bytes);
   }
   if (head.firstCluster < 0) throw new Error('no video found');
@@ -177,10 +178,11 @@ async function open(link: string): Promise<Session> {
     head.cues ??
       (at === null || at >= total
         ? []
-        : rangeBytes(url, at, Math.min(total, at + 2 * 1024 * 1024) - 1).then(parseCuesElement)),
+        : read(at, Math.min(total, at + 2 * 1024 * 1024) - 1).then(parseCuesElement)),
   ]);
   return new Session(
-    url,
+    link,
+    src.url,
     total,
     head,
     bytes.slice(0, head.firstCluster),
@@ -196,8 +198,9 @@ export async function openSubtitlesHash(
   signal?: AbortSignal,
 ): Promise<{ hash: string; size: number } | null> {
   const s = await getSession(url);
-  const first = await rangeBytes(s.url, 0, 65535, signal);
-  const last = await rangeBytes(s.url, Math.max(0, s.total - 65536), s.total - 1, signal);
+  const opts = { alive: () => !signal?.aborted, patienceMs: 20_000 };
+  const first = await readRange(s, 0, 65535, opts);
+  const last = await readRange(s, Math.max(0, s.total - 65536), s.total - 1, opts);
   let h = BigInt(s.total);
   for (const u of [first, last]) {
     const dv = new DataView(u.buffer, u.byteOffset, u.byteLength - (u.byteLength % 8));

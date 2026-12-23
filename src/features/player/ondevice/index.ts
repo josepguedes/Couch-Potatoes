@@ -79,7 +79,7 @@ function fitStretch(
   wide: boolean,
 ): Promise<AudioSync | null> {
   const key = [
-    session.url,
+    session.link,
     from.toFixed(1),
     to.toFixed(1),
     cues.length,

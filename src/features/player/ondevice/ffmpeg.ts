@@ -43,10 +43,43 @@ export function loadFFmpeg(): Promise<FFmpeg> {
   return loading;
 }
 
+/** No piece takes nearly this long: it is stuck. */
+const JOB_MS = 40_000;
+/** Its memory only grows: started afresh every so often, or a phone would run out. */
+const JOBS_PER_START = 60;
+let jobs = 0;
+
+function restart(ff: FFmpeg) {
+  jobs = 0;
+  loading = null;
+  try {
+    ff.terminate();
+  } catch {
+    // already gone
+  }
+}
+
 let queue: Promise<unknown> = Promise.resolve();
 /** Runs `job` after the ones before it: ffmpeg's file system is shared by all of them. */
 function exclusive<T>(job: (ff: FFmpeg) => Promise<T>): Promise<T> {
-  const run = queue.then(async () => job(await loadFFmpeg()));
+  const run = queue.then(async () => {
+    const ff = await loadFFmpeg();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const stuck = new Promise<never>((_, no) => {
+        timer = setTimeout(() => no(new Error('ffmpeg is stuck')), JOB_MS);
+      });
+      const done = await Promise.race([job(ff), stuck]);
+      if (++jobs >= JOBS_PER_START) restart(ff);
+      return done;
+    } catch (err) {
+      // Whatever state it is in, the next piece gets a new one.
+      restart(ff);
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  });
   queue = run.catch(() => undefined);
   return run;
 }

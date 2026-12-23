@@ -1,6 +1,44 @@
 // Couch Potatoes service worker: makes the site installable and keeps the app shell
-// available offline. It never touches the API, the streaming server or any media.
+// available offline. The film and series lists are kept too, so a section opens at once and is
+// brought up to date behind. It never touches the rest of the API, the streaming server or media.
 const VERSION = 'cp-shell-v1';
+const LISTS = 'cp-lists-v1';
+/** Kept lists newer than FRESH are enough; older than OLD, the network is asked first. */
+const FRESH_MS = 10 * 60 * 1000;
+const OLD_MS = 12 * 60 * 60 * 1000;
+const MAX_LISTS = 250;
+
+async function getList(event) {
+  const cache = await caches.open(LISTS);
+  const hit = await cache.match(event.request);
+  const age = hit ? Date.now() - Date.parse(hit.headers.get('date') ?? '') : Infinity;
+  if (age < FRESH_MS) return hit;
+  const fresh = fetch(event.request).then(async (res) => {
+    if (res.ok) {
+      const copy = res.clone();
+      event.waitUntil(
+        cache
+          .put(event.request, copy)
+          .then(() => cache.keys())
+          .then((keys) =>
+            Promise.all(
+              keys.slice(0, Math.max(0, keys.length - MAX_LISTS)).map((k) => cache.delete(k)),
+            ),
+          )
+          .catch(() => {}),
+      );
+    }
+    return res;
+  });
+  if (age < OLD_MS) {
+    event.waitUntil(fresh.catch(() => {}));
+    return hit;
+  }
+  return fresh.catch((err) => {
+    if (hit) return hit;
+    throw err;
+  });
+}
 
 self.addEventListener('install', () => self.skipWaiting());
 
@@ -8,7 +46,9 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+      .then((keys) =>
+        Promise.all(keys.filter((k) => k !== VERSION && k !== LISTS).map((k) => caches.delete(k))),
+      )
       .then(() => self.clients.claim()),
   );
 });
@@ -17,7 +57,12 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET' || req.headers.has('range')) return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname === '/api/tmdb') {
+    event.respondWith(getList(event));
+    return;
+  }
+  if (url.pathname.startsWith('/api/')) return;
 
   // Pages: the network first (always the latest), the saved shell when offline.
   if (req.mode === 'navigate') {

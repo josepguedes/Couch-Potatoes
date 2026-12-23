@@ -4,6 +4,7 @@
  * or broken image counts as done after a timeout.
  */
 import { useEffect, useState } from 'react';
+import { onPhone } from './phone';
 
 export type ImageSource = { src: string; srcSet?: string; sizes?: string };
 type Input = ImageSource | string | null | undefined | false;
@@ -80,7 +81,8 @@ export function useImagesReady(inputs: Input[], timeoutMs = 8000): boolean {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `key` stands for `list`
   }, [key, done, timeoutMs]);
 
-  return done;
+  // A phone app shows the page at once and lets each picture come in at its place.
+  return done || onPhone;
 }
 
 /**

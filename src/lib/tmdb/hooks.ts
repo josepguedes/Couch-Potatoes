@@ -3,11 +3,13 @@ import {
   useInfiniteQuery,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from '@tanstack/react-query';
 import { useEffect, useRef } from 'react';
 import { TMDB_REGION } from '@/i18n/i18n';
 import { useI18n } from '@/i18n/i18n';
 import { tomorrow } from '@/features/upcoming/release';
+import type { Language } from '@/lib/database.types';
 import { tmdbGet, type Params } from './client';
 import { isAnime } from './types';
 import type {
@@ -91,6 +93,23 @@ export function useTmdbPaged(path: string | null, params: Params = {}, noAnime =
       ),
       total: data.pages[0]?.total_results ?? 0,
     }),
+  });
+}
+
+/** Gets the first page of a list (as useTmdbPaged asks for it) before its section is opened. */
+export function prefetchPaged(
+  queryClient: QueryClient,
+  lang: Language,
+  path: string,
+  params: Params,
+): Promise<void> {
+  return queryClient.prefetchInfiniteQuery({
+    queryKey: ['tmdb-paged', lang, path, params],
+    queryFn: ({ pageParam, signal }: { pageParam: number; signal: AbortSignal }) =>
+      tmdbGet<Paged<MediaSummary>>(path, lang, { ...params, page: pageParam }, signal),
+    initialPageParam: 1,
+    getNextPageParam: () => undefined,
+    staleTime: HOUR,
   });
 }
 

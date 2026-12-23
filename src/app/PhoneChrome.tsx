@@ -27,6 +27,7 @@ export function PhoneHeader({ scrolled }: { scrolled: boolean }) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const onTab = TABS.some((tab) => tab.to === pathname);
+  // Over the picture there is no bar at all; once scrolled it is solid, so nothing shows blurred.
   const clear = UNDER_BAR.test(pathname) && !scrolled;
   const back = () => {
     const { idx } = (window.history.state ?? {}) as { idx?: number };
@@ -36,16 +37,14 @@ export function PhoneHeader({ scrolled }: { scrolled: boolean }) {
 
   return (
     <header
-      className={`sticky top-0 z-30 h-(--bar) pt-[env(safe-area-inset-top)] transition-colors duration-300 ${
-        clear ? 'bg-gradient-to-b from-black/60 to-transparent' : 'bg-bg/85 backdrop-blur-xl'
-      }`}
+      className={`sticky top-0 z-30 h-(--bar) pt-[env(safe-area-inset-top)] ${clear ? '' : 'bg-bg'}`}
     >
       {onTab && <ChristmasLights />}
       <div className="flex h-13 items-center gap-2 px-4">
         {onTab ? (
           <Link
             to="/home"
-            className="flex items-center gap-2 text-lg font-extrabold tracking-tight"
+            className="flex items-center gap-2 text-lg font-extrabold tracking-tight [text-shadow:0_1px_6px_rgb(0_0_0/.7)]"
           >
             <PotatoLogo className="size-8" />
             {t('app.name')}
@@ -62,7 +61,11 @@ export function PhoneHeader({ scrolled }: { scrolled: boolean }) {
         )}
         <div className="ml-auto flex items-center gap-1">
           {pathname !== '/search' && (
-            <Link to="/search" aria-label={t('nav.search')} className={round}>
+            <Link
+              to="/search"
+              aria-label={t('nav.search')}
+              className={`${round} ${clear ? 'bg-black/45' : ''}`}
+            >
               <NavIcon name="search" className="size-6" />
             </Link>
           )}
@@ -80,7 +83,7 @@ export function PhoneTabs() {
   return (
     <nav
       aria-label={t('nav.main')}
-      className="bg-bg/90 fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl"
+      className="bg-bg fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 pb-[env(safe-area-inset-bottom)]"
     >
       {TABS.map((tab) => (
         <NavLink
