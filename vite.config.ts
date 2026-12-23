@@ -9,6 +9,7 @@ import { defineConfig } from 'vitest/config';
 const API_ROUTES: [RegExp, string][] = [
   [/^\/api\/tmdb(\/|$)/, '/api/tmdb.ts'],
   [/^\/api\/health$/, '/api/health.ts'],
+  [/^\/api\/altstore$/, '/api/altstore.ts'],
   [/^\/api\/imdb-rating$/, '/api/imdb-rating.ts'],
   [/^\/api\/news$/, '/api/news.ts'],
   [/^\/api\/subtitles$/, '/api/subtitles.ts'],
@@ -63,6 +64,8 @@ function vercelApiDev(): Plugin {
 
 export default defineConfig({
   plugins: [react(), tailwindcss(), vercelApiDev()],
+  // ffmpeg starts its own worker from a file next to it: it must not be bundled into one chunk.
+  optimizeDeps: { exclude: ['@ffmpeg/ffmpeg'] },
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },

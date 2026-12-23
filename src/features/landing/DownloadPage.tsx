@@ -1,14 +1,15 @@
 import { JoinButton } from '@/features/access/JoinButton';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AppleIcon, WindowsIcon } from '@/components/PlatformIcons';
+import { AppleIcon, PhoneIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
-import { detectOs, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
+import { detectOs, detectPhone, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
 import { PosterWall } from '@/features/auth/PosterWall';
 import { loginPath } from '@/features/auth/redirect';
 import { Callout, Card, Chip, IconBadge, Steps } from './cards';
 import { DownloadLink } from './DownloadLink';
 import { useDownloadAccess } from './useDownloadAccess';
+import { PhoneDownloads } from './PhoneDownloads';
 import { lk, primaryBtn, secondaryBtn, sectionTitle, wrap } from './shared';
 import { HeroMockup } from './home/HeroMockup';
 
@@ -39,17 +40,23 @@ const WHY = [
   { n: '3', icon: '🎞️' },
 ] as const;
 
-type Tab = 'mac' | 'win';
+type Tab = 'mac' | 'win' | 'phone';
 
 export function DownloadPage() {
   const { t } = useI18n();
   const os = detectOs(typeof navigator === 'undefined' ? '' : navigator.userAgent);
   const access = useDownloadAccess();
-  const [tab, setTab] = useState<Tab>(os === 'windows' ? 'win' : 'mac');
-  const steps = (kind: Tab) =>
+  const phone = detectPhone(
+    typeof navigator === 'undefined' ? '' : navigator.userAgent,
+    typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints,
+  );
+  const [tab, setTab] = useState<Tab>(phone ? 'phone' : os === 'windows' ? 'win' : 'mac');
+  const steps = (kind: 'mac' | 'win') =>
     (kind === 'mac' ? (['1', '2', '3', '4'] as const) : (['1', '2', '3'] as const)).map((n) =>
       t(lk(`dl.install.${kind}.${n}`)),
     );
+  const installHere = () =>
+    document.getElementById('install')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
   const macBtn = (
     <DownloadLink
@@ -79,18 +86,28 @@ export function DownloadPage() {
           <div className="flex flex-col items-start gap-6">
             <Chip>Beta</Chip>
             <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
-              {t(lk('dl.title'))}
+              {t(lk(phone ? 'dl.phone.hero.title' : 'dl.title'))}
             </h1>
-            <p className="text-muted max-w-lg text-lg leading-relaxed">{t(lk('dl.sub'))}</p>
-            <div className="flex flex-wrap gap-3">
-              {os === 'windows' ? [winBtn, macBtn] : [macBtn, winBtn]}
-            </div>
-            <DownloadLink
-              href={DOWNLOAD_URLS.macIntel}
-              className="text-muted hover:text-text -mt-2 max-w-sm text-sm underline underline-offset-4"
-            >
-              {t(lk('dl.mac.intel'))}
-            </DownloadLink>
+            <p className="text-muted max-w-lg text-lg leading-relaxed">
+              {t(lk(phone ? 'dl.phone.hero.sub' : 'dl.sub'))}
+            </p>
+            {phone ? (
+              <button type="button" onClick={installHere} className={primaryBtn}>
+                <PhoneIcon /> {t(lk('dl.phone.btn'))}
+              </button>
+            ) : (
+              <>
+                <div className="flex flex-wrap gap-3">
+                  {os === 'windows' ? [winBtn, macBtn] : [macBtn, winBtn]}
+                </div>
+                <DownloadLink
+                  href={DOWNLOAD_URLS.macIntel}
+                  className="text-muted hover:text-text -mt-2 max-w-sm text-sm underline underline-offset-4"
+                >
+                  {t(lk('dl.mac.intel'))}
+                </DownloadLink>
+              </>
+            )}
             {access !== 'member' && access !== 'loading' && (
               <div
                 id="access"
@@ -115,7 +132,7 @@ export function DownloadPage() {
       </section>
 
       {/* How to install: one card, switch between Mac and Windows. */}
-      <section className="bg-surface/40 border-border/60 border-y">
+      <section id="install" className="bg-surface/40 border-border/60 scroll-mt-20 border-y">
         <div className={`${wrap} py-14`}>
           <div className="mx-auto flex max-w-3xl min-w-0 flex-col gap-6">
             <div
@@ -127,6 +144,7 @@ export function DownloadPage() {
                 [
                   ['mac', AppleIcon, 'dl.mac.title'],
                   ['win', WindowsIcon, 'dl.win.title'],
+                  ['phone', PhoneIcon, 'dl.phone.title'],
                 ] as const
               ).map(([id, Icon, label]) => (
                 <button
@@ -135,7 +153,7 @@ export function DownloadPage() {
                   role="tab"
                   aria-selected={tab === id}
                   onClick={() => setTab(id)}
-                  className={`flex min-h-11 items-center gap-2.5 rounded-xl px-6 text-sm font-bold transition-colors ${
+                  className={`flex min-h-11 items-center gap-2.5 rounded-xl px-4 text-sm font-bold transition-colors sm:px-6 ${
                     tab === id ? 'bg-accent text-bg' : 'text-muted hover:text-text'
                   }`}
                 >
@@ -149,9 +167,19 @@ export function DownloadPage() {
                 <h2 className="text-xs font-bold tracking-[0.2em] uppercase">
                   {t(lk('dl.install.title'))}
                 </h2>
-                <Chip>{t(lk(tab === 'mac' ? 'dl.mac.text' : 'dl.win.text'))}</Chip>
+                <Chip>
+                  {t(
+                    lk(
+                      tab === 'mac'
+                        ? 'dl.mac.text'
+                        : tab === 'win'
+                          ? 'dl.win.text'
+                          : 'dl.phone.text',
+                    ),
+                  )}
+                </Chip>
               </div>
-              <Steps items={steps(tab)} />
+              {tab === 'phone' ? <PhoneDownloads phone={phone} /> : <Steps items={steps(tab)} />}
 
               {tab === 'mac' && (
                 <details className="border-border group mt-2 rounded-2xl border">
@@ -178,7 +206,7 @@ export function DownloadPage() {
               )}
 
               <div className="flex flex-wrap gap-3 pt-1">
-                {tab === 'mac' ? (
+                {tab === 'phone' ? null : tab === 'mac' ? (
                   <>
                     <DownloadLink href={DOWNLOAD_URLS.macArm} className={primaryBtn}>
                       <AppleIcon /> {t(lk('dl.mac.arm'))}

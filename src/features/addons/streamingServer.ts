@@ -11,6 +11,15 @@
  */
 import { inDesktopApp } from '@/lib/desktop';
 import { env } from '@/lib/env';
+import {
+  DEVICE_SERVER,
+  deviceHash,
+  deviceProbe,
+  deviceSrc,
+  deviceSupported,
+  deviceSync,
+  isDeviceServer,
+} from '@/features/player/ondevice';
 
 const KEY = 'cp.streamingServer';
 const LOCAL_SERVER = 'http://127.0.0.1:8790';
@@ -24,19 +33,26 @@ export const DEFAULT_SERVER = inDesktopApp
 /** The Stremio app's local server: an address saved by older versions is ignored. */
 const STREMIO_PORT = /:11470(\/|$)/;
 
+/**
+ * Neither the desktop app nor a server set up for the site: the phone (or the browser) plays
+ * the video itself, with ffmpeg in the page, and no streaming server.
+ */
+const DEVICE_DEFAULT = !inDesktopApp && !env.streamingServerUrl && deviceSupported();
+const FALLBACK_SERVER = DEVICE_DEFAULT ? DEVICE_SERVER : DEFAULT_SERVER;
+
 export function getServerUrl(): string {
   try {
     const saved = localStorage.getItem(KEY);
-    return saved && !STREMIO_PORT.test(saved) ? saved : DEFAULT_SERVER;
+    return saved && !STREMIO_PORT.test(saved) ? saved : FALLBACK_SERVER;
   } catch {
-    return DEFAULT_SERVER;
+    return FALLBACK_SERVER;
   }
 }
 
 export function setServerUrl(url: string): void {
   const clean = url.trim().replace(/\/+$/, '');
   try {
-    if (!clean || clean === DEFAULT_SERVER) localStorage.removeItem(KEY);
+    if (!clean || clean === FALLBACK_SERVER) localStorage.removeItem(KEY);
     else localStorage.setItem(KEY, clean);
   } catch {
     // private mode: keep the default
@@ -56,6 +72,7 @@ const base = (server: string) => server.replace(/\/+$/, '');
 
 /** True when our streaming server answers. */
 export async function checkServer(server: string): Promise<boolean> {
+  if (isDeviceServer(server)) return deviceSupported();
   try {
     const res = await fetch(`${base(server)}/health`, { signal: AbortSignal.timeout(4000) });
     if (!res.ok) return false;
@@ -112,6 +129,11 @@ async function postTorrent(
   payload: unknown,
   signal?: AbortSignal,
 ): Promise<TorrentStream & { infoHash: string }> {
+  if (isDeviceServer(server))
+    throw new StreamingServerError(
+      'device',
+      'Torrents need the computer app or a streaming server',
+    );
   const timeout = AbortSignal.timeout(90_000);
   const res = await fetch(`${base(server)}${path}`, {
     method: 'POST',
@@ -187,6 +209,7 @@ export async function probeMedia(
   mediaUrl: string,
   signal?: AbortSignal,
 ): Promise<MediaInfo | null> {
+  if (isDeviceServer(server)) return deviceProbe(mediaUrl, signal);
   const res = await fetch(`${base(server)}/probe?src=${encodeURIComponent(mediaUrl)}`, { signal });
   if (!res.ok) return null;
   return ((await res.json()) as { media?: MediaInfo | null }).media ?? null;
@@ -238,6 +261,9 @@ export async function syncToAudio(
   /** With `quick`: the other files in the language, fitted when these lines fit nowhere. */
   alternatives: { start: number; end: number }[][] = [],
 ): Promise<AudioSync | null> {
+  // On the device only the subtitle track inside the file is measured, as the video is read.
+  if (isDeviceServer(server))
+    return quick ? deviceSync(mediaUrl, cues, at, alternatives, signal) : null;
   const pairs = (list: { start: number; end: number }[]) =>
     list.map((c) => [Math.round(c.start * 100) / 100, Math.round(c.end * 100) / 100]);
   const timeout = AbortSignal.timeout(360_000);
@@ -276,6 +302,7 @@ export async function fileHash(
   mediaUrl: string,
   signal?: AbortSignal,
 ): Promise<FileHash | null> {
+  if (isDeviceServer(server)) return deviceHash(mediaUrl, signal);
   const timeout = AbortSignal.timeout(10_000);
   const res = await fetch(`${base(server)}/hash?src=${encodeURIComponent(mediaUrl)}`, {
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
@@ -317,6 +344,7 @@ export async function torrentStats(
 
 /** HLS (H.264/AAC) version of any media URL, converted by the server. */
 export function transcodeUrl(server: string, mediaUrl: string, audioIndex = 0): string {
+  if (isDeviceServer(server)) return deviceSrc(mediaUrl, audioIndex);
   const audio = audioIndex > 0 ? `&audio=${audioIndex}` : '';
   return `${base(server)}/hls/master.m3u8?src=${encodeURIComponent(mediaUrl)}${audio}`;
 }

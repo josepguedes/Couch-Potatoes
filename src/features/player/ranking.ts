@@ -64,8 +64,10 @@ export type RankContext = {
   bandwidthMbps: number;
   canPlayHevc: boolean;
   canPlaySurround: boolean;
-  /** A streaming server is reachable (needed for torrents). */
+  /** Something can convert what the browser can't play: a streaming server, or the device itself. */
   serverAvailable: boolean;
+  /** Torrents can be opened: a streaming server is reachable (default: `serverAvailable`). */
+  torrentsAvailable?: boolean;
   /** Runtime in minutes, to estimate bitrate from file size. */
   runtimeMin?: number | null;
   /** Hrefs that failed recently. */
@@ -200,7 +202,7 @@ export const EXCLUDED = -1000;
 
 export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): number {
   if (s.kind === 'external') return EXCLUDED * 2;
-  if (s.kind === 'torrent' && !ctx.serverAvailable) return EXCLUDED * 2;
+  if (s.kind === 'torrent' && !(ctx.torrentsAvailable ?? ctx.serverAvailable)) return EXCLUDED * 2;
   if (ctx.failed?.has(s.href)) return EXCLUDED * 1.5;
 
   let score = s.kind === 'direct' ? 600 : 200;

@@ -1,0 +1,145 @@
+/**
+ * What the phone knows about one video file it plays itself: its size, the start of the file
+ * (tracks, index), the audio and subtitle tracks, and — as the video is read piece by piece —
+ * the lines of the file's own subtitle track, which the subtitle sync measures against.
+ */
+import type { MediaInfo } from '@/features/addons/streamingServer';
+import { refCuesOf, type Cue } from '../../../../streaming-server/src/refsync';
+import { durationSec, parseCuesElement, parseHead, type CuePoint, type MkvHead } from './ebml';
+import { parseProbe, probeBytes } from './ffmpeg';
+
+const HEAD_BYTES = 3 * 1024 * 1024;
+
+export async function rangeBytes(
+  url: string,
+  from: number,
+  to: number,
+  signal?: AbortSignal,
+): Promise<Uint8Array> {
+  const res = await fetch(url, { headers: { Range: `bytes=${from}-${to}` }, signal });
+  if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+/** The file's own text subtitle track to measure against: English if it has it. */
+function pickRefStream(media: MediaInfo): number | null {
+  const usable = (media.subtitles ?? []).filter(
+    (s) => !s.forced && /^(subrip|ass|ssa|webvtt|mov_text|text)$/.test(s.codec),
+  );
+  return (usable.find((s) => s.lang === 'eng') ?? usable[0])?.index ?? null;
+}
+
+export class Session {
+  readonly refVtts: string[] = [];
+  refCues: Cue[] = [];
+  /** Stretches of the film read so far: [from, to] in film seconds. */
+  private runs: [number, number][] = [];
+  /** The stretch most recently read (where the viewer is, or just was). */
+  lastCoverage: [number, number] | null = null;
+
+  constructor(
+    readonly url: string,
+    readonly total: number,
+    readonly head: MkvHead,
+    readonly headBytes: Uint8Array,
+    readonly media: MediaInfo,
+    readonly cues: CuePoint[],
+  ) {}
+
+  get hevc(): boolean {
+    return this.media.video?.codec === 'hevc';
+  }
+  get refStream(): number | null {
+    return pickRefStream(this.media);
+  }
+
+  addRef(vtt: string): void {
+    if (!vtt) return;
+    this.refVtts.push(vtt);
+    this.refCues = refCuesOf(this.refVtts);
+  }
+
+  addCoverage(from: number, to: number): void {
+    if (to <= from) return;
+    const merged: [number, number][] = [];
+    let cur: [number, number] = [from, to];
+    for (const r of [...this.runs].sort((a, b) => a[0] - b[0])) {
+      if (r[1] < cur[0] - 1 || r[0] > cur[1] + 1) merged.push(r);
+      else cur = [Math.min(cur[0], r[0]), Math.max(cur[1], r[1])];
+    }
+    merged.push(cur);
+    this.runs = merged.sort((a, b) => a[0] - b[0]);
+    this.lastCoverage = cur;
+  }
+
+  /** The stretch read so far that holds (or follows) the film time `at`, if any. */
+  coverageAt(at: number): [number, number] | null {
+    return this.runs.find((r) => at >= r[0] - 1 && at <= r[1] + 1) ?? null;
+  }
+
+  /** The piece of the file to start from to play at film time `t` (index of the file). */
+  clusterFor(t: number): { pos: number; time: number } {
+    let best: CuePoint | null = null;
+    for (const c of this.cues) {
+      if ((c.time * this.head.scale) / 1e9 <= t) best = c;
+      else break;
+    }
+    return best
+      ? { pos: this.head.segStart + best.pos, time: (best.time * this.head.scale) / 1e9 }
+      : { pos: this.head.firstCluster, time: 0 };
+  }
+
+  get duration(): number {
+    return durationSec(this.head);
+  }
+}
+
+const sessions = new Map<string, Promise<Session>>();
+
+/** Opens the file (once per link): the first bytes, the index, and what ffmpeg finds in it. */
+export function getSession(url: string, signal?: AbortSignal): Promise<Session> {
+  let p = sessions.get(url);
+  if (!p) {
+    p = open(url, signal);
+    sessions.set(url, p);
+    p.catch(() => sessions.delete(url));
+  }
+  return p;
+}
+
+async function open(url: string, signal?: AbortSignal): Promise<Session> {
+  const headRes = await fetch(url, { method: 'HEAD', signal });
+  const total = Number(headRes.headers.get('content-length'));
+  if (!headRes.ok || !total) throw new Error('size unknown');
+  let bytes = await rangeBytes(url, 0, Math.min(total, HEAD_BYTES) - 1, signal);
+  let head = parseHead(bytes);
+  if (head.firstCluster < 0) {
+    bytes = await rangeBytes(url, 0, Math.min(total, 10 * HEAD_BYTES) - 1, signal);
+    head = parseHead(bytes);
+  }
+  if (head.firstCluster < 0) throw new Error('no video found');
+  let cues = head.cues;
+  if (!cues && head.cuePos !== null) {
+    const at = head.segStart + head.cuePos;
+    cues = parseCuesElement(await rangeBytes(url, at, at + 2 * 1024 * 1024, signal));
+  }
+  const media = parseProbe(await probeBytes(bytes), durationSec(head));
+  return new Session(url, total, head, bytes.slice(0, head.firstCluster), media, cues ?? []);
+}
+
+/** OpenSubtitles hash of the file (its size plus the first and last 64 KiB). */
+export async function openSubtitlesHash(
+  url: string,
+  signal?: AbortSignal,
+): Promise<{ hash: string; size: number } | null> {
+  const s = await getSession(url, signal);
+  const first = await rangeBytes(url, 0, 65535, signal);
+  const last = await rangeBytes(url, Math.max(0, s.total - 65536), s.total - 1, signal);
+  let h = BigInt(s.total);
+  for (const u of [first, last]) {
+    const dv = new DataView(u.buffer, u.byteOffset, u.byteLength - (u.byteLength % 8));
+    for (let i = 0; i < dv.byteLength; i += 8)
+      h = (h + dv.getBigUint64(i, true)) & 0xffffffffffffffffn;
+  }
+  return { hash: h.toString(16).padStart(16, '0'), size: s.total };
+}

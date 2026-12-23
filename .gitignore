@@ -12,3 +12,9 @@ supabase/.branches
 # Database schema: kept private, not published
 supabase/migrations/
 supabase/seed.sql
+
+# ffmpeg WebAssembly core, copied from node_modules by scripts/copy-ffmpeg.mjs
+public/ffmpeg/
+
+# Phone apps: made by `cap sync` on the machine that builds them
+ios/App/CapApp-SPM/symlinks/

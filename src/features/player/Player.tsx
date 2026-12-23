@@ -18,6 +18,7 @@ import {
   torrentStats,
   transcodeUrl,
 } from '@/features/addons/streamingServer';
+import { attachDevice, isDeviceServer, parseDeviceSrc } from './ondevice';
 import { useProgressWriter } from '@/features/library/hooks';
 import {
   episodeLabel,
@@ -208,6 +209,9 @@ export function Player({
   const subsQ = useAddonSubtitles(request.kind, request.imdbId, ep, null, true, alternatives);
   const writer = useProgressWriter();
   const serverAvailable = serverQ.data === true;
+  /** No streaming server: this device plays the file itself (no torrents). */
+  const deviceMode = isDeviceServer(serverUrl);
+  const torrentsAvailable = serverAvailable && !deviceMode;
 
   // ── Choosing the stream ────────────────────────────────────────────────────
   const [rankCtx] = useState(() => rankContextFor(titleKey, request.runtimeMin));
@@ -242,6 +246,7 @@ export function Player({
         ? rankStreams(streamsQ.data, {
             ...rankCtx,
             serverAvailable,
+            torrentsAvailable,
             failed: failedBefore,
             wantedLang: wantedLangForRank,
             subtitles: rankSubs,
@@ -253,6 +258,7 @@ export function Player({
       streamsQ.data,
       serverQ.isPending,
       serverAvailable,
+      torrentsAvailable,
       rankCtx,
       failedBefore,
       rankSubs,
@@ -283,7 +289,7 @@ export function Player({
   const loadingStreams = streamsQ.isPending || serverQ.isPending || probing;
   const noStreams = !loadingStreams && (streamsQ.isError || (streamsQ.data?.length ?? 0) === 0);
   const onlyTorrentsNoServer =
-    !serverAvailable &&
+    !torrentsAvailable &&
     Boolean(ranked?.length) &&
     Boolean(ranked?.some((s) => s.kind === 'torrent')) &&
     !ranked?.some(isPlayable);
@@ -486,7 +492,7 @@ export function Player({
     loaded.current = false;
     // Given up on only when nothing has arrived for a while: a source that is downloading,
     // however slowly, is left to start instead of being swapped again and again.
-    const converted = isHlsUrl(src);
+    const converted = isHlsUrl(src) || parseDeviceSrc(src) !== null;
     const idle = converted ? CONVERTED_IDLE_MS : currentKind === 'torrent' ? 45_000 : 30_000;
     const begun = Date.now();
     lastData.current = begun;
@@ -523,7 +529,20 @@ export function Player({
       Boolean(el.canPlayType('application/vnd.apple.mpegurl')) &&
       /safari/i.test(navigator.userAgent) &&
       !/chrome|chromium|crios|android|edg/i.test(navigator.userAgent);
-    if (isHlsUrl(src) && !nativeHls) {
+    const onDevice = parseDeviceSrc(src);
+    let stopDevice: (() => void) | null = null;
+    if (onDevice) {
+      // No streaming server: this device reads the file and turns it into video it can play.
+      stopDevice = attachDevice(el, onDevice.url, {
+        startAt: pendingSeek.current,
+        audio: onDevice.audio,
+        onData: () => (lastData.current = Date.now()),
+        onError: (reason) => {
+          if (!cancelled) failRef.current(href, reason);
+        },
+      });
+      pendingSeek.current = 0;
+    } else if (isHlsUrl(src) && !nativeHls) {
       void import('hls.js').then(({ default: Hls }) => {
         if (cancelled) return;
         if (!Hls.isSupported()) return failRef.current(href, 'media');
@@ -596,6 +615,7 @@ export function Player({
       // Switching source (another server, or the converted version): carry on from here.
       if (el.currentTime > 1 && !pendingSeek.current)
         pendingSeek.current = verifiedRef.current ? el.currentTime : (request.startAt ?? 0);
+      stopDevice?.();
       hls?.destroy();
       hlsRef.current = null;
       setHlsInfo(NO_HLS);
@@ -911,7 +931,8 @@ export function Player({
     () => subtitleUrls.filter((u) => !skippedSubs.has(u)),
     [subtitleUrls, skippedSubs],
   );
-  const subtitleServer = serverAvailable ? serverUrl : null;
+  // The device has no proxy for subtitle hosts without CORS: the usual ones allow it.
+  const subtitleServer = serverAvailable && !deviceMode ? serverUrl : null;
   const subtitleFile = useCallback(
     (url: string) => ({
       queryKey: ['subtitle-file', url],

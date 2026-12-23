@@ -17,6 +17,24 @@ export function WindowsIcon({ className = 'size-5' }: IconProps) {
   );
 }
 
+export function PhoneIcon({ className = 'size-5' }: IconProps) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      aria-hidden
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.8"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+    >
+      <rect x="7" y="2.5" width="10" height="19" rx="2.5" />
+      <path d="M11 18.5h2" />
+    </svg>
+  );
+}
+
 export function TvIcon({ className = 'size-5' }: IconProps) {
   return (
     <svg

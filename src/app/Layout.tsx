@@ -10,6 +10,7 @@ import { ChristmasLights } from '@/features/christmas/ChristmasLights';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { ServerNotice } from '@/features/themes/ServerNotice';
 import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
+import { IosRenewNotice } from '@/features/mobile/IosRenewNotice';
 import { newsEnabled } from '@/lib/desktop';
 import { testSpeed } from '@/features/player/speedTest';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
@@ -189,6 +190,7 @@ export function Layout() {
 
         <ServerNotice />
         <DesktopUpdateBanner />
+        <IosRenewNotice />
 
         {/* Phone: tabs at the thumb */}
         <nav

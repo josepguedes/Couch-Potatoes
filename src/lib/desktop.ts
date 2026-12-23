@@ -2,6 +2,17 @@
 export const inDesktopApp =
   typeof navigator !== 'undefined' && /Electron\//.test(navigator.userAgent);
 
+/** The phone app (Android / iPhone): the site inside a native shell, which says so in its user agent. */
+export const inMobileApp =
+  typeof navigator !== 'undefined' && /CouchPotatoesMobile/.test(navigator.userAgent);
+
+/** Added to the home screen of a phone or computer (the page opens as an app, not a tab). */
+export const inInstalledApp =
+  inMobileApp ||
+  (typeof window !== 'undefined' &&
+    (window.matchMedia?.('(display-mode: standalone)').matches === true ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true));
+
 /** The news page is for the website only: the desktop app doesn't show it. */
 export const newsEnabled = !inDesktopApp;
 
@@ -9,7 +20,8 @@ export const newsEnabled = !inDesktopApp;
  * Watching on the website is paused during the beta: the player works in the desktop app
  * only. Nothing is removed; set VITE_WEB_PLAYER=on to bring it back (e.g. while developing).
  */
-export const webPlayerEnabled = inDesktopApp || import.meta.env.VITE_WEB_PLAYER === 'on';
+export const webPlayerEnabled =
+  inDesktopApp || inInstalledApp || import.meta.env.VITE_WEB_PLAYER === 'on';
 
 /** Where "home" is: the films in the app, the front page on the website (no player there yet). */
 export const homePath = webPlayerEnabled ? '/home' : '/';
@@ -19,6 +31,8 @@ export const DOWNLOAD_URLS = {
   macArm: `${RELEASES}/Couch-Potatoes-mac-arm64.dmg`,
   macIntel: `${RELEASES}/Couch-Potatoes-mac-x64.dmg`,
   windows: `${RELEASES}/Couch-Potatoes-windows-x64.exe`,
+  android: `${RELEASES}/Couch-Potatoes-android.apk`,
+  ios: `${RELEASES}/Couch-Potatoes-ios.ipa`,
 } as const;
 
 /**
@@ -32,6 +46,16 @@ export const MAC_INSTALL_COMMAND = [
   'hdiutil detach -quiet /tmp/cp-install',
   'open -a "Couch Potatoes Beta"',
 ].join(' && ');
+
+export type PhoneOs = 'ios' | 'android';
+
+/** The phone or tablet the page is open on, if it is one (iPads say "Macintosh" since iPadOS 13). */
+export function detectPhone(userAgent: string, touchPoints = 0): PhoneOs | null {
+  if (/iPhone|iPad|iPod/i.test(userAgent)) return 'ios';
+  if (/Macintosh/i.test(userAgent) && touchPoints > 1) return 'ios';
+  if (/Android/i.test(userAgent)) return 'android';
+  return null;
+}
 
 export type DesktopOs = 'mac' | 'windows' | 'other';
 
