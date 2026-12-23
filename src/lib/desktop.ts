@@ -22,11 +22,16 @@ export const inInstalledApp =
 export const newsEnabled = !inDesktopApp;
 
 /**
- * Watching on the website is paused during the beta: the player works in the desktop app and
- * in the site installed on a phone, not in a browser tab. Nothing is removed; set VITE_WEB_PLAYER=on to bring it back (e.g. while developing).
+ * Watching on the website is for phones and tablets (the video plays on the phone itself) and
+ * for the desktop app. A computer's browser doesn't get the player: computers use the desktop
+ * app. Set VITE_WEB_PLAYER=on to bring it back there (e.g. while developing).
  */
 export const webPlayerEnabled =
-  inDesktopApp || inInstalledApp || import.meta.env.VITE_WEB_PLAYER === 'on';
+  inDesktopApp ||
+  inInstalledApp ||
+  (typeof navigator !== 'undefined' &&
+    detectPhone(navigator.userAgent, navigator.maxTouchPoints) !== null) ||
+  import.meta.env.VITE_WEB_PLAYER === 'on';
 
 /** Where "home" is: the films in the app, the front page on the website (no player there yet). */
 export const homePath = webPlayerEnabled ? '/home' : '/';
