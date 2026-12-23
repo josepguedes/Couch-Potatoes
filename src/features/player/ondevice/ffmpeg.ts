@@ -22,10 +22,14 @@ export function loadFFmpeg(): Promise<FFmpeg> {
       import.meta.env.DEV
         ? URL.createObjectURL(new Blob([await (await fetch(file)).arrayBuffer()], { type }))
         : file;
-    await ff.load({
+    const loaded = ff.load({
       coreURL: await at('/ffmpeg/ffmpeg-core.js', 'text/javascript'),
       wasmURL: await at('/ffmpeg/ffmpeg-core.wasm', 'application/wasm'),
     });
+    await Promise.race([
+      loaded,
+      new Promise((_, no) => setTimeout(() => no(new Error('took too long')), 90_000)),
+    ]);
     mark(`device: ffmpeg ready after ${seconds(t0)}`);
     return ff;
   })().catch((err: unknown) => {

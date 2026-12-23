@@ -345,11 +345,16 @@ export function Player({
   const convert =
     Boolean(current && baseSrc) &&
     (transcodes.has(current!.href) || needsConversion(mediaQ.data ?? null, rankCtx, audioIdx));
-  const src = current
-    ? convert
-      ? transcodeUrl(serverUrl, baseSrc!, audioIdx)
-      : baseSrc
-    : undefined;
+  // Played on this device: always through its own reader, once the file's tracks are known
+  // (the browser can't open these files, and the links are often closed to it).
+  const onDevicePlay = deviceMode && Boolean(baseSrc) && !isHlsUrl(baseSrc ?? '');
+  const src = !current
+    ? undefined
+    : onDevicePlay && mediaQ.isPending
+      ? undefined
+      : convert || onDevicePlay
+        ? transcodeUrl(serverUrl, baseSrc!, audioIdx)
+        : baseSrc;
 
   // ── Refs shared with media callbacks ───────────────────────────────────────
   const container = useRef<HTMLDivElement>(null);
@@ -387,7 +392,8 @@ export function Player({
         base &&
         !isHlsUrl(base) &&
         playing &&
-        !isHlsUrl(playing)
+        !isHlsUrl(playing) &&
+        !parseDeviceSrc(playing)
       ) {
         setTranscodes((s) => new Set(s).add(href));
         return;
@@ -2001,6 +2007,9 @@ export function Player({
     setTried(new Set());
   };
 
+  // The browser refused to start by itself (low power mode, for one): it takes a tap.
+  const needsTap = ready && !hasStarted && !playing && !buffering && !noSourceLeft;
+
   // ── What to show ───────────────────────────────────────────────────────────
   const status = loadingStreams
     ? t('player.findingSource')
@@ -2163,6 +2172,7 @@ export function Player({
 
       {/* Centre: status / big play */}
       {(status || (buffering && hasStarted)) &&
+        !needsTap &&
         !noStreams &&
         !exhausted &&
         !onlyTorrentsNoServer && (
@@ -2190,7 +2200,7 @@ export function Player({
           <CenterButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
         </div>
       )}
-      {!mobile.touch &&
+      {(!mobile.touch || needsTap) &&
         (hasStarted || ready) &&
         !playing &&
         !buffering &&
@@ -2200,7 +2210,7 @@ export function Player({
             type="button"
             onClick={togglePlay}
             aria-label={t('player.play')}
-            className="absolute top-1/2 left-1/2 grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
+            className="absolute top-1/2 left-1/2 z-[72] grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
           >
             <Icon name="play" className="size-10" />
           </button>

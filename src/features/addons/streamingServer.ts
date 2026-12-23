@@ -231,7 +231,7 @@ export async function probeMedia(
   mediaUrl: string,
   signal?: AbortSignal,
 ): Promise<MediaInfo | null> {
-  if (isDeviceServer(server)) return deviceProbe(mediaUrl, signal);
+  if (isDeviceServer(server)) return deviceProbe(mediaUrl);
   const res = await fetch(`${base(server)}/probe?src=${encodeURIComponent(mediaUrl)}`, { signal });
   if (!res.ok) return null;
   return ((await res.json()) as { media?: MediaInfo | null }).media ?? null;

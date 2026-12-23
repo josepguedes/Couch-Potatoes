@@ -21,11 +21,11 @@ export function parseDeviceSrc(src: string): { url: string; audio: number } | nu
   return m ? { audio: Number(m[1]), url: m[2]! } : null;
 }
 
-export async function deviceProbe(url: string, signal?: AbortSignal): Promise<MediaInfo | null> {
+export async function deviceProbe(url: string): Promise<MediaInfo | null> {
   const started = Date.now();
   mark('device: reading the start of the file');
   try {
-    const { media } = await getSession(url, signal);
+    const { media } = await getSession(url);
     mark(
       `device: file read after ${seconds(started)}: ${media.video?.codec}/${media.audio[0]?.codec}`,
     );
@@ -73,7 +73,7 @@ export async function deviceSync(
   alternatives: Lines[],
   signal?: AbortSignal,
 ): Promise<AudioSync | null> {
-  const session = await getSession(url, signal);
+  const session = await getSession(url);
   if (session.refStream === null) return null;
   const until = Date.now() + WAIT_MS;
   while (Date.now() < until) {

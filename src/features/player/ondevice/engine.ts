@@ -7,7 +7,7 @@ import { mark, seconds } from '../diagnostics';
 import { clusterTicks, isCluster, timeSec } from './ebml';
 import { remux } from './ffmpeg';
 import { boxes, codecString } from './mp4';
-import { getSession, rangeBytes, type Session } from './session';
+import { forgetSession, getSession, PlainVideo, rangeBytes, type Session } from './session';
 
 /** How far ahead of the playhead to keep reading, in seconds. */
 const AHEAD_SEC = 45;
@@ -130,7 +130,7 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       }
       const want = first ? FIRST_BYTES : PIECE_BYTES;
       const last = Math.min(session.total - 1, pos + want + OVERSCAN);
-      const data = await rangeBytes(url, pos, last);
+      const data = await rangeBytes(session.url, pos, last);
       if (g !== gen || dead) return;
       if (!firstData) {
         firstData = true;
@@ -172,6 +172,7 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       const firstFragment = bx.find((b) => b.type === 'moof');
       const media = bx.filter((b) => b.type === 'moof' || b.type === 'mdat');
       if (!firstFragment || !media.length) throw new Error('empty piece');
+      if (first) mark(`device: first piece converted after ${seconds(opened)}`);
       if (!init) {
         init = mp4.slice(0, firstFragment.start);
         sb = ms!.addSourceBuffer(`video/mp4; codecs="${codecString(init)}"`);
@@ -216,6 +217,7 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
     pump(g, session, at.pos, at.time).catch((err: unknown) => {
       if (g !== gen || dead) return;
       mark(`device: failed while reading: ${String(err).slice(0, 140)}`);
+      forgetSession(url);
       const name = (err as Error)?.name;
       hooks.onError(
         name === 'TypeError' || /HTTP|network|fetch/i.test(String(err)) ? 'network' : 'media',
@@ -251,7 +253,10 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
           true;
       objectUrl = URL.createObjectURL(ms);
       video.src = objectUrl;
-      await new Promise<void>((r) => ms!.addEventListener('sourceopen', () => r(), { once: true }));
+      await new Promise<void>((r, no) => {
+        ms!.addEventListener('sourceopen', () => r(), { once: true });
+        setTimeout(() => no(new Error('the video element did not open')), 20_000);
+      });
       if (dead) return;
       ms.duration = session.duration;
       video.addEventListener('seeking', onSeeking);
@@ -259,6 +264,15 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
       await run(hooks.startAt);
     } catch (err) {
       if (dead) return;
+      if (err instanceof PlainVideo) {
+        mark('device: MP4, played as it is');
+        video.addEventListener('error', onVideoError);
+        video.addEventListener('progress', hooks.onData);
+        video.src = err.url;
+        if (hooks.startAt > 0) video.currentTime = hooks.startAt;
+        void video.play().catch(() => {});
+        return;
+      }
       mark(`device: could not start: ${String(err).slice(0, 140)}`);
       hooks.onError('network');
     }
@@ -269,6 +283,7 @@ export function attachDevice(video: HTMLVideoElement, url: string, hooks: Device
     gen++;
     video.removeEventListener('seeking', onSeeking);
     video.removeEventListener('error', onVideoError);
+    video.removeEventListener('progress', hooks.onData);
     if (objectUrl) URL.revokeObjectURL(objectUrl);
   };
 }

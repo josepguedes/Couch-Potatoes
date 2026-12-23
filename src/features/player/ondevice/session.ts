@@ -8,6 +8,7 @@ import { refCuesOf, type Cue } from '../../../../streaming-server/src/refsync';
 import { mark, seconds } from '../diagnostics';
 import { durationSec, parseCuesElement, parseHead, type CuePoint, type MkvHead } from './ebml';
 import { parseProbe, probeBytes } from './ffmpeg';
+import { openLink, timed } from './link';
 
 const HEAD_BYTES = 3 * 1024 * 1024;
 
@@ -17,7 +18,10 @@ export async function rangeBytes(
   to: number,
   signal?: AbortSignal,
 ): Promise<Uint8Array> {
-  const res = await fetch(url, { headers: { Range: `bytes=${from}-${to}` }, signal });
+  const res = await fetch(url, {
+    headers: { Range: `bytes=${from}-${to}` },
+    signal: timed(60_000, signal),
+  });
   if (res.status !== 206 && res.status !== 200) throw new Error(`HTTP ${res.status}`);
   return new Uint8Array(await res.arrayBuffer());
 }
@@ -39,6 +43,7 @@ export class Session {
   lastCoverage: [number, number] | null = null;
 
   constructor(
+    /** Where the file is read from (the link's redirects already followed). */
     readonly url: string,
     readonly total: number,
     readonly head: MkvHead,
@@ -98,35 +103,45 @@ export class Session {
 const sessions = new Map<string, Promise<Session>>();
 
 /** Opens the file (once per link): the first bytes, the index, and what ffmpeg finds in it. */
-export function getSession(url: string, signal?: AbortSignal): Promise<Session> {
+export function getSession(url: string): Promise<Session> {
   let p = sessions.get(url);
   if (!p) {
-    p = open(url, signal);
+    p = open(url);
     sessions.set(url, p);
     p.catch(() => sessions.delete(url));
   }
   return p;
 }
 
-async function open(url: string, signal?: AbortSignal): Promise<Session> {
+/** The address stopped working (they expire): the next try starts from the link again. */
+export function forgetSession(url: string): void {
+  sessions.delete(url);
+}
+
+/** Not an MKV, but a file the browser opens by itself. */
+export class PlainVideo extends Error {
+  constructor(readonly url: string) {
+    super('plays as it is');
+  }
+}
+const isMp4 = (b: Uint8Array) => String.fromCharCode(...b.subarray(4, 8)) === 'ftyp';
+
+async function open(link: string): Promise<Session> {
   const t0 = Date.now();
-  const headRes = await fetch(url, { method: 'HEAD', signal });
-  const total = Number(headRes.headers.get('content-length'));
-  mark(
-    `device: size ${headRes.ok ? Math.round(total / 1e6) + ' MB' : 'HTTP ' + headRes.status} after ${seconds(t0)}`,
-  );
-  if (!headRes.ok || !total) throw new Error('size unknown');
-  let bytes = await rangeBytes(url, 0, Math.min(total, HEAD_BYTES) - 1, signal);
+  const { target: url, total } = await openLink(link);
+  mark(`device: ${Math.round(total / 1e6)} MB file found after ${seconds(t0)}`);
+  let bytes = await rangeBytes(url, 0, Math.min(total, HEAD_BYTES) - 1);
+  if (isMp4(bytes)) throw new PlainVideo(url);
   let head = parseHead(bytes);
   if (head.firstCluster < 0) {
-    bytes = await rangeBytes(url, 0, Math.min(total, 10 * HEAD_BYTES) - 1, signal);
+    bytes = await rangeBytes(url, 0, Math.min(total, 10 * HEAD_BYTES) - 1);
     head = parseHead(bytes);
   }
   if (head.firstCluster < 0) throw new Error('no video found');
   let cues = head.cues;
   if (!cues && head.cuePos !== null) {
     const at = head.segStart + head.cuePos;
-    cues = parseCuesElement(await rangeBytes(url, at, at + 2 * 1024 * 1024, signal));
+    cues = parseCuesElement(await rangeBytes(url, at, at + 2 * 1024 * 1024));
   }
   mark(`device: header downloaded after ${seconds(t0)}, starting ffmpeg`);
   const media = parseProbe(await probeBytes(bytes), durationSec(head));
@@ -138,9 +153,9 @@ export async function openSubtitlesHash(
   url: string,
   signal?: AbortSignal,
 ): Promise<{ hash: string; size: number } | null> {
-  const s = await getSession(url, signal);
-  const first = await rangeBytes(url, 0, 65535, signal);
-  const last = await rangeBytes(url, Math.max(0, s.total - 65536), s.total - 1, signal);
+  const s = await getSession(url);
+  const first = await rangeBytes(s.url, 0, 65535, signal);
+  const last = await rangeBytes(s.url, Math.max(0, s.total - 65536), s.total - 1, signal);
   let h = BigInt(s.total);
   for (const u of [first, last]) {
     const dv = new DataView(u.buffer, u.byteOffset, u.byteLength - (u.byteLength % 8));
