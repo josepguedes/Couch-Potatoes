@@ -40,9 +40,30 @@ const STREMIO_PORT = /:11470(\/|$)/;
 const DEVICE_DEFAULT = !inDesktopApp && !env.streamingServerUrl && deviceSupported();
 const FALLBACK_SERVER = DEVICE_DEFAULT ? DEVICE_SERVER : DEFAULT_SERVER;
 
+/** An address that only means something on the computer it is typed on. */
+const ownComputer = (url: string) =>
+  /^https?:\/\/(127\.0\.0\.1|localhost|\[::1\])(:|\/|$)/i.test(url);
+
+/** Why this page talks to the server it does (for the diagnostics): no addresses, only the kind. */
+export function serverMode(): string {
+  let saved: string | null = null;
+  try {
+    saved = localStorage.getItem(KEY);
+  } catch {
+    // private mode
+  }
+  return [
+    `on-device by default: ${DEVICE_DEFAULT}`,
+    `server set for the site: ${Boolean(env.streamingServerUrl)}`,
+    `address saved in this browser: ${saved ? (ownComputer(saved) ? 'this computer only' : 'yes') : 'no'}`,
+  ].join('\n');
+}
+
 export function getServerUrl(): string {
   try {
     const saved = localStorage.getItem(KEY);
+    // A phone can't reach a server "on this computer": that is the phone itself.
+    if (saved && DEVICE_DEFAULT && ownComputer(saved)) return FALLBACK_SERVER;
     return saved && !STREMIO_PORT.test(saved) ? saved : FALLBACK_SERVER;
   } catch {
     return FALLBACK_SERVER;
