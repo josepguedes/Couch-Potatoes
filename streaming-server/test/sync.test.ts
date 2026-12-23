@@ -6,7 +6,9 @@ import {
   bestLag,
   RATE,
   sampleAndAlign,
+  ONSET_BIAS_SEC,
   speechFromPcm,
+  voiced,
   subtitleSignal,
   type Cue,
   type SpeechWindow,
@@ -77,7 +79,7 @@ describe('alignWindows', () => {
   it('finds a plain delay', () => {
     const r = alignWindows(clips(cues, 1, 2.4), cues, 6900)!;
     assert.equal(r.scale, 1);
-    assert.ok(Math.abs(r.offset - 2.4) < 0.05, `offset ${r.offset}`);
+    assert.ok(Math.abs(r.offset - 2.4 + ONSET_BIAS_SEC) < 0.05, `offset ${r.offset}`);
     assert.ok(r.confidence >= 0.75);
   });
 
@@ -85,13 +87,13 @@ describe('alignWindows', () => {
     const scale = 24000 / 1001 / 25;
     const r = alignWindows(clips(cues, scale, -1.5), cues, 6900)!;
     assert.ok(Math.abs(r.scale - scale) < 1e-9, `scale ${r.scale}`);
-    assert.ok(Math.abs(r.offset + 1.5) < 0.05, `offset ${r.offset}`);
+    assert.ok(Math.abs(r.offset + 1.5 + ONSET_BIAS_SEC) < 0.05, `offset ${r.offset}`);
   });
 
   it('leaves subtitles that are already right alone', () => {
     const r = alignWindows(clips(cues, 1, 0), cues, 6900)!;
     assert.equal(r.scale, 1);
-    assert.ok(Math.abs(r.offset) < 0.05);
+    assert.ok(Math.abs(r.offset + ONSET_BIAS_SEC) < 0.05);
   });
 
   it('gives no answer for subtitles of another film', () => {
@@ -121,7 +123,7 @@ describe('sampleAndAlign', () => {
     const { result, read } = await run(cues, scale, 3.2);
     assert.equal(read, 4);
     assert.ok(Math.abs(result!.scale - scale) < 1e-9);
-    assert.ok(Math.abs(result!.offset - 3.2) < 0.05, `offset ${result!.offset}`);
+    assert.ok(Math.abs(result!.offset - 3.2 + ONSET_BIAS_SEC) < 0.05, `offset ${result!.offset}`);
   });
 
   it('listens to everything before giving up on subtitles of another film', async () => {
@@ -132,21 +134,39 @@ describe('sampleAndAlign', () => {
 });
 
 describe('speechFromPcm', () => {
-  it('marks loud voice bursts and fills short pauses', () => {
-    // 3 s: silence, 1 s "voice", 0.2 s pause, 0.5 s voice, silence.
-    const pcm = Buffer.alloc(8000 * 3 * 2);
-    const r = rng(5);
-    for (let i = 0; i < 8000 * 3; i++) {
-      const t = i / 8000;
-      const voice = (t >= 0.5 && t < 1.5) || (t >= 1.7 && t < 2.2);
-      const x = voice ? Math.sin(i * 0.3) * 8000 : (r() - 0.5) * 60;
+  const pcmOf = (voice: (t: number) => number, seconds: number, seed = 5) => {
+    const pcm = Buffer.alloc(8000 * seconds * 2);
+    const r = rng(seed);
+    for (let i = 0; i < 8000 * seconds; i++) {
+      const x = voice(i / 8000) * Math.sin(i * 0.3) * 8000 + (r() - 0.5) * 60;
       pcm.writeInt16LE(Math.round(x), i * 2);
     }
-    const s = speechFromPcm(pcm);
+    return pcm;
+  };
+
+  it('marks voiced bursts and leaves silence alone', () => {
+    // 3 s: silence, 1 s of voice, 0.2 s pause, 0.5 s voice, silence.
+    const s = voiced(
+      speechFromPcm(pcmOf((t) => ((t >= 0.5 && t < 1.5) || (t >= 1.7 && t < 2.2) ? 1 : 0), 3)),
+    );
     assert.equal(s[30], 0);
     assert.equal(s[100], 1);
-    assert.equal(s[160], 1, 'pause filled');
+    assert.equal(s[165], 0, 'the pause is a pause');
+    assert.equal(s[200], 1);
     assert.equal(s[280], 0);
+  });
+
+  it('does not take loud noise for a voice', () => {
+    const pcm = Buffer.alloc(8000 * 3 * 2);
+    const r = rng(9);
+    for (let i = 0; i < 8000 * 3; i++) {
+      const t = i / 8000;
+      const loud = t >= 0.5 && t < 2 ? 9000 : 60; // a rumble or a hiss, as loud as a voice
+      pcm.writeInt16LE(Math.round((r() - 0.5) * loud), i * 2);
+    }
+    const s = voiced(speechFromPcm(pcm));
+    const heard = s.reduce((a, b) => a + b, 0);
+    assert.ok(heard < 30, `noise heard as voice: ${heard} of 300 frames`);
   });
 });
 
@@ -189,8 +209,8 @@ describe('alignParts', () => {
       cues,
     )!;
     assert.equal(r.parts?.length, 2);
-    assert.ok(Math.abs(r.parts![0]!.offset) < 0.1);
-    assert.ok(Math.abs(r.parts![1]!.offset + 25) < 0.1);
+    assert.ok(Math.abs(r.parts![0]!.offset + ONSET_BIAS_SEC) < 0.1);
+    assert.ok(Math.abs(r.parts![1]!.offset + 25 + ONSET_BIAS_SEC) < 0.1);
     assert.ok(Math.abs(r.parts![1]!.from - 575) <= 30, `from ${r.parts![1]!.from}`);
   });
 
@@ -200,7 +220,7 @@ describe('alignParts', () => {
       cues,
     )!;
     assert.equal(r.parts, undefined);
-    assert.ok(Math.abs(r.offset - 3.2) < 0.1, `offset ${r.offset}`);
+    assert.ok(Math.abs(r.offset - 3.2 + ONSET_BIAS_SEC) < 0.1, `offset ${r.offset}`);
   });
 
   it('gives no answer for lines that have nothing to do with the film', () => {

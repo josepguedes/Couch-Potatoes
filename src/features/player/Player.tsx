@@ -67,6 +67,15 @@ import {
   type RankedStream,
 } from './ranking';
 import { pickSubtitleOption } from './subtitlePref';
+import { holdSubtitles } from './subtitleHold';
+import {
+  addMeasured,
+  measuredFrom,
+  offsetAt,
+  stretchOf,
+  timingFrom,
+  type Measured,
+} from './localSync';
 import { audioIndexFor, loadAudioPick, saveAudioPick } from './audioTrack';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { mark, seconds } from './diagnostics';
@@ -130,11 +139,17 @@ const MAX_SPEED_SWAPS = 2;
 /** The longest a source that keeps receiving data may take to start. */
 const MAX_START_MS = 120_000;
 const EXPLORE_WAIT_MS = 8_000;
-const SYNC_AFTER_MS = 8_000;
+const SYNC_AFTER_MS = 3_000;
 /** Mbit/s from which the audio is read several clips at once. */
 const FAST_SYNC_MBPS = 40;
 /** Other subtitle files tried when the audio can't confirm the one on screen. */
 const SYNC_OTHER_FILES = 2;
+/**
+ * The longest a subtitle that may be off waits for the audio to measure it, at the start. The
+ * quick look answers in 10 to 20 s (from the file's own subtitles, or a minute of audio); a
+ * longer wait left the screen without subtitles for too long when it could not tell.
+ */
+const SYNC_HOLD_MS = 20_000;
 
 export function Player({
   request,
@@ -908,8 +923,11 @@ export function Player({
   );
   /** The file on screen: kept when the list changes (new addon results, another source). */
   const pickedSub = useRef<string | null>(null);
+  // Per file: sources number episodes differently, so the file that worked for one source's
+  // "episode 4" may belong to another episode on the next source.
+  const fileKey = hashQ.data?.hash ? `:${hashQ.data.hash}` : '';
   const goodKey = subtitleId
-    ? `${titleKey}${ep ? `:${ep.season}:${ep.episode}` : ''}:${subtitleId}`
+    ? `${titleKey}${ep ? `:${ep.season}:${ep.episode}` : ''}:${subtitleId}${fileKey}`
     : null;
   const pickQ = useQuery({
     // Checked again once the length is known, so a file for another cut is swapped out.
@@ -996,7 +1014,7 @@ export function Player({
   // start a heavy audio analysis for each one.
   const [settledSub, setSettledSub] = useState<string | null>(null);
   useEffect(() => {
-    const id = setTimeout(() => setSettledSub(activeSub), 2500);
+    const id = setTimeout(() => setSettledSub(activeSub), 1000);
     return () => clearTimeout(id);
   }, [activeSub]);
   // The audio is only analysed when it is needed: a subtitle known to be made for this very
@@ -1017,9 +1035,82 @@ export function Player({
     const id = setTimeout(() => setSettledPlayback(true), SYNC_AFTER_MS);
     return () => clearTimeout(id);
   }, [hasStarted]);
-  const autoSync = canSync && activeSub === settledSub && !knownInSync && settledPlayback;
   // The same file (by its hash) keeps its answer, whichever link it comes from.
   const syncKey = `${hashQ.data?.hash ?? baseSrc}|${audioIdx}|${activeSub}`;
+  const timeRef = useRef(0);
+  useEffect(() => {
+    timeRef.current = time;
+  }, [time]);
+  // The audio the server has already converted is listened to: it costs no download, so it does
+  // not slow the video, and it answers in seconds. Clips from further in the film are only the
+  // fallback for when it cannot tell (below).
+  // A video played as it is has nothing converted to listen to: the server reads the stretch from
+  // the file instead, once the video is playing (so the start of playback has the line to itself).
+  /** Where the quick look listened (the other files are fitted to that same audio). */
+  const quickAt = useRef<number | undefined>(undefined);
+  const quickQ = useQuery({
+    queryKey: ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, activeSub, convert],
+    queryFn: async ({ signal }) => {
+      const saved = getSync<AudioSync>(syncKey);
+      if (saved) return saved;
+      const at = convert ? undefined : timeRef.current;
+      quickAt.current = at;
+      // The other files in the language go along: when this one fits nowhere (often it is for
+      // another episode, as sources number them differently) the one that fits takes its place.
+      const otherUrls = subtitleUrls
+        .filter((u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u))
+        .slice(0, 4);
+      const others = (
+        await Promise.all(
+          otherUrls.map((u) =>
+            queryClient
+              .fetchQuery(subtitleFile(u))
+              .then((f) => (f.complete && f.cues.length >= 10 ? { url: u, cues: f.cues } : null))
+              .catch(() => null),
+          ),
+        )
+      ).filter((o): o is { url: string; cues: Cue[] } => o !== null);
+      const result = await syncToAudio(
+        serverUrl,
+        baseSrc!,
+        syncCues!,
+        signal,
+        audioIdx,
+        false,
+        false,
+        true,
+        at,
+        undefined,
+        !convert,
+        others.map((o) => o.cues),
+      );
+      const better = result?.alternative !== undefined ? others[result.alternative] : undefined;
+      if (result && better) {
+        mark('subtitle sync (quick): the file on screen fits nowhere, another one fits the audio');
+        queryClient.setQueryData(
+          ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, better.url, convert],
+          { ...result, alternative: undefined },
+        );
+        pickedSub.current = better.url;
+        setSkippedSubs((prev) => new Set(prev).add(activeSub!));
+        return null;
+      }
+      mark(`subtitle sync (quick): ${result ? 'answered' : 'no answer'}`);
+      return result;
+    },
+    enabled: canSync && !knownInSync && activeSub === settledSub && (convert || hasStarted),
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retry: false,
+  });
+  // Only when that could not tell does the film itself get read, clip by clip.
+  const autoSync =
+    canSync &&
+    activeSub === settledSub &&
+    !knownInSync &&
+    settledPlayback &&
+    quickQ.isFetched &&
+    !quickQ.data;
   const syncQ = useQuery({
     queryKey: ['subtitle-sync', serverUrl, baseSrc, activeSub],
     queryFn: async ({ signal }) => {
@@ -1045,8 +1136,8 @@ export function Player({
     retry: false,
   });
   /** Measured on the audio and agreed on by most clips: trusted over every guess. */
-  const syncData = canSync ? syncQ.data : null;
-  const audioTiming: Timing | null = useMemo(
+  const syncData = canSync ? (syncQ.data ?? quickQ.data) : null;
+  const firstTiming: Timing | null = useMemo(
     () =>
       syncData && syncData.confidence >= 0.5
         ? {
@@ -1057,19 +1148,149 @@ export function Player({
         : null,
     [syncData],
   );
+  // The delay is measured again wherever the viewer goes: a subtitle made for another cut is
+  // right at the start and seconds off after the break, or after skipping ahead.
+  const [measured, setMeasured] = useState<{ key: string; list: Measured[] }>({
+    key: '',
+    list: [],
+  });
+  const measuredList = useMemo(
+    () => (measured.key === syncKey ? measured.list : []),
+    [measured, syncKey],
+  );
+  // Lines timed exactly from a subtitle track inside the file: a downloaded file is often a
+  // second off from one line to the next, which one delay cannot put right (lines leaving while
+  // the person still speaks, or the next one coming early). Video times, by the line's own start.
+  const [exact, setExact] = useState<{ key: string; lines: Map<number, [number, number]> }>({
+    key: '',
+    lines: new Map(),
+  });
+  const addExact = useCallback(
+    (r: AudioSync | null | undefined) => {
+      if (!r?.lines?.length) return;
+      setExact((prev) => {
+        const lines = new Map(prev.key === syncKey ? prev.lines : []);
+        for (const [from, start, end] of r.lines!) lines.set(Math.round(from * 100), [start, end]);
+        return { key: syncKey, lines };
+      });
+    },
+    [syncKey],
+  );
+  /** Those of the first answer, then those measured since (newer win). */
+  const exactLines = useMemo(() => {
+    const lines = new Map<number, [number, number]>();
+    for (const [from, start, end] of quickQ.data?.lines ?? [])
+      lines.set(Math.round(from * 100), [start, end]);
+    if (exact.key === syncKey) for (const [k, v] of exact.lines) lines.set(k, v);
+    return lines;
+  }, [quickQ.data, exact, syncKey]);
+  const stretch = stretchOf(time);
+  const askedStretches = useRef(new Set<string>());
+  // Also before (or without) a first answer: each stretch can be measured on its own.
+  const tracking = canSync && !knownInSync && hasStarted;
+  useEffect(() => {
+    if (!tracking || !baseSrc || !syncCues) return;
+    if (measuredList.some((m) => m.stretch === stretch)) return;
+    const asked = `${syncKey}|${stretch}`;
+    if (askedStretches.current.has(asked)) return;
+    const ctrl = new AbortController();
+    // Once the viewer has stayed in this stretch for a moment (not while skipping through).
+    const id = setTimeout(() => {
+      askedStretches.current.add(asked);
+      const at = timeRef.current;
+      // The delay in use just before this stretch: if it differs here, the server finds the cut.
+      const known = timingFrom(firstTiming, measuredList);
+      const prior = known ? offsetAt(known, Math.max(0, at - 50)) : undefined;
+      syncToAudio(
+        serverUrl,
+        baseSrc,
+        syncCues,
+        ctrl.signal,
+        audioIdx,
+        false,
+        false,
+        true,
+        at,
+        prior,
+        !convert,
+      )
+        .then((r) => {
+          if (!r || r.confidence < 0.5) return;
+          addExact(r);
+          const points = measuredFrom(r, at);
+          mark(
+            `subtitle sync (at ${Math.round(at)} s): ${points.map((p) => `${p.offset.toFixed(1)} s from ${Math.round(p.from)} s`).join(', ')}`,
+          );
+          setMeasured((prev) => ({
+            key: syncKey,
+            list: addMeasured(prev.key === syncKey ? prev.list : [], points),
+          }));
+        })
+        .catch(() => {
+          // Left before it answered: try this stretch again when the viewer comes back.
+          if (ctrl.signal.aborted) askedStretches.current.delete(asked);
+        });
+    }, 2000);
+    return () => {
+      clearTimeout(id);
+      ctrl.abort();
+    };
+  }, [
+    tracking,
+    stretch,
+    syncKey,
+    measuredList,
+    firstTiming,
+    serverUrl,
+    baseSrc,
+    syncCues,
+    audioIdx,
+    convert,
+    addExact,
+  ]);
+  const audioTiming: Timing | null = useMemo(
+    () => timingFrom(firstTiming, measuredList),
+    [firstTiming, measuredList],
+  );
+  // After skipping ahead the lines keep showing with the nearest delay measured (a second off at
+  // most after a cut) while the new stretch is measured: hiding them was worse.
   const syncing = autoSync && syncQ.isPending;
   const syncFailed = autoSync && !syncQ.isPending && !audioTiming;
+  // A subtitle that may be out of sync is not shown until the audio has measured it (about half a
+  // minute): lines that appear before people speak are worse than a short wait. Not for one that
+  // is known to fit (made for this file, inside it, or measured before), and never for long.
+  const [syncWaitOverFor, setSyncWaitOverFor] = useState<string | null>(null);
+  useEffect(() => {
+    if (!hasStarted || !baseSrc) return;
+    const id = setTimeout(() => setSyncWaitOverFor(baseSrc), SYNC_HOLD_MS);
+    return () => clearTimeout(id);
+  }, [hasStarted, baseSrc]);
+  const syncWaitOver = syncWaitOverFor === baseSrc;
+  // A track inside the file, when the subtitle can be fitted to it, answers at once.
+  const refTiming = useMemo(() => {
+    const cues = cuesQ.data?.cues;
+    const ref = refQ.data?.cues;
+    return cues?.length && ref?.length && !activeInFile ? alignTiming(ref, cues) : null;
+  }, [cuesQ.data, refQ.data, activeInFile]);
+  const holdSubs = holdSubtitles({
+    canSync,
+    knownInSync,
+    audioTiming: Boolean(audioTiming),
+    trackTiming: Boolean(refTiming),
+    syncFailed,
+    syncErrored: syncQ.isError,
+    waitOver: syncWaitOver,
+  });
 
   const autoTiming: Timing = useMemo(() => {
     const cues = cuesQ.data?.cues;
     if (!cues?.length || activeInFile) return NO_TIMING;
     if (audioTiming) return audioTiming;
-    const ref = refQ.data?.cues;
     const info = activeSub ? subtitleLangs.meta.get(activeSub) : undefined;
     const scale = fpsScale(info?.fps, videoFile.fps);
     return (
       // 1. measured against a track inside the file;
-      (ref && alignTiming(ref, cues)) ??
+      refTiming ??
       // 2. from the frame rates (the subtitle's is known from OpenSubtitles);
       (scale ? { scale, offset: 0 } : null) ??
       // 3. made for this file / release: leave it alone;
@@ -1080,7 +1301,7 @@ export function Player({
     );
   }, [
     cuesQ.data,
-    refQ.data,
+    refTiming,
     activeInFile,
     activeSub,
     subtitleLangs,
@@ -1171,9 +1392,21 @@ export function Player({
           ? 'extracting'
           : null;
 
+  // The lines timed exactly (from a track inside the file) at their own times: put in the
+  // subtitle's clock with the timing in use, so the delay set by hand still moves them too.
+  const shownCues = useMemo(() => {
+    const cues = cuesQ.data?.cues;
+    if (!cues?.length || !exactLines.size) return cues;
+    return cues
+      .map((c) => {
+        const at = exactLines.get(Math.round(c.start * 100));
+        return at ? { ...c, start: cueTime(at[0], timing), end: cueTime(at[1], timing) } : c;
+      })
+      .sort((a, b) => a.start - b.start);
+  }, [cuesQ.data, exactLines, timing]);
   useEffect(() => {
     // Shown at once with the best timing known; the audio sync refines it when it lands.
-    const cues: Cue[] | undefined = activeSub ? cuesQ.data?.cues : undefined;
+    const cues: Cue[] | undefined = activeSub ? shownCues : undefined;
     if (!cues?.length) {
       const id = requestAnimationFrame(() => setCueText(null));
       return () => cancelAnimationFrame(id);
@@ -1183,7 +1416,9 @@ export function Player({
     const tick = () => {
       const at = video.current?.currentTime ?? null;
       const text =
-        at === null ? null : (cueAt(cues, cueTime(at, timing, subtitleDelay))?.text ?? null);
+        at === null || holdSubs
+          ? null
+          : (cueAt(cues, cueTime(at, timing, subtitleDelay))?.text ?? null);
       if (text !== last) {
         last = text;
         setCueText(text);
@@ -1192,7 +1427,7 @@ export function Player({
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [cuesQ.data, activeSub, subtitleDelay, timing]);
+  }, [shownCues, activeSub, subtitleDelay, timing, holdSubs]);
 
   // Audio tracks: the ones inside the file, or those an HLS source offers itself.
   const fileAudio = baseSrc && !isHlsUrl(baseSrc) ? (mediaQ.data?.audio ?? []) : null;
@@ -1258,6 +1493,60 @@ export function Player({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file that failed
   }, [syncFailed, activeSub]);
 
+  // The quick look found no delay at all for this file: it may be for another episode (sources
+  // number episodes differently, and the file that worked for one source is tried first on the
+  // next). The other files in the language are fitted to the same audio, which takes seconds as
+  // it has already been read, and the first that fits takes its place, already in sync. A file
+  // that fits nowhere fits no other file's audio either: measured, another episode's subtitles
+  // never had four windows agree.
+  const otherFilesFor = useRef<string | null>(null);
+  const quickFound = quickQ.isFetched ? Boolean(quickQ.data) : null;
+  useEffect(() => {
+    if (quickFound !== false || !canSync || !activeSub || !baseSrc) return;
+    const of = `${baseSrc}|${activeSub}`;
+    if (otherFilesFor.current === of) return;
+    otherFilesFor.current = of;
+    const others = subtitleUrls.filter(
+      (u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u),
+    );
+    if (!others.length) return;
+    const ctrl = new AbortController();
+    const at = convert ? undefined : quickAt.current;
+    void (async () => {
+      for (const url of others) {
+        const file = await queryClient.fetchQuery(subtitleFile(url)).catch(() => null);
+        if (ctrl.signal.aborted) return;
+        if (!file?.complete || file.cues.length < 10) continue;
+        const fit = await syncToAudio(
+          serverUrl,
+          baseSrc,
+          file.cues,
+          ctrl.signal,
+          audioIdx,
+          false,
+          false,
+          true,
+          at,
+          undefined,
+          !convert,
+        ).catch(() => null);
+        if (ctrl.signal.aborted) return;
+        if (fit && fit.confidence >= 0.5) {
+          mark('subtitle sync: the file on screen fits nowhere, another one fits the audio');
+          queryClient.setQueryData(
+            ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, url, convert],
+            fit,
+          );
+          pickedSub.current = url;
+          setSkippedSubs((prev) => new Set(prev).add(activeSub));
+          return;
+        }
+      }
+    })();
+    return () => ctrl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file that found nothing
+  }, [quickFound, activeSub, baseSrc]);
+
   /** Line the subtitles up with the film's audio, now (the button next to CC). */
   const [syncBusy, setSyncBusy] = useState(false);
   const syncAvailable =
@@ -1289,10 +1578,46 @@ export function Player({
           staleTime: 0,
           retry: false,
         });
-      let result = await measure(false);
-      // Still unsure: the viewer asked, so it is worth listening to more of the film.
-      if (!result || result.confidence < 0.5) result = await measure(true);
-      if (result && result.confidence >= 0.5) setSync(syncKey, result);
+      // First the stretch where the viewer is (what is already converted, or else read from the
+      // file), looking further away too when nothing fits nearby.
+      const at = video.current?.currentTime ?? 0;
+      let result = await syncToAudio(
+        serverUrl,
+        baseSrc,
+        syncCues,
+        undefined,
+        audioIdx,
+        true,
+        false,
+        true,
+        at,
+        audioTiming ? offsetAt(audioTiming, Math.max(0, at - 50)) : undefined,
+        !convert,
+      ).catch(() => null);
+      if (result && result.confidence >= 0.5) {
+        // What the viewer asked for wins over any earlier answer for this part of the film;
+        // with nothing measured yet, it is the timing of the whole film.
+        if (!firstTiming) {
+          queryClient.setQueryData(key, result);
+          queryClient.setQueryData(
+            ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, activeSub, convert],
+            result,
+          );
+        }
+        addExact(result);
+        const points = measuredFrom(result, at);
+        setMeasured((prev) => ({
+          key: syncKey,
+          list: addMeasured(prev.key === syncKey ? prev.list : [], points),
+        }));
+      } else {
+        result = await measure(false);
+        // Still unsure: the viewer asked, so it is worth listening to more of the film.
+        if (!result || result.confidence < 0.5) result = await measure(true);
+        // Kept for next time only when measured over the whole film: what fits here may not
+        // fit the start (a subtitle made for another cut).
+        if (result && result.confidence >= 0.5) setSync(syncKey, result);
+      }
       const sure = Boolean(result && result.confidence >= 0.5);
       setNotice(t(sure ? 'player.syncDone' : 'player.syncUnsure'));
       return sure;

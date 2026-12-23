@@ -26,14 +26,26 @@ import { config } from './config.ts';
 import { normalizeInfoHash, pickFile, TorrentEngine } from './engine.ts';
 import { StreamError } from './errors.ts';
 import { hashUrl } from './hash.ts';
-import { HlsManager } from './hls.ts';
+import { HlsManager, QUICK_MAX_SEGMENTS } from './hls.ts';
 import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
 import { log } from './log.ts';
 import { assertPublicUrl } from './netguard.ts';
 import { ffmpegPath, mimeOf, probe, type MediaInfo } from './media.ts';
 import { serveRemote } from './remote.ts';
 import { SubtitleExtractor } from './subs.ts';
-import { syncSubtitles, type Cue } from './sync.ts';
+import {
+  quickSync,
+  quickSyncDirect,
+  REF_MIN_SEC,
+  refAnswer,
+  refCuesOf,
+  syncSubtitles,
+  type Cue,
+} from './sync.ts';
+
+const SEG = config.hls.segmentSeconds;
+/** The lines of the file's own track are looked at from a little before where the viewer is. */
+const REF_BEFORE_SEC = 10;
 
 const VERSION = '1.0.0';
 const engine = new TorrentEngine();
@@ -339,19 +351,31 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
     audio?: unknown;
     thorough?: unknown;
     fast?: unknown;
+    quick?: unknown;
+    direct?: unknown;
+    at?: unknown;
+    prior?: unknown;
+    alternatives?: unknown;
   };
   const input = await hlsInput(typeof body.src === 'string' ? body.src : null);
-  const cues = (Array.isArray(body.cues) ? body.cues : [])
-    .filter(
-      (c): c is Cue =>
-        Array.isArray(c) &&
-        typeof c[0] === 'number' &&
-        typeof c[1] === 'number' &&
-        Number.isFinite(c[0]) &&
-        c[1] > c[0],
-    )
-    .slice(0, 20_000);
+  const cuesOf = (list: unknown): Cue[] =>
+    (Array.isArray(list) ? list : [])
+      .filter(
+        (c): c is Cue =>
+          Array.isArray(c) &&
+          typeof c[0] === 'number' &&
+          typeof c[1] === 'number' &&
+          Number.isFinite(c[0]) &&
+          c[1] > c[0],
+      )
+      .slice(0, 20_000);
+  const cues = cuesOf(body.cues);
   if (cues.length < 10) throw new StreamError('bad_cues', 400, 'Not enough subtitle lines');
+  // The other files in the language, for when these subtitles fit nowhere (another episode).
+  const alternatives = (Array.isArray(body.alternatives) ? body.alternatives : [])
+    .slice(0, 4)
+    .map(cuesOf)
+    .filter((c) => c.length >= 10);
   if (!ffmpegPath) throw new StreamError('no_ffmpeg', 501, 'ffmpeg is not available');
   const info = await probe(input, 45_000);
   if (!info.durationSec || !info.audio.length)
@@ -363,6 +387,96 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
   });
   const audio = Number(body.audio);
   const track = Number.isInteger(audio) && audio > 0 && audio < info.audio.length ? audio : 0;
+  if (body.quick === true) {
+    // From what the converter has already written. Where little is said (an opening with
+    // music) a short stretch does not settle it: look again with more as it comes, up to four
+    // minutes of the film.
+    const until = Date.now() + 150_000;
+    let tried = 0;
+    const noSessionUntil = Date.now() + 25_000;
+    const at = Number(body.at);
+    const where = Number.isFinite(at) && at >= 0 ? at : undefined;
+    const prior =
+      typeof body.prior === 'number' && Number.isFinite(body.prior) ? body.prior : undefined;
+    for (;;) {
+      if (abort.signal.aborted) throw new Error('aborted');
+      const session = await hls.get(HlsManager.keyOf(input, track));
+      // A video that is not being converted (played as it is) has nothing on disk to listen
+      // to: the stretch is read from the file.
+      if (!session && (body.direct === true || Date.now() > noSessionUntil)) {
+        const result = await quickSyncDirect(
+          input,
+          where ?? 0,
+          cues,
+          info.durationSec,
+          abort.signal,
+          track,
+          body.thorough === true,
+          prior,
+          info.subtitles.find((t) => !t.forced)?.index ?? null,
+          alternatives,
+        );
+        return sendJson(res, 200, { result });
+      }
+      const run = session?.convertedRun(where);
+      // A subtitle track inside the file, written by the converter for the same stretch, gives
+      // the timing exactly and from less than a minute: tried first.
+      // Only around where the viewer is (the answer holds from there on): a stretch converted
+      // further on may already be past a cut.
+      const lookFrom = run ? Math.max(run.startSec, (where ?? run.startSec) - REF_BEFORE_SEC) : 0;
+      const runEnd = run ? run.startSec + run.files.length * SEG : 0;
+      const ref = session && run ? refCuesOf(session.refVtt()) : [];
+      // The file has its own track here: it alone decides (the audio blends the two delays
+      // around a cut, and gives no line its exact time).
+      const ownTrack = ref.filter(([s]) => s >= lookFrom && s < runEnd).length >= 10;
+      if (session && run && runEnd - lookFrom >= REF_MIN_SEC) {
+        const answer = refAnswer(cues, ref, lookFrom, runEnd);
+        if (answer) {
+          log(
+            `sync: quick, ${answer.offset.toFixed(2)} s from the file's own subtitles${answer.parts ? ` (${answer.parts.map((p) => `${p.offset.toFixed(2)} from ${p.from}`).join(', ')})` : ''}, ${answer.lines.length} lines, ${lookFrom}-${runEnd} s`,
+          );
+          return sendJson(res, 200, {
+            result: { scale: 1, confidence: 0.9, windows: run.files.length, ...answer },
+          });
+        }
+        // The file's own track fits another of the files offered: that one is for this video.
+        for (const [i, alt] of alternatives.entries()) {
+          const other = refAnswer(alt, ref, lookFrom, runEnd);
+          if (!other) continue;
+          log(
+            `sync: quick, file ${i + 1} of the others fits the file's own subtitles: ${other.offset.toFixed(2)} s`,
+          );
+          return sendJson(res, 200, {
+            result: {
+              scale: 1,
+              confidence: 0.9,
+              windows: run.files.length,
+              alternative: i,
+              ...other,
+            },
+          });
+        }
+      }
+      // From a minute on (enough to settle a clear delay), each 18 s up to a minute and a half
+      // (what the early fit looks at), then each half minute.
+      if (!ownTrack && run && run.files.length >= Math.max(10, tried + (tried < 16 ? 3 : 5))) {
+        const result = await quickSync(
+          run.files,
+          run.startSec,
+          cues,
+          info.durationSec,
+          abort.signal,
+          body.thorough === true,
+          prior,
+          alternatives,
+        );
+        if (result || run.files.length >= QUICK_MAX_SEGMENTS) return sendJson(res, 200, { result });
+        tried = run.files.length;
+      }
+      if (Date.now() > until) return sendJson(res, 200, { result: null });
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
   const result = await syncSubtitles(input, cues, info.durationSec, abort.signal, track, {
     surround: info.audio[track]!.channels >= 6,
     thorough: body.thorough === true,

@@ -14,7 +14,6 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import net from 'node:net';
-import { Readable } from 'node:stream';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { parseRange } from './http.ts';
@@ -176,26 +175,117 @@ export async function localUrl(target: string, background = false): Promise<stri
 
 /**
  * What the link gives this computer is small (a few MB/s) and everything reading from it shares
- * it. What is being watched comes first: while a video is being read, readers marked as
- * background (subtitle sync, subtitle extraction) share `BACKGROUND_BPS`, and get everything
- * when nothing is being watched.
+ * it. What is being watched comes first: while a video is being read and is running low,
+ * readers marked as background (subtitle sync, subtitle extraction) share `BACKGROUND_BPS`;
+ * when it has plenty buffered, or nothing is being watched, they take what they can.
  */
-const BACKGROUND_BPS = 1024 * 1024;
+const BACKGROUND_BPS = 2 * 1024 * 1024;
+/** While the video being watched has plenty buffered: the background gets what the line gives. */
+const BACKGROUND_FREE_BPS = 8 * 1024 * 1024;
 let watching = 0;
 let backgroundFree = 0;
-async function backgroundTurn(bytes: number): Promise<void> {
-  if (watching === 0) return;
-  const at = Math.max(Date.now(), backgroundFree);
-  backgroundFree = at + (bytes / BACKGROUND_BPS) * 1000;
+let needsTheLine: () => boolean = () => false;
+/** Tells this file whether the video being watched is running low (set by the converter). */
+export const setPlaybackProbe = (probe: () => boolean) => void (needsTheLine = probe);
+/** Readers marked as background that are reading right now (subtitle sync, extraction). */
+let backgroundActive = 0;
+/**
+ * While a background reader is working and the video has plenty buffered, the conversion of the
+ * video (which reads the file at twice its speed, for the whole film) leaves it room: playing
+ * needs about 1 MB/s, so the conversion takes 1.5 and the rest goes to the reader.
+ */
+const VIDEO_SHARED_BPS = 1.5 * 1024 * 1024;
+let videoFree = 0;
+async function videoTurn(bytes: number): Promise<void> {
+  if (backgroundActive === 0 || needsTheLine()) return;
+  const at = Math.max(Date.now(), videoFree);
+  videoFree = at + (bytes / VIDEO_SHARED_BPS) * 1000;
   const wait = at - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+}
+async function backgroundTurn(bytes: number): Promise<void> {
+  if (watching === 0) return;
+  const rate = needsTheLine() ? BACKGROUND_BPS : BACKGROUND_FREE_BPS;
+  const at = Math.max(Date.now(), backgroundFree);
+  backgroundFree = at + (bytes / rate) * 1000;
+  const wait = at - Date.now();
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+}
+
+/**
+ * A debrid server gives one connection about 1.6 MB/s and several together about twice that
+ * (measured: 48 MB took 30 s on one connection and 14 s on two or more). A long read is
+ * therefore fetched in pieces, a few at a time, and handed on in order. A read that stops
+ * after a few hundred KB (ffmpeg jumping about in the file) never gets past the first, small
+ * pieces, so nothing is wasted on it.
+ */
+const PIECE_BYTES = 2 * 1024 * 1024;
+const LANES = 3;
+/** Until this much has been read, one small piece at a time. */
+const RAMP_BYTES = 2 * 1024 * 1024;
+
+class NoRange extends Error {}
+
+export async function* pieces(
+  target: string,
+  from: number,
+  to: number,
+  signal: AbortSignal,
+  fetcher: typeof fetch = fetch,
+): AsyncGenerator<Buffer> {
+  const get = async (a: number, b: number): Promise<Buffer> => {
+    const res = await fetcher(target, {
+      headers: { Range: `bytes=${a}-${b}` },
+      redirect: 'manual',
+      signal,
+    });
+    if (res.status !== 206) {
+      void res.body?.cancel().catch(() => {});
+      throw new NoRange(`status ${res.status}`);
+    }
+    return Buffer.from(await res.arrayBuffer());
+  };
+  const queue: Promise<Buffer>[] = [];
+  let next = from;
+  let delivered = 0;
+  let count = 0;
+  const fill = () => {
+    const lanes = delivered < RAMP_BYTES ? 1 : LANES;
+    while (queue.length < lanes && next <= to) {
+      const size = delivered < RAMP_BYTES ? (256 * 1024) << Math.min(3, count) : PIECE_BYTES;
+      count++;
+      const a = next;
+      const b = Math.min(to, a + size - 1);
+      next = b + 1;
+      const p = get(a, b);
+      p.catch(() => {});
+      queue.push(p);
+    }
+  };
+  fill();
+  try {
+    while (queue.length) {
+      const buf = await queue.shift()!;
+      delivered += buf.length;
+      fill();
+      yield buf;
+    }
+  } finally {
+    queue.length = 0;
+  }
 }
 
 /** Waits until `res` can take more, or is gone. */
 const drained = (res: ServerResponse) =>
   new Promise<void>((resolve) => {
-    res.once('drain', resolve);
-    res.once('close', resolve);
+    // Each wait takes its listeners away again, or a long answer piles them up.
+    const done = () => {
+      res.off('drain', done);
+      res.off('close', done);
+      resolve();
+    };
+    res.once('drain', done);
+    res.once('close', done);
   });
 
 async function send(res: ServerResponse, buf: Buffer): Promise<void> {
@@ -239,32 +329,27 @@ export async function serveRemote(
   const ctrl = new AbortController();
   res.once('close', () => ctrl.abort());
   try {
-    const up = await fetch(remote.target, {
-      headers: { Range: `bytes=${pos}-${end}` },
-      redirect: 'manual',
-      signal: ctrl.signal,
-    });
-    if (up.status !== 206 || !up.body) {
-      // The link no longer works: drop what was kept, so the next read starts afresh.
-      void up.body?.cancel().catch(() => {});
-      forgetRemote(remote.target);
-      return void res.destroy();
-    }
     const background = /[?&]bg=1\b/.test(req.url ?? '');
-    if (!background) watching++;
+    if (background) backgroundActive++;
+    else watching++;
     try {
-      for await (const chunk of Readable.fromWeb(up.body) as AsyncIterable<Buffer>) {
+      for await (const chunk of pieces(remote.target, pos, end, ctrl.signal)) {
         if (background) await backgroundTurn(chunk.length);
+        else await videoTurn(chunk.length);
         await send(res, chunk);
         if (res.destroyed) break;
       }
       res.end();
     } finally {
-      if (!background) watching--;
+      if (background) backgroundActive--;
+      else watching--;
     }
   } catch (err) {
+    // The link no longer works: drop what was kept, so the next read starts afresh.
+    if (err instanceof NoRange) forgetRemote(remote.target);
     // ffmpeg closes connections all the time (it reads a little, then jumps): that's normal.
-    if (!ctrl.signal.aborted) log(`remote ${id.slice(0, 8)}: ${String(err)}`);
+    if (!ctrl.signal.aborted && !(err instanceof NoRange))
+      log(`remote ${id.slice(0, 8)}: ${String(err)}`);
     res.destroy();
   }
 }
