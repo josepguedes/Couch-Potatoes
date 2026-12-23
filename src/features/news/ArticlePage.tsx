@@ -259,7 +259,7 @@ export function ArticlePage() {
           )}
 
           {item && (
-            <div className="aspect-video w-full overflow-hidden rounded-2xl">
+            <div className="relative aspect-video w-full overflow-hidden rounded-2xl">
               {hero.src ? (
                 <LoadingImage
                   src={hero.src}

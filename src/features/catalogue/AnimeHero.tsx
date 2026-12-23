@@ -10,10 +10,10 @@ import { useI18n } from '@/i18n/i18n';
 import { useNow } from '@/lib/clock';
 import { LIVE_MS, useTv } from '@/lib/tmdb/hooks';
 import { onPhone } from '@/lib/phone';
+import { heroImage } from '@/lib/tmdb/images';
 import { titleOf, yearOf, type Episode, type MediaSummary } from '@/lib/tmdb/types';
 import { InfoDialog } from './InfoDialog';
 import { Rating } from './PosterCard';
-import { slideImage } from './slideImage';
 
 const SLIDE_MS = 5000;
 
@@ -145,7 +145,7 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
       onMouseLeave={() => setPaused(false)}
     >
       {items.map((m, i) => {
-        const image = slideImage(m);
+        const image = heroImage(m);
         return (
           image && (
             <div
@@ -157,20 +157,20 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
             >
               <LoadingImage
                 {...image}
-                potato="size-16"
+                potato="phone:hidden size-16"
                 alt=""
                 fetchPriority={i === 0 ? 'high' : 'low'}
                 loading={i === 0 ? 'eager' : 'lazy'}
-                className={`phone:max-md:object-top size-full object-cover object-[65%_center] transition-transform duration-[6000ms] ease-out sm:object-top ${
-                  i === index ? 'phone:scale-100 scale-110' : 'scale-100'
+                className={`size-full object-cover object-[65%_center] transition-transform duration-[6000ms] ease-out sm:object-top ${
+                  i === index ? 'scale-110' : 'scale-100'
                 }`}
               />
             </div>
           )
         );
       })}
-      <div className="from-bg via-bg/50 phone:max-md:from-20% phone:max-md:via-bg/75 phone:max-md:via-55% phone:max-md:to-85% absolute inset-0 bg-gradient-to-t to-transparent" />
-      <div className="from-bg via-bg/60 phone:max-md:hidden absolute inset-0 bg-gradient-to-r to-transparent" />
+      <div className="from-bg via-bg/50 absolute inset-0 bg-gradient-to-t to-transparent" />
+      <div className="from-bg via-bg/60 absolute inset-0 bg-gradient-to-r to-transparent" />
       {/* A tint of the page's colour, so it doesn't look like the movie carousel. */}
       <div className="from-accent/25 absolute inset-0 bg-gradient-to-br via-transparent to-fuchsia-600/25 mix-blend-soft-light" />
       <span
@@ -180,7 +180,7 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
         アニメ
       </span>
 
-      <div className="phone:max-md:portrait:min-h-(--hero) relative flex min-h-[64svh] items-end px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 [@media(max-height:500px)]:pt-8 [@media(max-height:500px)]:pb-12">
+      <div className="relative flex min-h-[64svh] items-end px-4 pt-24 pb-14 sm:min-h-[68svh] sm:pb-16 lg:min-h-[74svh] lg:px-8 lg:pb-20 [@media(max-height:500px)]:pt-8 [@media(max-height:500px)]:pb-12">
         <div key={item.id} className="flex max-w-2xl animate-[cp-rise_.7s_ease-out] flex-col gap-3">
           <p className="text-accent flex items-center gap-2 text-xs font-bold tracking-[0.25em] uppercase">
             <span aria-hidden className="bg-accent h-px w-8" />
@@ -195,7 +195,7 @@ export function AnimeHero({ items }: { items: MediaSummary[] }) {
             <Rating value={item.vote_average} />
             <span>{yearOf(item)}</span>
           </div>
-          <p className="text-text/90 phone:max-md:line-clamp-2 phone:[@media(max-height:620px)]:hidden line-clamp-3 max-w-xl text-sm sm:text-base [@media(max-height:500px)]:hidden">
+          <p className="text-text/90 line-clamp-3 max-w-xl text-sm sm:text-base [@media(max-height:500px)]:hidden">
             {item.overview}
           </p>
           <EpisodeStatus id={item.id} />

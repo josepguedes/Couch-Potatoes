@@ -76,7 +76,7 @@ export function PhoneTabs() {
   return (
     <nav
       aria-label={t('nav.main')}
-      className="bg-bg fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 pb-(--tabs-gap)"
+      className="bg-bg fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 pb-[env(safe-area-inset-bottom)]"
     >
       {TABS.map((tab) => (
         <NavLink
@@ -89,7 +89,7 @@ export function PhoneTabs() {
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           className={({ isActive }) =>
-            `flex h-13 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-[color,transform] active:scale-90 ${
+            `flex h-14 flex-col items-center justify-center gap-1 text-[11px] font-semibold transition-[color,transform] active:scale-90 ${
               isActive ? 'text-accent' : 'text-muted'
             }`
           }

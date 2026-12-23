@@ -103,6 +103,7 @@ function Details({ details, kind }: { details: MovieDetails | TvDetails; kind: M
         {backdrop && (
           <LoadingImage
             src={backdrop}
+            potato="phone:hidden size-8"
             alt=""
             fetchPriority="high"
             className="phone:max-md:h-[75vw] phone:max-md:opacity-100 absolute inset-0 size-full object-cover object-top opacity-40"

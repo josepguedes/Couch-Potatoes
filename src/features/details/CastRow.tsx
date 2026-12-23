@@ -9,7 +9,10 @@ import { onPhone } from '@/lib/phone';
 function Face({ p, className }: { p: CastMember; className: string }) {
   const img = tmdbImage(p.profile_path, 'w185');
   return img ? (
-    <LoadingImage src={img} alt="" loading="lazy" className={`${className} object-cover`} />
+    // Its own box: the potato shown while it loads stays inside the picture.
+    <span className={`relative block overflow-hidden ${className}`}>
+      <LoadingImage src={img} alt="" loading="lazy" className="size-full object-cover" />
+    </span>
   ) : (
     <div className={`${className} bg-surface-2 text-muted grid place-items-center font-semibold`}>
       {initials(p.name)}

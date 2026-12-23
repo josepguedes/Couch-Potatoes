@@ -564,11 +564,6 @@ html.on-phone {
   --clear: min(1.625rem, env(safe-area-inset-top));
   --row: calc(3.25rem - min(0.5rem, env(safe-area-inset-top)));
   --bar: calc(env(safe-area-inset-top) + var(--clear) + var(--row));
-  --tabs-gap: max(0px, env(safe-area-inset-bottom) - 0.5rem);
-  --tabs: calc(3.25rem + var(--tabs-gap));
-  /* The top of a page: the screen between the bars, with a peek at what comes next. Never
-     taller than its poster is, which would cut the sides off. */
-  --hero: clamp(24rem, 100svh - var(--bar) - var(--tabs) - 4.5rem, 152vw);
   /* Takes a page's top picture up to the bar. The bar stays fixed, solid and as wide as the
      screen: iOS then paints its colour behind the clock instead of blurring the page there. */
   --under-bar: -2rem;
