@@ -27,16 +27,10 @@ export const webPlayerEnabled =
 export const homePath = webPlayerEnabled ? '/home' : '/';
 
 const RELEASES = 'https://github.com/josepguedes/Couch-Potatoes/releases/latest/download';
-/** For trying the phone files before a real release: VITE_PHONE_TAG=desktop-vX.Y.Z-test. */
-const PHONE_RELEASES = import.meta.env.VITE_PHONE_TAG
-  ? `https://github.com/josepguedes/Couch-Potatoes/releases/download/${import.meta.env.VITE_PHONE_TAG}`
-  : RELEASES;
 export const DOWNLOAD_URLS = {
   macArm: `${RELEASES}/Couch-Potatoes-mac-arm64.dmg`,
   macIntel: `${RELEASES}/Couch-Potatoes-mac-x64.dmg`,
   windows: `${RELEASES}/Couch-Potatoes-windows-x64.exe`,
-  android: `${PHONE_RELEASES}/Couch-Potatoes-android.apk`,
-  ios: `${PHONE_RELEASES}/Couch-Potatoes-ios.ipa`,
 } as const;
 
 /**

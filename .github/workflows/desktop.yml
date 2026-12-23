@@ -1,7 +1,7 @@
 name: Desktop app
 
-# Builds the Mac (Apple Silicon + Intel) and Windows installers plus the Android .apk and the
-# iPhone .ipa, then publishes one GitHub Release with generated notes and the files; only the 2 newest
+# Builds the Mac (Apple Silicon + Intel) and Windows installers, then publishes one
+# GitHub Release with generated notes (what was added) and the three files; only the 2 newest
 # releases (and tags) are kept.
 # Run it from the Actions tab (pick a version like v0.1.0), or push a tag `desktop-v*`.
 on:
@@ -160,72 +160,9 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
 
-  # Phone apps. They are a shell around the live site, so they never block the desktop release.
-  android:
-    name: Android app
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24 # the Capacitor CLI needs 24 or newer
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Install
-        run: npm ci
-      - name: Sync the web side
-        run: npx cap sync android
-      - name: Build the app
-        working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --console=plain > ../build.log 2>&1 || { grep -E -A12 "What went wrong" ../build.log | head -n 30 | sed 's/^/::error::/'; exit 1; }
-      - name: Name the file
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk Couch-Potatoes-android.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: android
-          path: Couch-Potatoes-android.apk
-          if-no-files-found: error
-
-  ios:
-    name: iPhone app
-    runs-on: macos-latest
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 24 # the Capacitor CLI needs 24 or newer
-      - name: Install
-        run: npm ci
-      - name: Sync the web side
-        run: npx cap sync ios
-      - name: Build the app (unsigned, AltStore or SideStore signs it on the phone)
-        run: |
-          xcodebuild -project ios/App/App.xcodeproj -scheme App -configuration Release \
-            -sdk iphoneos -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build \
-            > build.log 2>&1 || { grep -E "error|Error|FAILED" build.log | tail -n 25 | sed 's/^/::error::/'; exit 1; }
-      - name: Pack the .ipa
-        run: |
-          mkdir Payload
-          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
-          zip -qry Couch-Potatoes-ios.ipa Payload
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ios
-          path: Couch-Potatoes-ios.ipa
-          if-no-files-found: error
-
   release:
     name: Publish the release
-    needs: [build, android, ios]
-    # A phone build that fails must not hold back the desktop release.
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: build
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
@@ -244,7 +181,7 @@ jobs:
             [ -n "$prev" ] && range="$prev..HEAD"
             git log "$range" --no-merges --pretty='- %s' | grep -vi '^- \(Merge\|Revert\|Release\)' | head -n 30 || true
             echo
-            echo "Mac: open the .dmg and drag the app to Applications. Windows: run the .exe. Android: open the .apk. iPhone: add our source in SideStore or AltStore (see the Download page); it must be renewed every 7 days. If the app is already installed, use the Update button inside it."
+            echo "Mac: open the .dmg and drag the app to Applications. Windows: run the .exe. If the app is already installed, use the Update button inside it."
           } > notes.md
           cat notes.md
       - uses: actions/download-artifact@v4
