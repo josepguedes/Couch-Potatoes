@@ -560,17 +560,23 @@ html.cp-idle .cp-lights * {
 /* On a phone the site behaves like an app: no page bounce, no copy menu on long presses. */
 html.on-phone {
   --bar: calc(3.25rem + env(safe-area-inset-top));
-  /* Takes a page's top picture up to the bar. The bar is always solid: iOS blurs whatever is
-     behind the clock, and over a picture that shows. */
+  /* Takes a page's top picture up to the bar. The bar stays fixed, solid and as wide as the
+     screen: iOS then paints its colour behind the clock instead of blurring the page there. */
   --under-bar: -2rem;
   scrollbar-width: none;
   overscroll-behavior-y: none;
+  /* Scrolling only: no zoom with two fingers or a double tap. */
+  touch-action: pan-x pan-y;
   -webkit-text-size-adjust: 100%;
 }
 /* Blurring what is behind is redrawn on every move of the finger: costly on a phone. */
 html.on-phone [class*='backdrop-blur'] {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+/* Safari zooms into a text box with smaller letters than this. */
+html.on-phone :is(input, textarea) {
+  font-size: max(16px, 1em);
 }
 html.on-phone::-webkit-scrollbar {
   display: none;
