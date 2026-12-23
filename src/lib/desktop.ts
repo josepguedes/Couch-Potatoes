@@ -6,10 +6,15 @@ export const inDesktopApp =
 export const inMobileApp =
   typeof navigator !== 'undefined' && /CouchPotatoesMobile/.test(navigator.userAgent);
 
-/** Added to the home screen of a phone or computer (the page opens as an app, not a tab). */
+/**
+ * The site added to the home screen of a phone or tablet (it opens as an app, not a tab), or the
+ * phone app. On a computer this is never true, even if the site is installed from the browser:
+ * computers use the desktop app, so the player stays off there.
+ */
 export const inInstalledApp =
   inMobileApp ||
   (typeof window !== 'undefined' &&
+    detectPhone(navigator.userAgent, navigator.maxTouchPoints) !== null &&
     (window.matchMedia?.('(display-mode: standalone)').matches === true ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true));
 
@@ -17,8 +22,8 @@ export const inInstalledApp =
 export const newsEnabled = !inDesktopApp;
 
 /**
- * Watching on the website is paused during the beta: the player works in the desktop app
- * only. Nothing is removed; set VITE_WEB_PLAYER=on to bring it back (e.g. while developing).
+ * Watching on the website is paused during the beta: the player works in the desktop app and
+ * in the site installed on a phone, not in a browser tab. Nothing is removed; set VITE_WEB_PLAYER=on to bring it back (e.g. while developing).
  */
 export const webPlayerEnabled =
   inDesktopApp || inInstalledApp || import.meta.env.VITE_WEB_PLAYER === 'on';
