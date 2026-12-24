@@ -43,6 +43,21 @@ async function getList(event) {
 /** A piece of the site that no longer exists may be answered with a page: that is not a copy to keep. */
 const isPiece = (res) => res.ok && !/text\/html/.test(res.headers.get('content-type') ?? '');
 
+/**
+ * A page opened before an update asks for a piece that is gone. Given this in its place, it opens
+ * itself again with the new version (once: the time is shared with src/lib/chunks.ts) instead of
+ * showing an error. This also reaches pages older than that file.
+ */
+const reopen = (missing) =>
+  new Response(
+    `const last = Number(sessionStorage.getItem('cp.reloadedAt') ?? 0);
+if (Date.now() - last < 30000) throw new Error('Failed to fetch dynamically imported module: ${missing}');
+sessionStorage.setItem('cp.reloadedAt', String(Date.now()));
+location.reload();
+await new Promise(() => {});`,
+    { headers: { 'Content-Type': 'text/javascript', 'Cache-Control': 'no-store' } },
+  );
+
 self.addEventListener('install', () => self.skipWaiting());
 
 self.addEventListener('activate', (event) => {
@@ -96,7 +111,12 @@ self.addEventListener('fetch', (event) => {
                 const copy = res.clone();
                 void caches.open(VERSION).then((c) => c.put(req, copy));
               }
-              return res;
+              const gone = res.status === 404 || (res.ok && !isPiece(res));
+              return gone &&
+                req.destination === 'script' &&
+                /^\/assets\/[\w.-]+\.js$/.test(url.pathname)
+                ? reopen(url.pathname)
+                : res;
             }),
       ),
     );

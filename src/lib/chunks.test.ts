@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { isMissingPiece, piece } from './chunks';
+import { entryOf, isMissingPiece, piece } from './chunks';
 
 const site = (reloadedAt: number | null, onLine = true) => {
   const reload = vi.fn();
@@ -38,6 +38,13 @@ describe('pieces of the site', () => {
     reload = site(null, false);
     await expect(piece(gone)()).rejects.toThrow('module script');
     expect(reload).not.toHaveBeenCalled();
+  });
+
+  it('tells one version from another by the file it starts from', () => {
+    expect(entryOf('<script type="module" src="/assets/index-Ab_1-x.js"></script>')).toBe(
+      '/assets/index-Ab_1-x.js',
+    );
+    expect(entryOf('<html>offline</html>')).toBeNull();
   });
 
   it('knows the message of each browser', () => {

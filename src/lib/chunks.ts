@@ -54,3 +54,42 @@ export function piece<T>(load: () => Promise<T>): () => Promise<T> {
     }
   };
 }
+
+/** Asked at most this often whether a new version is out. */
+const CHECK_MS = 5 * 60_000;
+
+/** The file a version of the site starts from: its name changes with every version. */
+export const entryOf = (html: string): string | null =>
+  /\/assets\/index-[\w-]+\.js/.exec(html)?.[0] ?? null;
+
+/** Nothing would be lost by opening the page again: no film, no text being written, no window. */
+const idle = () =>
+  !document.querySelector('video, dialog[open]') &&
+  !document.activeElement?.matches('input, textarea, select, [contenteditable]') &&
+  ![...document.querySelectorAll('input, textarea')].some(
+    (el) =>
+      (el as HTMLInputElement).value !== (el as HTMLInputElement).defaultValue &&
+      (el as HTMLInputElement).type !== 'hidden',
+  );
+
+/**
+ * Coming back to a page left open since before an update: it is opened again with the new
+ * version at that moment, before it asks for a piece that is gone.
+ */
+export function watchForUpdate(): void {
+  const mine = entryOf(document.documentElement.innerHTML);
+  if (!mine) return;
+  let checked = Date.now();
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState !== 'visible' || Date.now() - checked < CHECK_MS) return;
+    checked = Date.now();
+    void fetch('/', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.text() : ''))
+      .then((html) => {
+        const latest = entryOf(html);
+        if (latest && latest !== mine && document.visibilityState === 'visible' && idle())
+          openLatest();
+      })
+      .catch(() => {});
+  });
+}
