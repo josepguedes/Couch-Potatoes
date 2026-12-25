@@ -47,7 +47,7 @@ function useChristmasMovies() {
   });
 }
 
-function ChristmasMovies() {
+export function ChristmasMovies() {
   const { t } = useI18n();
   const { data, isPending, isError } = useChristmasMovies();
   return (

@@ -5,6 +5,9 @@ import { LogoLoader } from '@/components/ui/LogoLoader';
 import {
   embeddedSubtitleUrl,
   fileHash,
+  pictureBars,
+  listenAhead,
+  watchUrl,
   syncToAudio,
   type AudioSync,
   isEmbeddedSubtitleUrl,
@@ -26,6 +29,7 @@ import {
   isFinished,
   MIN_RESUME_SECONDS,
   nextEpisode,
+  type EpisodeRef,
 } from '@/features/library/progress';
 import { useI18n } from '@/i18n/i18n';
 import {
@@ -76,12 +80,20 @@ import {
   stretchOf,
   timingFrom,
   type Measured,
+  timedUntil,
 } from './localSync';
 import { audioIndexFor, loadAudioPick, saveAudioPick } from './audioTrack';
 import { useHeldSound } from './heldSound';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { mark, seconds } from './diagnostics';
+import { inDesktopApp } from '@/lib/desktop';
+import { onPhone } from '@/lib/phone';
+import { useBarZoom } from './barCrop';
+import { useLineFree } from './lineFree';
+import { PcButton, PcControls, PcLoading } from './PcPlayer';
 import { AUDIO_CHECK_SECONDS, PREFLIGHT_MAX_MS, audioVerdict, subtitlesSettled } from './preflight';
+import { EpisodesPanel } from './EpisodesPanel';
+import { useHoverPanel } from './useHoverPanel';
 import { SettingsMenu, type MenuPage, type Option } from './SettingsMenu';
 import {
   fetchStreamsForId,
@@ -154,6 +166,10 @@ const SYNC_OTHER_FILES = 2;
  * longer wait left the screen without subtitles for too long when it could not tell.
  */
 const SYNC_HOLD_MS = 20_000;
+/** Lines timed exactly are kept at least this far ahead of the viewer. */
+const AHEAD_SEC = 45;
+/** Subtitles made for this very file are left as they are unless the audio says otherwise. */
+const TRUSTED_SEC = 0.4;
 
 export function Player({
   request,
@@ -351,13 +367,23 @@ export function Player({
   // Played on this device: always through its own reader, once the file's tracks are known
   // (the browser can't open these files, and the links are often closed to it).
   const onDevicePlay = deviceMode && Boolean(baseSrc) && !isHlsUrl(baseSrc ?? '');
+  // A direct link comes by way of the app's own server, which keeps what is read: the subtitle
+  // sync then listens to what is already here. Decided once per file: changing it later would
+  // start the video again.
+  const shared = useMemo(
+    () => Boolean(inDesktopApp && serverAvailable && baseSrc && !isHlsUrl(baseSrc)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file
+    [baseSrc],
+  );
   const src = !current
     ? undefined
     : onDevicePlay && mediaQ.isPending
       ? undefined
       : convert || onDevicePlay
         ? transcodeUrl(serverUrl, baseSrc!, audioIdx)
-        : baseSrc;
+        : shared && current.kind === 'direct'
+          ? watchUrl(serverUrl, baseSrc!)
+          : baseSrc;
 
   // ── Refs shared with media callbacks ───────────────────────────────────────
   const container = useRef<HTMLDivElement>(null);
@@ -656,6 +682,8 @@ export function Player({
   const [rate, setRate] = useState(1);
   const [fullscreen, setFullscreen] = useState(false);
   const [menu, setMenu] = useState<MenuPage | null>(null);
+  /** The episodes, on a computer: open while the pointer is on them, or until closed by a click. */
+  const episodes = useHoverPanel();
   const [controlsVisible, setControlsVisible] = useState(true);
   const [countdown, setCountdown] = useState<number | null>(null);
 
@@ -762,7 +790,7 @@ export function Player({
     hideTimer.current = setTimeout(() => setControlsVisible(false), 3000);
   }, []);
   useEffect(() => () => clearTimeout(hideTimer.current), []);
-  const showControls = controlsVisible || !playing || menu !== null;
+  const showControls = controlsVisible || !playing || menu !== null || episodes.open;
 
   const togglePlay = useCallback(() => {
     const el = video.current;
@@ -787,6 +815,7 @@ export function Player({
   };
   const onTap = (e: React.MouseEvent) => {
     if (menu) return setMenu(null);
+    if (episodes.open) return episodes.close();
     if (!mobile.touch) return togglePlay();
     const box = container.current?.getBoundingClientRect();
     const side = box ? tapSeek(alongPlayer(e, box, mobile.rotated)) : 0;
@@ -813,6 +842,13 @@ export function Player({
     saveRef.current();
     onPlay({ ...request, season: next.season, episode: next.episode, startAt: 0 });
   }, [next, onPlay, request]);
+  const hasEpisodes = !mobile.touch && Boolean(ep && request.seasons?.length);
+  const playEpisode = (to: EpisodeRef) => {
+    episodes.close();
+    if (to.season === ep?.season && to.episode === ep.episode) return;
+    saveRef.current();
+    onPlay({ ...request, season: to.season, episode: to.episode, startAt: 0 });
+  };
 
   // ── Subtitles ──────────────────────────────────────────────────────────────
   // Three sources: the stream's own list, subtitle addons (+ OpenSubtitles), and tracks
@@ -1081,30 +1117,79 @@ export function Player({
   // fallback for when it cannot tell (below).
   // A video played as it is has nothing converted to listen to: the server reads the stretch from
   // the file instead, once the video is playing (so the start of playback has the line to itself).
+  // The sync button measures for itself, with the line to itself: what was being measured on its
+  // own stops, or both would download the same audio and take several times as long. Once it was
+  // pressed for a file, only the stretches further on are still measured without asking.
+  const [syncBusy, setSyncBusy] = useState(false);
+  /** Whether the video has been shown (its checks are over). */
+  const revealed = useRef(false);
+  const [syncAskedFor, setSyncAskedFor] = useState<string | null>(null);
+  const syncAsked = syncBusy || syncAskedFor === `${baseSrc}|${activeSub}`;
+  /** The other files in the language, with their lines (at most `max`). */
+  const otherFiles = async (max: number): Promise<{ url: string; cues: Cue[] }[]> => {
+    const urls = subtitleUrls
+      .filter((u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u))
+      .slice(0, max);
+    const files = await Promise.all(
+      urls.map((u) =>
+        queryClient
+          .fetchQuery(subtitleFile(u))
+          .then((f) => (f.complete && f.cues.length >= 10 ? { url: u, cues: f.cues } : null))
+          .catch(() => null),
+      ),
+    );
+    return files.filter((o): o is { url: string; cues: Cue[] } => o !== null);
+  };
+  /** Another file fits the audio: it takes the place of the one on screen, already in sync. */
+  const takeFittingFile = (url: string, fit: AudioSync) => {
+    queryClient.setQueryData(['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, url, convert], {
+      ...fit,
+      alternative: undefined,
+    });
+    pickedSub.current = url;
+    setSkippedSubs((prev) => new Set(prev).add(activeSub!));
+  };
+  /** What was measured, unless the file is made for this video and it only confirms that. */
+  const unlessTrusted = useCallback(
+    (r: AudioSync | null): AudioSync | null =>
+      r && knownInSync && !r.parts && Math.abs(r.offset) < TRUSTED_SEC
+        ? { ...r, offset: 0, lines: undefined }
+        : r,
+    [knownInSync],
+  );
   /** Where the quick look listened (the other files are fitted to that same audio). */
   const quickAt = useRef<number | undefined>(undefined);
+  const [quickStretch, setQuickStretch] = useState<number | null>(null);
+  // Played as it is, the sync reads the same file from the same place as the video: only once the
+  // video has plenty in hand. A converted one is listened to on this computer, at no cost.
+  const direct = serverAvailable && !deviceMode && !convert && !isHlsUrl(baseSrc ?? '');
+  const lineFree = useLineFree(video, direct ? (baseSrc ?? null) : null, serverUrl, shared);
+  const roomToSync = !direct || lineFree;
+  // Heard from the moment the file is known, while its subtitles are still being chosen.
+  const hearFirst =
+    shared && direct && Boolean(baseSrc) && !mediaQ.isPending && prefs.subtitleLang !== '';
+  useEffect(() => {
+    if (!hearFirst) return;
+    const ctrl = new AbortController();
+    void listenAhead(serverUrl, baseSrc!, audioIdx, startAtRef.current, ctrl.signal);
+    return () => ctrl.abort();
+  }, [hearFirst, serverUrl, baseSrc, audioIdx]);
   const quickQ = useQuery({
     queryKey: ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, activeSub, convert],
     queryFn: async ({ signal }) => {
       const saved = getSync<AudioSync>(syncKey);
       if (saved) return saved;
-      const at = convert ? undefined : timeRef.current;
+      // Before the video is shown it is measured where it will start.
+      const at = convert
+        ? undefined
+        : revealed.current
+          ? timeRef.current
+          : Math.max(timeRef.current, startAtRef.current);
       quickAt.current = at;
+      setQuickStretch(at === undefined ? null : stretchOf(at));
       // The other files in the language go along: when this one fits nowhere (often it is for
       // another episode, as sources number them differently) the one that fits takes its place.
-      const otherUrls = subtitleUrls
-        .filter((u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u))
-        .slice(0, 4);
-      const others = (
-        await Promise.all(
-          otherUrls.map((u) =>
-            queryClient
-              .fetchQuery(subtitleFile(u))
-              .then((f) => (f.complete && f.cues.length >= 10 ? { url: u, cues: f.cues } : null))
-              .catch(() => null),
-          ),
-        )
-      ).filter((o): o is { url: string; cues: Cue[] } => o !== null);
+      const others = knownInSync ? [] : await otherFiles(4);
       const result = await syncToAudio(
         serverUrl,
         baseSrc!,
@@ -1122,28 +1207,54 @@ export function Player({
       const better = result?.alternative !== undefined ? others[result.alternative] : undefined;
       if (result && better) {
         mark('subtitle sync (quick): the file on screen fits nowhere, another one fits the audio');
-        queryClient.setQueryData(
-          ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, better.url, convert],
-          { ...result, alternative: undefined },
-        );
-        pickedSub.current = better.url;
-        setSkippedSubs((prev) => new Set(prev).add(activeSub!));
+        takeFittingFile(better.url, result);
         return null;
       }
       mark(`subtitle sync (quick): ${result ? 'answered' : 'no answer'}`);
-      return result;
+      return unlessTrusted(result);
     },
-    enabled: canSync && !knownInSync && activeSub === settledSub && (convert || hasStarted),
+    // As early as it can without slowing the video, or at once when the answer is already known.
+    enabled:
+      canSync &&
+      !syncAsked &&
+      activeSub === settledSub &&
+      (roomToSync || getSync<AudioSync>(syncKey) !== null),
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
   });
+  // Many films carry their black bars inside the picture: filling the screen means cutting them.
+  // It reads other places of the file, so the first look at the subtitles goes before it. A file that is already wide has
+  // no room for bars.
+  const shape = mediaQ.data?.video;
+  const barsQ = useQuery({
+    queryKey: ['picture-bars', serverUrl, baseSrc],
+    queryFn: ({ signal }) =>
+      pictureBars(serverUrl, baseSrc!, video.current?.currentTime ?? 0, signal),
+    enabled:
+      serverAvailable &&
+      !deviceMode &&
+      prefs.videoFit !== 'fit' &&
+      hasStarted &&
+      (!canSync || syncAsked || quickQ.isFetched) &&
+      !mediaQ.isPending &&
+      (!shape || shape.width / shape.height < 2) &&
+      Boolean(baseSrc) &&
+      !isHlsUrl(baseSrc ?? ''),
+    staleTime: Infinity,
+    retry: false,
+    // Too dark to tell so far: look again further on.
+    refetchInterval: (q) => (q.state.status === 'success' && !q.state.data ? 60_000 : false),
+  });
+  const barZoom = useBarZoom(video, prefs.videoFit, barsQ.data);
   // Only when that could not tell does the film itself get read, clip by clip.
   const autoSync =
     canSync &&
     activeSub === settledSub &&
     !knownInSync &&
+    !syncAsked &&
     settledPlayback &&
+    roomToSync &&
     quickQ.isFetched &&
     !quickQ.data;
   const syncQ = useQuery({
@@ -1222,7 +1333,10 @@ export function Player({
   const stretch = stretchOf(time);
   const askedStretches = useRef(new Set<string>());
   // Also before (or without) a first answer: each stretch can be measured on its own.
-  const tracking = canSync && !knownInSync && hasStarted;
+  // Not while the button is measuring, nor while the first look is already reading this place from
+  // the file: a second read of the same audio only makes both slower.
+  const quickReadsHere = quickQ.isFetching && quickStretch === stretch;
+  const tracking = canSync && hasStarted && roomToSync && !syncBusy && !quickReadsHere;
   useEffect(() => {
     if (!tracking || !baseSrc || !syncCues) return;
     if (measuredList.some((m) => m.stretch === stretch)) return;
@@ -1249,7 +1363,8 @@ export function Player({
         prior,
         !convert,
       )
-        .then((r) => {
+        .then((answer) => {
+          const r = unlessTrusted(answer);
           if (!r || r.confidence < 0.5) return;
           addExact(r);
           const points = measuredFrom(r, at);
@@ -1265,7 +1380,7 @@ export function Player({
           // Left before it answered: try this stretch again when the viewer comes back.
           if (ctrl.signal.aborted) askedStretches.current.delete(asked);
         });
-    }, 2000);
+    }, 700);
     return () => {
       clearTimeout(id);
       ctrl.abort();
@@ -1282,11 +1397,59 @@ export function Player({
     audioIdx,
     convert,
     addExact,
+    unlessTrusted,
   ]);
   const audioTiming: Timing | null = useMemo(
     () => timingFrom(firstTiming, measuredList),
     [firstTiming, measuredList],
   );
+  // Lines timed exactly run out a while after where the viewer is: the next ones are asked for
+  // before that, so a downloaded file that drifts along the episode stays right all the way.
+  const aheadAsked = useRef(0);
+  const aheadTick = Math.floor(time / 5);
+  useEffect(() => {
+    if (
+      !canSync ||
+      !roomToSync ||
+      syncBusy ||
+      !hasStarted ||
+      !baseSrc ||
+      !syncCues ||
+      !exactLines.size
+    )
+      return;
+    const at = timeRef.current;
+    const until = timedUntil(exactLines.values(), at);
+    // Nothing timed here: the measuring of this stretch is under way, unless it already ended.
+    if (until === null && !measuredList.some((m) => m.stretch === stretchOf(at))) return;
+    if ((until !== null && until - at > AHEAD_SEC) || Date.now() - aheadAsked.current < 10_000)
+      return;
+    aheadAsked.current = Date.now();
+    const known = audioTiming;
+    void syncToAudio(
+      serverUrl,
+      baseSrc,
+      syncCues,
+      AbortSignal.timeout(90_000),
+      audioIdx,
+      false,
+      false,
+      true,
+      at,
+      known ? offsetAt(known, Math.max(0, at - 50)) : undefined,
+      !convert,
+    )
+      .then((r) => {
+        if (!r?.lines?.length || r.confidence < 0.5) return;
+        addExact(r);
+        setMeasured((prev) => ({
+          key: syncKey,
+          list: addMeasured(prev.key === syncKey ? prev.list : [], measuredFrom(r, at)),
+        }));
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- looked at every few seconds
+  }, [aheadTick, exactLines, canSync, syncBusy, hasStarted, syncKey]);
   // After skipping ahead the lines keep showing with the nearest delay measured (a second off at
   // most after a cut) while the new stretch is measured: hiding them was worse.
   const syncing = autoSync && syncQ.isPending;
@@ -1391,13 +1554,28 @@ export function Player({
             subs: addonSubs,
             video: videoFile,
           });
+  // A file in the language that the sound can line up is as good: leaving a source that already
+  // plays for one that has them inside starts everything again, often with a heavier file.
+  const linedUpBySound =
+    canSync &&
+    !deviceMode &&
+    !syncFailed &&
+    Boolean(
+      addonSubs?.some(
+        (s) =>
+          s.url === activeSub &&
+          (normalizeLang(s.lang) === wantedLang ||
+            normalizeLang(s.lang).startsWith(`${wantedLang}-`)),
+      ),
+    );
+  const subsHere = currentSynced === false && linedUpBySound ? true : currentSynced;
   const explorer = useSubtitleExplorer({
     lang: wantedLang,
     kind: request.kind,
     imdbId: request.imdbId,
     ep,
     current,
-    currentSynced,
+    currentSynced: subsHere,
     ranked,
     tried,
     serverUrl,
@@ -1537,7 +1715,7 @@ export function Player({
   const otherFilesFor = useRef<string | null>(null);
   const quickFound = quickQ.isFetched ? Boolean(quickQ.data) : null;
   useEffect(() => {
-    if (quickFound !== false || !canSync || !activeSub || !baseSrc) return;
+    if (syncAsked || quickFound !== false || !canSync || !activeSub || !baseSrc) return;
     const of = `${baseSrc}|${activeSub}`;
     if (otherFilesFor.current === of) return;
     otherFilesFor.current = of;
@@ -1580,86 +1758,137 @@ export function Player({
     })();
     return () => ctrl.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file that found nothing
-  }, [quickFound, activeSub, baseSrc]);
+  }, [quickFound, activeSub, baseSrc, syncAsked]);
 
   /** Line the subtitles up with the film's audio, now (the button next to CC). */
-  const [syncBusy, setSyncBusy] = useState(false);
   const syncAvailable =
     Boolean(subtitleId) && serverAvailable && Boolean(baseSrc) && !isHlsUrl(baseSrc ?? '');
+  const syncRun = useRef<AbortController | null>(null);
+  // Another video, or left the player: nobody waits for that answer any more.
+  useEffect(() => () => syncRun.current?.abort(), [baseSrc]);
   const runSync = async (): Promise<boolean> => {
-    if (!activeSub || !baseSrc || !syncCues || syncCues.length < 10) {
+    // A second press waits for the first: starting over would only take longer.
+    if (syncRun.current) {
+      setNotice(t('player.syncing'));
+      return false;
+    }
+    if (!activeSub || !baseSrc) {
       setNotice(t('player.syncNotReady'));
       return false;
     }
+    const ctrl = new AbortController();
+    syncRun.current = ctrl;
+    const started = Date.now();
     setSyncBusy(true);
+    setSyncAskedFor(`${baseSrc}|${activeSub}`);
     setNotice(t('player.syncing'));
+    const quickKey = ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, activeSub, convert];
+    const fullKey = ['subtitle-sync', serverUrl, baseSrc, activeSub];
+    const good = (r: AudioSync | null): r is AudioSync => Boolean(r && r.confidence >= 0.5);
+    /** The app's server may be starting again: one more try after a moment. */
+    const ask = async (run: () => Promise<AudioSync | null>): Promise<AudioSync | null> => {
+      try {
+        return await run();
+      } catch {
+        if (ctrl.signal.aborted) return null;
+        await new Promise((r) => setTimeout(r, 3000));
+        return ctrl.signal.aborted ? null : await run().catch(() => null);
+      }
+    };
+    /** Clips from all over the film (kept by the server: another file costs no new download). */
+    const wholeFilm = (cues: Cue[], thorough: boolean) =>
+      ask(() => syncToAudio(serverUrl, baseSrc, cues, ctrl.signal, audioIdx, thorough, true));
     try {
-      const key = ['subtitle-sync', serverUrl, baseSrc, activeSub];
-      // The automatic sync's own query: a click while it (or an earlier click) is measuring
-      // waits for that answer instead of starting the same work again.
-      const measure = (thorough: boolean) =>
-        queryClient.fetchQuery({
-          queryKey: key,
-          queryFn: ({ signal }) =>
-            syncToAudio(
-              serverUrl,
-              baseSrc,
-              syncCues,
-              signal,
-              audioIdx,
-              thorough,
-              estimateBandwidth() >= FAST_SYNC_MBPS,
-            ),
-          staleTime: 0,
-          retry: false,
-        });
+      await Promise.all([
+        queryClient.cancelQueries({ queryKey: quickKey }),
+        queryClient.cancelQueries({ queryKey: fullKey }),
+      ]);
+      const [file, others] = await Promise.all([
+        syncCues
+          ? { cues: syncCues, complete: true }
+          : queryClient.fetchQuery(subtitleFile(activeSub)).catch(() => null),
+        otherFiles(6),
+      ]);
+      if (ctrl.signal.aborted) return false;
+      // Pressed before the lines had arrived, or a file with next to nothing in it.
+      const cues = file?.complete && file.cues.length >= 10 ? file.cues : others[0]?.cues;
+      if (!cues) {
+        setNotice(t('player.syncNotReady'));
+        return false;
+      }
+      const own = cues === others[0]?.cues ? others[0].url : activeSub;
+      const rest = others.filter((o) => o.url !== own);
       // First the stretch where the viewer is (what is already converted, or else read from the
       // file), looking further away too when nothing fits nearby.
       const at = video.current?.currentTime ?? 0;
-      let result = await syncToAudio(
-        serverUrl,
-        baseSrc,
-        syncCues,
-        undefined,
-        audioIdx,
-        true,
-        false,
-        true,
-        at,
-        audioTiming ? offsetAt(audioTiming, Math.max(0, at - 50)) : undefined,
-        !convert,
-      ).catch(() => null);
-      if (result && result.confidence >= 0.5) {
+      let result = await ask(() =>
+        syncToAudio(
+          serverUrl,
+          baseSrc,
+          cues,
+          ctrl.signal,
+          audioIdx,
+          true,
+          false,
+          true,
+          at,
+          audioTiming ? offsetAt(audioTiming, Math.max(0, at - 50)) : undefined,
+          !convert,
+          rest.map((o) => o.cues),
+        ),
+      );
+      if (ctrl.signal.aborted) return false;
+      let url = own;
+      if (result?.alternative !== undefined) url = rest[result.alternative]?.url ?? own;
+      const here = good(result);
+      if (!here) {
+        // A file made for another version fits nowhere: the others are fitted to the same clips
+        // before more of the film is listened to. (Up to an hour, one round has it all.)
+        const film = (video.current?.duration ?? 0) > 3600;
+        rounds: for (const thorough of film ? [false, true] : [true])
+          for (const o of [{ url: own, cues }, ...rest]) {
+            result = await wholeFilm(o.cues, thorough);
+            url = o.url;
+            if (good(result) || ctrl.signal.aborted) break rounds;
+          }
+        if (ctrl.signal.aborted) return false;
+      }
+      const sure = good(result);
+      mark(
+        `subtitle sync (button): ${sure ? `${result!.offset.toFixed(1)} s${url === activeSub ? '' : ', another file'}` : 'no answer'} after ${seconds(started)}`,
+      );
+      if (!sure) {
+        setNotice(t('player.syncUnsure'));
+        return false;
+      }
+      if (url !== activeSub) takeFittingFile(url, result!);
+      else if (here) {
         // What the viewer asked for wins over any earlier answer for this part of the film;
         // with nothing measured yet, it is the timing of the whole film.
         if (!firstTiming) {
-          queryClient.setQueryData(key, result);
-          queryClient.setQueryData(
-            ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, activeSub, convert],
-            result,
-          );
+          queryClient.setQueryData(fullKey, result);
+          queryClient.setQueryData(quickKey, result);
         }
         addExact(result);
-        const points = measuredFrom(result, at);
+        const points = measuredFrom(result!, at);
         setMeasured((prev) => ({
           key: syncKey,
           list: addMeasured(prev.key === syncKey ? prev.list : [], points),
         }));
       } else {
-        result = await measure(false);
-        // Still unsure: the viewer asked, so it is worth listening to more of the film.
-        if (!result || result.confidence < 0.5) result = await measure(true);
-        // Kept for next time only when measured over the whole film: what fits here may not
-        // fit the start (a subtitle made for another cut).
-        if (result && result.confidence >= 0.5) setSync(syncKey, result);
+        // Measured over the whole film: replaces what single stretches had said, and is kept for
+        // next time (what fits only here may not fit the start of a file made for another cut).
+        setMeasured({ key: syncKey, list: [] });
+        queryClient.setQueryData(fullKey, result);
+        setSync(syncKey, result);
       }
-      const sure = Boolean(result && result.confidence >= 0.5);
-      setNotice(t(sure ? 'player.syncDone' : 'player.syncUnsure'));
-      return sure;
+      setNotice(t('player.syncDone'));
+      return true;
     } catch {
-      setNotice(t('player.syncUnsure'));
+      if (!ctrl.signal.aborted) setNotice(t('player.syncUnsure'));
       return false;
     } finally {
+      if (syncRun.current === ctrl) syncRun.current = null;
       setSyncBusy(false);
     }
   };
@@ -1738,6 +1967,7 @@ export function Player({
     }
   }, [subtitleId, subtitleOptions]);
 
+  const { open: episodesOpen, close: closeEpisodes, toggle: toggleEpisodes } = episodes;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select')) return;
@@ -1755,7 +1985,13 @@ export function Player({
         m: () => el && (el.muted = !el.muted),
         c: toggleSubtitles,
         n: goNext,
-        Escape: () => (menu ? setMenu(null) : !document.fullscreenElement && close()),
+        ...(hasEpisodes ? { e: toggleEpisodes } : {}),
+        Escape: () =>
+          menu
+            ? setMenu(null)
+            : episodesOpen
+              ? closeEpisodes()
+              : !document.fullscreenElement && close(),
       };
       const action = keys[e.key];
       if (!action) return;
@@ -1765,7 +2001,20 @@ export function Player({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [togglePlay, seekBy, toggleFullscreen, toggleSubtitles, goNext, close, menu, poke]);
+  }, [
+    togglePlay,
+    seekBy,
+    toggleFullscreen,
+    toggleSubtitles,
+    goNext,
+    close,
+    menu,
+    poke,
+    hasEpisodes,
+    episodesOpen,
+    closeEpisodes,
+    toggleEpisodes,
+  ]);
 
   // Next-episode countdown after the end.
   useEffect(() => {
@@ -1823,7 +2072,7 @@ export function Player({
   // ── Pre-flight: show the video once it plays, has sound and its subtitles are settled ──
   const subsSettled = subtitlesSettled({
     wanted: Boolean(wantedLang) && Boolean(current),
-    synced: currentSynced,
+    synced: subsHere,
     exploring: explorer === 'exploring',
     status: subtitleStatus,
     hasActiveFile: Boolean(activeSub),
@@ -1843,7 +2092,7 @@ export function Player({
     !mediaDone ? 'reading the file' : '',
     !subsSettled
       ? `subtitles (${
-          currentSynced === null
+          subsHere === null
             ? 'finding out if this source has them'
             : explorer === 'exploring'
               ? 'looking at other sources'
@@ -1859,7 +2108,6 @@ export function Player({
   });
   // Once the checks pass (or there is nothing left to check), the video is shown for good.
   if (!verified && (preflightDone || noSourceLeft)) setVerified(true);
-  const revealed = useRef(false);
   useEffect(() => {
     if (!verified || revealed.current) return;
     revealed.current = true;
@@ -2054,7 +2302,18 @@ export function Player({
       })
     : null;
 
-  const subtitle = ep ? episodeLabel(ep) : null;
+  const thisSeason = useSeason(request.tmdbId, ep && !mobile.touch ? ep.season : null);
+  const episodeName = thisSeason.data?.episodes.find((e) => e.episode_number === ep?.episode)?.name;
+  const subtitle = ep ? [episodeLabel(ep), episodeName].filter(Boolean).join(' · ') : null;
+  const nextFit = () => {
+    const fit = VIDEO_FITS[(VIDEO_FITS.indexOf(prefs.videoFit) + 1) % VIDEO_FITS.length]!;
+    setPrefs({ videoFit: fit });
+    setNotice(t(`player.fit.${fit}`));
+  };
+  const togglePip = () =>
+    document.pictureInPictureElement
+      ? void document.exitPictureInPicture()
+      : void video.current?.requestPictureInPicture().catch(() => {});
   const pct = (v: number) => (duration ? `${(v / duration) * 100}%` : '0%');
 
   return (
@@ -2079,7 +2338,7 @@ export function Player({
       }
       className={`fixed z-[100] touch-manipulation overflow-hidden bg-black text-white select-none ${showControls ? '' : 'cursor-none'}`}
     >
-      {request.backdrop && !hasStarted && (
+      {onPhone && request.backdrop && !hasStarted && (
         <img
           src={request.backdrop}
           alt=""
@@ -2092,7 +2351,8 @@ export function Player({
         playsInline
         autoPlay
         muted={!verified || prefs.muted}
-        className={`absolute inset-0 size-full bg-transparent ${VIDEO_FIT_CLASS[prefs.videoFit] ?? 'object-contain'}`}
+        style={{ scale: barZoom }}
+        className={`absolute inset-0 size-full bg-transparent transition-[scale] duration-300 ${VIDEO_FIT_CLASS[prefs.videoFit] ?? 'object-contain'}`}
         onClick={onTap}
         onDoubleClick={mobile.touch ? undefined : toggleFullscreen}
         onPlaying={onPlaying}
@@ -2139,7 +2399,19 @@ export function Player({
       />
 
       {/* Pre-flight: the video plays under this until its sound and subtitles are checked. */}
-      {!verified && hasStarted && !noSourceLeft && (
+      {!onPhone && (
+        <PcLoading
+          show={!verified && !noSourceLeft}
+          kind={request.kind}
+          id={request.tmdbId}
+          title={request.title}
+          subtitle={subtitle}
+          backdrop={request.backdrop}
+          status={status}
+          stats={statsLine}
+        />
+      )}
+      {onPhone && !verified && hasStarted && !noSourceLeft && (
         <div className="absolute inset-0 z-[70] bg-black">
           {request.backdrop && (
             <img
@@ -2160,7 +2432,7 @@ export function Player({
       )}
 
       {slowStart && !verified && !noSourceLeft && (
-        <CopyDiagnostics className="absolute bottom-6 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs whitespace-nowrap backdrop-blur hover:bg-black/80" />
+        <CopyDiagnostics className="pc:right-10 pc:bottom-14 pc:left-auto pc:translate-x-0 absolute bottom-6 left-1/2 z-[72] -translate-x-1/2 rounded-full bg-black/60 px-4 py-2 text-xs whitespace-nowrap backdrop-blur hover:bg-black/80" />
       )}
 
       {soundOff && !status && (
@@ -2178,7 +2450,7 @@ export function Player({
       {cueText && (
         <div
           className={`pointer-events-none absolute inset-x-0 z-[55] flex justify-center px-6 text-center transition-[bottom] ${
-            showControls ? 'bottom-28 sm:bottom-32' : 'bottom-10 sm:bottom-14'
+            showControls ? 'pc:bottom-40 bottom-28 sm:bottom-32' : 'bottom-10 sm:bottom-14'
           }`}
         >
           <p
@@ -2198,6 +2470,7 @@ export function Player({
 
       {/* Centre: status / big play */}
       {(status || (buffering && hasStarted)) &&
+        (onPhone || verified) &&
         !needsTap &&
         !noStreams &&
         !exhausted &&
@@ -2228,6 +2501,7 @@ export function Player({
       )}
       {(!mobile.touch || needsTap) &&
         (hasStarted || ready) &&
+        (onPhone || verified) &&
         !playing &&
         !buffering &&
         menu === null &&
@@ -2236,7 +2510,7 @@ export function Player({
             type="button"
             onClick={togglePlay}
             aria-label={t('player.play')}
-            className="absolute top-1/2 left-1/2 z-[72] grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur hover:bg-black/70"
+            className="pc:size-24 pc:bg-black/35 pc:hover:scale-105 pc:hover:bg-black/50 absolute top-1/2 left-1/2 z-[72] grid size-20 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/50 backdrop-blur transition-[background-color,scale] duration-200 hover:bg-black/70"
           >
             <Icon name="play" className="size-10" />
           </button>
@@ -2245,7 +2519,7 @@ export function Player({
       {/* Problems */}
       {noSourceLeft && (
         <div className="absolute inset-0 grid place-items-center overflow-y-auto p-6">
-          <div className="flex w-full max-w-md flex-col gap-4 rounded-2xl bg-neutral-900/90 p-6 ring-1 ring-white/10">
+          <div className="cp-dialog app:p-9 flex w-full max-w-md flex-col gap-4 rounded-2xl bg-neutral-900/90 p-6 ring-1 ring-white/10">
             {onlyTorrentsNoServer ? (
               <ServerForm current={serverUrl} onSave={saveServer} />
             ) : (
@@ -2271,12 +2545,12 @@ export function Player({
 
       {/* Next episode */}
       {next && (countdown !== null || (duration > 0 && duration - time < 40 && hasStarted)) && (
-        <div className="absolute right-4 bottom-28 z-10 flex items-center gap-2 sm:right-8 sm:bottom-32">
+        <div className="pc:right-10 pc:bottom-44 pc:z-[58] absolute right-4 bottom-28 z-10 flex items-center gap-2 sm:right-8 sm:bottom-32">
           {countdown !== null && (
             <button
               type="button"
               onClick={() => setCountdown(null)}
-              className="rounded-lg px-3 py-2 text-sm text-white/80 hover:bg-white/10"
+              className="pc:rounded-full pc:px-5 pc:py-3 pc:font-semibold rounded-lg px-3 py-2 text-sm text-white/80 hover:bg-white/10"
             >
               {t('player.cancel')}
             </button>
@@ -2284,7 +2558,7 @@ export function Player({
           <button
             type="button"
             onClick={goNext}
-            className="flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 font-semibold text-black shadow-xl hover:bg-white/90"
+            className="pc:rounded-full pc:px-6 pc:py-3 flex items-center gap-2 rounded-lg bg-white px-4 py-2.5 font-semibold text-black shadow-xl hover:bg-white/90"
           >
             <Icon name="next" className="size-5" />
             {countdown !== null
@@ -2295,172 +2569,296 @@ export function Player({
       )}
 
       {notice && (
-        <div className="absolute top-20 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-neutral-900/90 px-4 py-2 text-sm ring-1 ring-white/10">
+        <div className="cp-notice pc:top-8 pc:z-[74] pc:rounded-full pc:px-5 pc:py-3 pc:font-medium absolute top-20 left-1/2 z-20 -translate-x-1/2 rounded-lg bg-neutral-900/90 px-4 py-2 text-sm ring-1 ring-white/10">
           {notice}
         </div>
       )}
 
       {/* Top bar */}
-      <div
-        className={`absolute inset-x-0 top-0 z-[57] flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:p-6 ${
-          showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-      >
-        <CtrlButton icon="back" label={t('player.back')} onClick={close} />
-        <div className="min-w-0">
-          <p className="truncate text-lg font-semibold sm:text-xl">{request.title}</p>
-          {subtitle && <p className="text-sm text-white/70">{subtitle}</p>}
+      {!onPhone && (
+        <div
+          className={`absolute inset-x-0 top-0 z-[71] flex items-center gap-4 px-10 pt-7 pb-16 transition-[opacity,visibility] duration-300 ${
+            verified ? 'bg-gradient-to-b from-black/70 to-transparent' : ''
+          } ${showControls || !verified ? 'opacity-100' : 'invisible opacity-0'}`}
+        >
+          <button
+            type="button"
+            onClick={close}
+            aria-label={t('player.back')}
+            title={t('player.back')}
+            className="cp-glass-light grid size-12 shrink-0 place-items-center rounded-full transition-[scale] duration-200 hover:scale-105 active:scale-95"
+          >
+            <Icon name="back" className="size-6" />
+          </button>
+          {/* While it opens the name is already on the picture, much larger. */}
+          {(verified || noSourceLeft) && (
+            <div className="min-w-0">
+              <p className="truncate text-lg font-semibold tracking-[-0.01em]">{request.title}</p>
+              {subtitle && <p className="truncate text-sm text-white/70">{subtitle}</p>}
+            </div>
+          )}
         </div>
-      </div>
+      )}
+      {onPhone && (
+        <div
+          className={`absolute inset-x-0 top-0 z-[57] flex items-center gap-3 bg-gradient-to-b from-black/80 to-transparent p-3 pt-[max(0.75rem,env(safe-area-inset-top))] pr-[max(0.75rem,env(safe-area-inset-right))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:p-6 ${
+            showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
+          }`}
+        >
+          <CtrlButton icon="back" label={t('player.back')} onClick={close} />
+          <div className="min-w-0">
+            <p className="truncate text-lg font-semibold sm:text-xl">{request.title}</p>
+            {subtitle && <p className="text-sm text-white/70">{subtitle}</p>}
+          </div>
+        </div>
+      )}
 
       {/* Bottom controls */}
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-16 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:px-6 sm:pb-5 pointer-coarse:pt-6 ${
-          showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
-        }`}
-      >
-        <div
-          className="group relative flex h-5 items-center pointer-coarse:h-9 pointer-coarse:touch-none"
-          onPointerDown={(e) => {
-            if (e.pointerType === 'mouse') return;
-            e.currentTarget.setPointerCapture(e.pointerId);
-            scrub(e);
+      {!onPhone && verified && !noSourceLeft && (
+        <PcControls
+          show={showControls}
+          playing={playing}
+          time={time}
+          duration={duration}
+          buffered={bufferedEnd}
+          volume={prefs.volume}
+          muted={prefs.muted}
+          onPlay={togglePlay}
+          onSeek={(to) => {
+            if (video.current) video.current.currentTime = to;
+            setTime(to);
           }}
-          onPointerMove={(e) => {
-            if (e.pointerType !== 'mouse' && e.currentTarget.hasPointerCapture(e.pointerId))
-              scrub(e);
+          onVolume={(v) => {
+            const el = video.current;
+            if (!el) return;
+            el.volume = v;
+            el.muted = v === 0;
           }}
+          onMute={() => video.current && (video.current.muted = !video.current.muted)}
+          onNext={next ? goNext : undefined}
         >
-          {/* The handle a finger drags. */}
-          <span
-            aria-hidden
-            className="bg-accent absolute z-10 hidden size-4 -translate-x-1/2 rounded-full shadow pointer-coarse:block"
-            style={{ left: pct(time) }}
-          />
-          <div className="absolute inset-x-0 h-1 rounded-full bg-white/20 group-hover:h-1.5">
-            <div
-              className="absolute inset-y-0 left-0 rounded-full bg-white/35"
-              style={{ width: pct(bufferedEnd) }}
-            />
-            <div
-              className="bg-accent absolute inset-y-0 left-0 rounded-full"
-              style={{ width: pct(time) }}
-            />
-          </div>
-          <input
-            type="range"
-            min={0}
-            max={duration || 0}
-            step={1}
-            value={Math.min(time, duration || 0)}
-            onChange={(e) => {
-              const el = video.current;
-              if (el) el.currentTime = Number(e.target.value);
-              setTime(Number(e.target.value));
-            }}
-            aria-label={t('player.seek')}
-            className="relative h-5 w-full cursor-pointer appearance-none bg-transparent opacity-0 group-hover:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-hover:opacity-0 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
-          />
-        </div>
-
-        <div className="flex items-center gap-1 sm:gap-2">
-          {/* On touch screens these are in the middle; the phone has its own volume. */}
-          <div className="contents pointer-coarse:hidden">
-            <CtrlButton
-              icon={playing ? 'pause' : 'play'}
-              label={t(playing ? 'player.pause' : 'player.play')}
-              onClick={togglePlay}
-            />
-            <CtrlButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
-            <CtrlButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
-          </div>
-          <div className="group/vol flex items-center pointer-coarse:hidden">
-            <CtrlButton
-              icon={prefs.muted || prefs.volume === 0 ? 'mute' : 'volume'}
-              label={t('player.mute')}
-              onClick={() => video.current && (video.current.muted = !video.current.muted)}
-            />
-            {/* Collapsed to zero width with overflow hidden: a bare `w-0` range input
-                still paints its thumb, which showed as a dot next to the icon. */}
-            <div className="hidden w-0 overflow-hidden transition-[width] group-focus-within/vol:w-24 group-hover/vol:w-24 sm:block">
-              <input
-                type="range"
-                min={0}
-                max={1}
-                step={0.05}
-                value={prefs.muted ? 0 : prefs.volume}
-                onChange={(e) => {
-                  const el = video.current;
-                  if (!el) return;
-                  el.volume = Number(e.target.value);
-                  el.muted = el.volume === 0;
+          {hasEpisodes && (
+            <span
+              onMouseEnter={() => menu === null && episodes.enter()}
+              onMouseLeave={episodes.leave}
+            >
+              <PcButton
+                icon="episodes"
+                label={t('details.episodes')}
+                on={episodes.open}
+                onClick={() => {
+                  setMenu(null);
+                  episodes.toggle();
                 }}
-                aria-label={t('player.volume')}
-                className="accent-accent mx-1 block w-22"
               />
-            </div>
-          </div>
-          <span className="ml-1 text-xs text-white/80 tabular-nums sm:text-sm">
-            {formatTime(time)} / {formatTime(duration)}
-          </span>
-
-          <div className="flex-1" />
-
-          {next && <CtrlButton icon="next" label={t('player.nextEpisode')} onClick={goNext} />}
-          <CtrlButton
+            </span>
+          )}
+          <PcButton
             icon="cc"
             label={t('player.subtitles')}
-            onClick={() => setMenu(menu === 'subtitles' ? null : 'subtitles')}
-            active={Boolean(subtitleId)}
+            on={Boolean(subtitleId)}
+            onClick={() => {
+              episodes.close();
+              setMenu(menu === 'subtitles' ? null : 'subtitles');
+            }}
           />
           {syncAvailable && (
-            <CtrlButton
+            <PcButton
               icon="sync"
               label={t('player.syncSubtitles')}
               onClick={() => (activeInFile ? setNotice(t('player.syncAlready')) : void runSync())}
               spinning={syncBusy || syncing}
             />
           )}
-          <CtrlButton
+          <PcButton
             icon="aspect"
             label={t(`player.fit.${prefs.videoFit}`)}
-            onClick={() => {
-              const next =
-                VIDEO_FITS[(VIDEO_FITS.indexOf(prefs.videoFit) + 1) % VIDEO_FITS.length]!;
-              setPrefs({ videoFit: next });
-              setNotice(t(`player.fit.${next}`));
-            }}
+            on={prefs.videoFit !== 'fit'}
+            onClick={nextFit}
           />
-          <CtrlButton
+          <PcButton
             icon="settings"
             label={t('player.settings')}
-            onClick={() => setMenu(menu ? null : 'main')}
+            on={menu !== null && menu !== 'subtitles'}
+            onClick={() => {
+              episodes.close();
+              setMenu(menu ? null : 'main');
+            }}
           />
-          {!mobile.phone && 'pictureInPictureEnabled' in document && (
-            <CtrlButton
-              icon="pip"
-              label={t('player.pip')}
-              onClick={() =>
-                document.pictureInPictureElement
-                  ? void document.exitPictureInPicture()
-                  : void video.current?.requestPictureInPicture().catch(() => {})
-              }
-            />
-          )}
-          {mobile.canTurn && (
-            <CtrlButton icon="restart" label={t('player.rotate')} onClick={mobile.toggleTurn} />
-          )}
           {document.fullscreenEnabled && (
-            <CtrlButton
+            <PcButton
               icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
               label={t('player.fullscreen')}
               onClick={toggleFullscreen}
             />
           )}
-        </div>
-      </div>
+        </PcControls>
+      )}
+      {onPhone && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t from-black/90 via-black/50 to-transparent pt-16 pr-[max(0.75rem,env(safe-area-inset-right))] pb-[max(0.75rem,env(safe-area-inset-bottom))] pl-[max(0.75rem,env(safe-area-inset-left))] transition-opacity sm:px-6 sm:pb-5 pointer-coarse:pt-6 ${
+            showControls ? 'opacity-100' : 'pointer-events-none opacity-0'
+          }`}
+        >
+          <div
+            className="group relative flex h-5 items-center pointer-coarse:h-9 pointer-coarse:touch-none"
+            onPointerDown={(e) => {
+              if (e.pointerType === 'mouse') return;
+              e.currentTarget.setPointerCapture(e.pointerId);
+              scrub(e);
+            }}
+            onPointerMove={(e) => {
+              if (e.pointerType !== 'mouse' && e.currentTarget.hasPointerCapture(e.pointerId))
+                scrub(e);
+            }}
+          >
+            {/* The handle a finger drags. */}
+            <span
+              aria-hidden
+              className="bg-accent absolute z-10 hidden size-4 -translate-x-1/2 rounded-full shadow pointer-coarse:block"
+              style={{ left: pct(time) }}
+            />
+            <div className="absolute inset-x-0 h-1 rounded-full bg-white/20 group-hover:h-1.5">
+              <div
+                className="absolute inset-y-0 left-0 rounded-full bg-white/35"
+                style={{ width: pct(bufferedEnd) }}
+              />
+              <div
+                className="bg-accent absolute inset-y-0 left-0 rounded-full"
+                style={{ width: pct(time) }}
+              />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={duration || 0}
+              step={1}
+              value={Math.min(time, duration || 0)}
+              onChange={(e) => {
+                const el = video.current;
+                if (el) el.currentTime = Number(e.target.value);
+                setTime(Number(e.target.value));
+              }}
+              aria-label={t('player.seek')}
+              className="relative h-5 w-full cursor-pointer appearance-none bg-transparent opacity-0 group-hover:opacity-100 pointer-coarse:pointer-events-none pointer-coarse:group-hover:opacity-0 [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-white [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-white"
+            />
+          </div>
 
+          <div className="flex items-center gap-1 sm:gap-2">
+            {/* On touch screens these are in the middle; the phone has its own volume. */}
+            <div className="contents pointer-coarse:hidden">
+              <CtrlButton
+                icon={playing ? 'pause' : 'play'}
+                label={t(playing ? 'player.pause' : 'player.play')}
+                onClick={togglePlay}
+              />
+              <CtrlButton icon="back10" label={t('player.back10')} onClick={() => seekBy(-10)} />
+              <CtrlButton icon="fwd10" label={t('player.fwd10')} onClick={() => seekBy(10)} />
+            </div>
+            <div className="group/vol flex items-center pointer-coarse:hidden">
+              <CtrlButton
+                icon={prefs.muted || prefs.volume === 0 ? 'mute' : 'volume'}
+                label={t('player.mute')}
+                onClick={() => video.current && (video.current.muted = !video.current.muted)}
+              />
+              {/* Collapsed to zero width with overflow hidden: a bare `w-0` range input
+                still paints its thumb, which showed as a dot next to the icon. */}
+              <div className="hidden w-0 overflow-hidden transition-[width] group-focus-within/vol:w-24 group-hover/vol:w-24 sm:block">
+                <input
+                  type="range"
+                  min={0}
+                  max={1}
+                  step={0.05}
+                  value={prefs.muted ? 0 : prefs.volume}
+                  onChange={(e) => {
+                    const el = video.current;
+                    if (!el) return;
+                    el.volume = Number(e.target.value);
+                    el.muted = el.volume === 0;
+                  }}
+                  aria-label={t('player.volume')}
+                  className="accent-accent mx-1 block w-22"
+                />
+              </div>
+            </div>
+            <span className="ml-1 text-xs text-white/80 tabular-nums sm:text-sm">
+              {formatTime(time)} / {formatTime(duration)}
+            </span>
+
+            <div className="flex-1" />
+
+            {next && <CtrlButton icon="next" label={t('player.nextEpisode')} onClick={goNext} />}
+            {hasEpisodes && (
+              <span
+                onMouseEnter={() => menu === null && episodes.enter()}
+                onMouseLeave={episodes.leave}
+              >
+                <CtrlButton
+                  icon="episodes"
+                  label={t('details.episodes')}
+                  onClick={() => {
+                    setMenu(null);
+                    episodes.toggle();
+                  }}
+                  active={episodes.open}
+                />
+              </span>
+            )}
+            <CtrlButton
+              icon="cc"
+              label={t('player.subtitles')}
+              onClick={() => {
+                episodes.close();
+                setMenu(menu === 'subtitles' ? null : 'subtitles');
+              }}
+              active={Boolean(subtitleId)}
+            />
+            {syncAvailable && (
+              <CtrlButton
+                icon="sync"
+                label={t('player.syncSubtitles')}
+                onClick={() => (activeInFile ? setNotice(t('player.syncAlready')) : void runSync())}
+                spinning={syncBusy || syncing}
+              />
+            )}
+            <CtrlButton icon="aspect" label={t(`player.fit.${prefs.videoFit}`)} onClick={nextFit} />
+            <CtrlButton
+              icon="settings"
+              label={t('player.settings')}
+              onClick={() => {
+                episodes.close();
+                setMenu(menu ? null : 'main');
+              }}
+            />
+            {!mobile.phone && 'pictureInPictureEnabled' in document && (
+              <CtrlButton icon="pip" label={t('player.pip')} onClick={togglePip} />
+            )}
+            {mobile.canTurn && (
+              <CtrlButton icon="restart" label={t('player.rotate')} onClick={mobile.toggleTurn} />
+            )}
+            {document.fullscreenEnabled && (
+              <CtrlButton
+                icon={fullscreen ? 'exitFullscreen' : 'fullscreen'}
+                label={t('player.fullscreen')}
+                onClick={toggleFullscreen}
+              />
+            )}
+          </div>
+        </div>
+      )}
+
+      {episodes.open && hasEpisodes && ep && (
+        <EpisodesPanel
+          tvId={request.tmdbId}
+          seasons={request.seasons!}
+          current={ep}
+          played={duration ? time / duration : 0}
+          onPick={playEpisode}
+          onEnter={episodes.enter}
+          onLeave={episodes.leave}
+        />
+      )}
       {menu && ranked && (
         <SettingsMenu
           page={menu}
@@ -2492,6 +2890,7 @@ export function Player({
           }}
           rate={rate}
           onRate={(r) => video.current && (video.current.playbackRate = r)}
+          // On a computer these two are here, not among the buttons: they are rarely changed.
         />
       )}
       {/* Searching and reading go on silently (the settings menu says how they are doing);
@@ -2540,7 +2939,7 @@ function CtrlButton({
       onClick={onClick}
       aria-label={label}
       title={label}
-      className={`grid size-10 shrink-0 place-items-center rounded-full transition-colors hover:bg-white/15 sm:size-11 ${
+      className={`pc:hover:scale-110 grid size-10 shrink-0 place-items-center rounded-full transition-[background-color,transform] duration-200 hover:bg-white/15 active:scale-90 sm:size-11 ${
         active ? 'text-accent' : ''
       }`}
     >

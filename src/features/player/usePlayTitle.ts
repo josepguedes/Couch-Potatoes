@@ -91,7 +91,7 @@ export function usePlayTitle(
 
   // Subtitles are listed while the page is open, so they are known by the time Play is pressed.
   const queryClient = useQueryClient();
-  const { data: addons } = useEnabledAddons();
+  const { data: addons, isSuccess: addonsKnown } = useEnabledAddons();
   const subsKey = canPlay && prefetch && imdbId && addons ? imdbId : null;
   useEffect(() => {
     if (subsKey && addons)
@@ -144,9 +144,15 @@ export function usePlayTitle(
     });
   };
 
-  /** Every addon answered and none has a source (only known when prefetching). */
-  const noSource = canPlay && prefetch && streamsQ.isSuccess && streamsQ.data.length === 0;
-  const hasSource = (streamsQ.data?.length ?? 0) > 0;
+  /** Every addon answered and none has anything that plays (only known when prefetching). */
+  const noSource =
+    canPlay &&
+    prefetch &&
+    streamsQ.isSuccess &&
+    !streamsQ.data.some((s) => s.kind === 'direct' || s.kind === 'torrent');
+  /** No addon knows this title at all: it has no id to ask them by, or none covers it. */
+  const unknown = !canPlay && addonsKnown && Boolean(imdbId || lookup.isSuccess);
+  const unavailable = !unreleased && (noSource || unknown);
 
   return {
     canPlay,
@@ -158,7 +164,6 @@ export function usePlayTitle(
     warm,
     releaseDate,
     unreleased,
-    noSource,
-    hasSource,
+    unavailable,
   };
 }

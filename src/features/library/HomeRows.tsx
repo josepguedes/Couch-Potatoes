@@ -19,7 +19,7 @@ import {
 import { useMyProgress, useRemoveProgress, useWatchlist } from './hooks';
 import { canResume, episodeLabel } from './progress';
 
-const WIDE_ITEM = 'w-64 shrink-0 snap-start sm:w-72 lg:w-80 min-[1800px]:w-96';
+const WIDE_ITEM = 'w-64 shrink-0 snap-start sm:w-72 lg:w-80 app:lg:w-76 min-[1800px]:w-96';
 
 // ─── Continue watching ────────────────────────────────────────────────────────
 
@@ -74,7 +74,7 @@ function ProgressCard({
     1,
     Math.round((progress.duration_seconds - progress.position_seconds) / 60),
   );
-  const img = tmdbImage(details.backdrop_path, 'w780');
+  const img = tmdbImage(details.backdrop_path ?? details.poster_path, 'w780');
 
   const line = [
     target
@@ -95,7 +95,7 @@ function ProgressCard({
         onClick={() => start(target, resumeAt)}
         onPointerEnter={warm}
         onFocus={warm}
-        className="bg-surface-2 relative block aspect-video w-full overflow-hidden rounded-xl text-left shadow-lg shadow-black/30 disabled:cursor-default"
+        className="bg-surface-2 app:rounded-2xl app:shadow-none relative block aspect-video w-full overflow-hidden rounded-xl text-left shadow-lg shadow-black/30 disabled:cursor-default"
         aria-label={`${t('play.continue')}: ${title}`}
       >
         {img && (
@@ -103,16 +103,16 @@ function ProgressCard({
             src={img}
             alt=""
             loading="lazy"
-            className="size-full object-cover transition-transform duration-300 group-hover:scale-105"
+            className="size-full object-cover duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-105"
           />
         )}
         <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent" />
         {canPlay && (
-          <span className="phone:opacity-100 absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/55 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
+          <span className="phone:opacity-100 app:bg-white/20 app:backdrop-blur-xl app:size-14 absolute top-1/2 left-1/2 grid size-12 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-black/55 opacity-0 backdrop-blur transition-opacity group-hover:opacity-100">
             <Icon name="play" className="size-6 text-white" />
           </span>
         )}
-        <div className="absolute inset-x-0 bottom-0 p-3">
+        <div className="app:p-4 absolute inset-x-0 bottom-0 p-3">
           <p className="line-clamp-1 font-semibold text-white">{title}</p>
           {line && <p className="text-xs text-white/75">{line}</p>}
           {resuming && (

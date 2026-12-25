@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { GET, refreshAddons, type AddonsDb } from '../api/refresh-addons';
+import { GET } from '../api/refresh-addons';
+import { refreshAddons, type AddonsDb } from '../src/features/addons/refresh';
 
 const manifest = (version: string) => ({
   id: 'org.test',
@@ -21,7 +22,7 @@ function fakeDb(rows: { id: string; manifest_url: string; manifest: unknown }[])
 }
 
 describe('refreshAddons', () => {
-  it('saves the addons whose manifest changed, and only those', async () => {
+  it('saves them all, and says which ones changed', async () => {
     const { db, saved } = fakeDb([
       { id: 'a', manifest_url: 'https://a.test/manifest.json', manifest: manifest('1.0.0') },
       { id: 'b', manifest_url: 'https://b.test/manifest.json', manifest: manifest('1.0.0') },
@@ -31,7 +32,7 @@ describe('refreshAddons', () => {
     ) as unknown as typeof fetch;
     const result = await refreshAddons(db, get);
     expect(result).toEqual({ checked: 2, updated: ['Test'], failed: [] });
-    expect(saved).toEqual(['a']);
+    expect(saved).toEqual(['a', 'b']);
   });
 
   it('leaves an addon that is down or answers badly as it is, and carries on', async () => {

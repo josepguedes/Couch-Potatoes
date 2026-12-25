@@ -56,9 +56,9 @@ export function StreamGate({ children, onClose }: { children: ReactNode; onClose
   return (
     <div
       role="alertdialog"
-      className="fixed inset-0 z-[100] grid place-items-center bg-black/90 p-6 text-center"
+      className="app:bg-bg/85 app:backdrop-blur-2xl fixed inset-0 z-[100] grid place-items-center bg-black/90 p-6 text-center"
     >
-      <div className="flex max-w-sm flex-col items-center gap-4">
+      <div className="cp-dialog app:p-9 flex max-w-sm flex-col items-center gap-4">
         <h2 className="text-xl font-bold">{t('stream.busy')}</h2>
         <p className="text-muted text-sm">{t('stream.busyHint')}</p>
         <div className="flex gap-2">

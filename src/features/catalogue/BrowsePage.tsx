@@ -43,19 +43,26 @@ export function BrowsePage({ section }: Props) {
   const list = useTmdbPaged(`discover/${kind}`, query, section !== 'anime');
 
   return (
-    <div className="phone:gap-4 flex flex-col gap-6">
+    <div className="phone:gap-4 pc:flex-row pc:flex-wrap pc:items-center pc:justify-between pc:gap-y-8 flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="text-3xl font-bold">{t(TITLES[section])}</h1>
+        <h1 className="app:text-5xl app:font-semibold app:tracking-[-0.03em] text-3xl font-bold">
+          {t(TITLES[section])}
+        </h1>
         {section === 'anime' && (
-          <div role="tablist" className="bg-surface flex gap-1 rounded-lg p-1">
+          <div
+            role="tablist"
+            className="bg-surface pc:rounded-full pc:bg-white/[0.06] flex gap-1 rounded-lg p-1"
+          >
             {(['tv', 'movie'] as const).map((k) => (
               <button
                 key={k}
                 role="tab"
                 aria-selected={kind === k}
                 onClick={() => switchType(k)}
-                className={`min-h-10 rounded-md px-4 text-sm font-medium ${
-                  kind === k ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
+                className={`pc:rounded-full pc:px-5 pc:font-semibold pc:transition-colors min-h-10 rounded-md px-4 text-sm font-medium ${
+                  kind === k
+                    ? 'bg-surface-2 text-text pc:bg-text pc:text-bg'
+                    : 'text-muted hover:text-text'
                 }`}
               >
                 {t(k === 'tv' ? 'nav.series' : 'nav.movies')}
@@ -67,17 +74,19 @@ export function BrowsePage({ section }: Props) {
 
       <FilterBar kind={kind} hideGenres={section === 'anime' ? [ANIMATION_GENRE] : []} />
 
-      <MediaGrid
-        items={list.data?.items}
-        kind={kind}
-        loading={list.isPending}
-        error={list.isError}
-        hasMore={Boolean(list.hasNextPage)}
-        loadingMore={list.isFetchingNextPage}
-        onLoadMore={() => list.fetchNextPage()}
-        onRetry={() => list.refetch()}
-        stale={list.isPlaceholderData}
-      />
+      <div className="w-full">
+        <MediaGrid
+          items={list.data?.items}
+          kind={kind}
+          loading={list.isPending}
+          error={list.isError}
+          hasMore={Boolean(list.hasNextPage)}
+          loadingMore={list.isFetchingNextPage}
+          onLoadMore={() => list.fetchNextPage()}
+          onRetry={() => list.refetch()}
+          stale={list.isPlaceholderData}
+        />
+      </div>
     </div>
   );
 }

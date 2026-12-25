@@ -4,10 +4,12 @@ import { AuthProvider } from '@/features/auth/AuthProvider';
 import { EmailVerifiedModal } from '@/features/auth/EmailVerifiedModal';
 import { I18nProvider } from '@/i18n/I18nProvider';
 import { TmdbError } from '@/lib/tmdb/client';
+import { ConfirmHost } from '@/components/confirm/ConfirmHost';
 import { ToastViewport } from '@/components/toast/ToastViewport';
 import { ChristmasFavicon } from '@/features/christmas/ChristmasFavicon';
 import { DesktopIconSync } from '@/features/themes/DesktopIconSync';
 import { ThemeSync } from '@/features/themes/ThemeSync';
+import { OnlineShare } from '@/features/online/live';
 import { router } from './router';
 
 const queryClient = new QueryClient({
@@ -28,10 +30,12 @@ export function App() {
       <I18nProvider>
         <AuthProvider>
           <ThemeSync />
+          <OnlineShare />
           <EmailVerifiedModal />
           <DesktopIconSync />
           <ChristmasFavicon />
           <RouterProvider router={router} />
+          <ConfirmHost />
           <ToastViewport go={(href) => void router.navigate(href)} />
         </AuthProvider>
       </I18nProvider>

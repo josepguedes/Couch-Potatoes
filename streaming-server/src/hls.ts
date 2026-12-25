@@ -16,7 +16,7 @@ import { encoder, encoderReady, maxHeight, SOFTWARE, useSoftware } from './encod
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { log } from './log.ts';
-import { ffmpegPath, probe, type MediaInfo } from './media.ts';
+import { ffmpegPath, probe, type MediaInfo, timingTrack } from './media.ts';
 import { forgetRemote, localUrl, setPlaybackProbe } from './remote.ts';
 import { directUrl, forgetTarget, knownTarget } from './resolve.ts';
 
@@ -127,8 +127,7 @@ class HlsSession {
   /** A subtitle track of the file whose lines each run also writes, or null (none, or refused). */
   #refTrack(): number | null {
     if (this.#refOff) return null;
-    const track = this.info.subtitles.find((t) => !t.forced);
-    return track ? track.index : null;
+    return timingTrack(this.info, this.audioIndex)?.index ?? null;
   }
   #refOff = false;
 
@@ -407,9 +406,24 @@ class HlsSession {
   async close(): Promise<void> {
     clearInterval(this.#ticker);
     live.delete(this);
+    const proc = this.#job?.proc;
     this.#kill();
-    await rm(this.dir, { recursive: true, force: true });
+    // Windows keeps the files of a process that was just ended locked for a moment: deleting them
+    // right away failed, and that error took the whole server down with it.
+    if (proc && proc.exitCode === null && proc.signalCode === null)
+      await Promise.race([
+        new Promise((r) => proc.once('close', r)),
+        new Promise((r) => setTimeout(r, 3000)),
+      ]);
+    await removeDir(this.dir);
   }
+}
+
+/** Deletes a folder, trying again while something holds it. Never fails: what stays is swept on start. */
+async function removeDir(dir: string): Promise<void> {
+  await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).catch((err) =>
+    log(`could not delete ${path.basename(dir)}: ${String(err)}`),
+  );
 }
 
 export class HlsManager {
@@ -443,7 +457,7 @@ export class HlsManager {
         if (!info.durationSec)
           throw new StreamError('unknown_duration', 422, 'The video length is unknown');
         const dir = path.join(config.dataDir, 'hls', key);
-        await rm(dir, { recursive: true, force: true });
+        await removeDir(dir);
         await mkdir(dir, { recursive: true });
         log(
           `hls ${key}: ${info.container} ${info.video.codec}/${info.audio[0]?.codec ?? 'no audio'} ${Math.round(info.durationSec)}s`,

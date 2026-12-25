@@ -3,18 +3,19 @@ import { useMemo, useState } from 'react';
 import { Avatar } from '@/components/Avatar';
 import { RoleBadge } from '@/components/RoleBadge';
 import { Alert } from '@/components/ui/Alert';
+import { askFirst } from '@/components/confirm/confirm';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { accessOf } from '@/features/access/access';
 import { useUser } from '@/features/auth/auth-context';
+import { useOnline } from '@/features/online/live';
+import { OnlineNow } from '@/features/online/OnlineNow';
 import { useMyProfile } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import type { AdminStats, AdminUser, AppRole } from '@/lib/database.types';
 import { useAdminStats, useAdminUsers, useDecide, useRemoveUser, useSetRole } from './hooks';
 import { assignableRoles, canRemove } from './permissions';
-
-const WEEK = 7 * 24 * 3600 * 1000;
 
 function useDate() {
   const { lang } = useI18n();
@@ -67,15 +68,14 @@ export function AdminPage() {
 const STAT_CARDS: {
   key: keyof AdminStats;
   label: MessageKey;
-  icon: string;
   tone?: string;
 }[] = [
-  { key: 'members', label: 'admin.stats.members', icon: '👥' },
-  { key: 'pending', label: 'admin.stats.pending', icon: '⏳', tone: 'text-orange-300' },
-  { key: 'banned', label: 'admin.stats.banned', icon: '🚫', tone: 'text-red-300' },
-  { key: 'watchlist', label: 'admin.stats.watchlist', icon: '🔖' },
-  { key: 'watched', label: 'admin.stats.watched', icon: '✅' },
-  { key: 'recommendations', label: 'admin.stats.recommendations', icon: '💌' },
+  { key: 'members', label: 'admin.stats.members' },
+  { key: 'pending', label: 'admin.stats.pending', tone: 'text-orange-300' },
+  { key: 'banned', label: 'admin.stats.banned', tone: 'text-red-300' },
+  { key: 'watchlist', label: 'admin.stats.watchlist' },
+  { key: 'watched', label: 'admin.stats.watched' },
+  { key: 'recommendations', label: 'admin.stats.recommendations' },
 ];
 
 function Stats() {
@@ -87,7 +87,7 @@ function Stats() {
         const value = data?.[key];
         const hot = !!tone && !!value;
         return (
-          <div key={key} className="border-border bg-surface rounded-2xl border px-4 py-3.5">
+          <div key={key} className="cp-panel px-5 py-4">
             <div className={`text-2xl font-bold tabular-nums ${hot ? tone : ''}`}>
               {value ?? '–'}
             </div>
@@ -148,6 +148,7 @@ function Users(m: Mutations) {
 
   return (
     <>
+      <OnlineNow users={users} />
       <section>
         <SectionHead
           title={t('admin.queue.title')}
@@ -178,17 +179,13 @@ function Users(m: Mutations) {
   );
 }
 
-function confirmText(t: ReturnType<typeof useI18n>['t'], key: MessageKey, name: string) {
-  return window.confirm(t(key, { name }));
-}
-
 function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
   const { t } = useI18n();
   const date = useDate();
   const busy = isBusy(m, user.id);
 
   return (
-    <li className="bg-surface flex flex-col gap-4 rounded-2xl border border-orange-500/30 p-4">
+    <li className="cp-panel flex flex-col gap-4 border-orange-400/35 p-5">
       <div className="flex items-center gap-3">
         <Avatar name={user.display_name} url={user.avatar_url} />
         <div className="min-w-0">
@@ -213,8 +210,10 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
           className="flex-1"
           disabled={busy}
           onClick={() =>
-            confirmText(t, 'admin.confirmReject', user.display_name) &&
-            m.decide.mutate({ id: user.id, action: 'reject' })
+            void askFirst(
+              t('admin.confirmReject', { name: user.display_name }),
+              t('admin.reject'),
+            ).then((ok) => ok && m.decide.mutate({ id: user.id, action: 'reject' }))
           }
         >
           {t('admin.reject')}
@@ -231,7 +230,7 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [now] = useState(() => Date.now());
+  const online = useOnline();
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -257,7 +256,7 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
           onChange={(e) => setQuery(e.target.value)}
           placeholder={t('admin.search')}
           aria-label={t('admin.search')}
-          className="border-border bg-surface focus:border-accent min-h-11 flex-1 rounded-xl border px-4 text-sm focus:outline-none"
+          className="border-border bg-surface focus:border-accent app:bg-text/[0.07] app:border-transparent app:focus:border-accent app:rounded-full app:px-5 min-h-11 flex-1 rounded-xl border px-4 text-sm focus:outline-none"
         />
         <div className="flex flex-wrap gap-1.5" role="group">
           {FILTERS.map((f) => (
@@ -269,7 +268,7 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
               className={`min-h-11 rounded-full border px-4 text-sm font-medium transition-colors ${
                 filter === f
                   ? 'border-accent bg-accent/15 text-accent'
-                  : 'border-border text-muted hover:text-text'
+                  : 'border-border app:border-transparent app:bg-text/[0.07] text-muted hover:text-text'
               }`}
             >
               {f === 'all'
@@ -287,9 +286,9 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
           {t('admin.noResults')}
         </p>
       ) : (
-        <ul className="divide-border border-border bg-surface divide-y overflow-hidden rounded-2xl border">
+        <ul className="cp-panel divide-border app:divide-text/8 divide-y overflow-hidden">
           {shown.map((u) => (
-            <MemberRow key={u.id} user={u} now={now} {...m} />
+            <MemberRow key={u.id} user={u} online={!!online?.[u.id]} {...m} />
           ))}
         </ul>
       )}
@@ -297,7 +296,7 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
   );
 }
 
-function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutations) {
+function MemberRow({ user, online, ...m }: { user: AdminUser; online: boolean } & Mutations) {
   const { t } = useI18n();
   const date = useDate();
   const me = useUser();
@@ -314,7 +313,6 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
   const canAccept = outside && roles.length > 0;
   // Banning deletes the account, so it follows the rules for removing one.
   const canBan = removable;
-  const active = !!user.last_sign_in_at && now - new Date(user.last_sign_in_at).getTime() < WEEK;
 
   return (
     <li
@@ -323,9 +321,9 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div className={`relative ${banned ? 'opacity-50 grayscale' : ''}`}>
           <Avatar name={user.display_name} url={user.avatar_url} />
-          {active && (
+          {online && (
             <span
-              title={t('admin.activeNow')}
+              title={t('admin.online.title')}
               className="bg-bg absolute right-0 bottom-0 grid size-3.5 place-items-center rounded-full"
             >
               <span className="size-2.5 rounded-full bg-emerald-400" />
@@ -354,7 +352,7 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
             value={user.role}
             disabled={busy}
             onChange={(e) => m.setRole.mutate({ id: user.id, role: e.target.value as AppRole })}
-            className="border-border bg-bg focus:border-accent min-h-10 rounded-lg border px-2 text-sm focus:outline-none"
+            className="border-border bg-bg focus:border-accent app:min-h-11 app:rounded-full app:px-4 app:bg-surface-2 app:border-transparent min-h-10 rounded-lg border px-2 text-sm focus:outline-none"
           >
             {[user.role, ...roles.filter((r) => r !== user.role && r !== 'banned')].map((r) => (
               <option key={r} value={r}>
@@ -384,11 +382,13 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
             variant="secondary"
             disabled={busy}
             onClick={() =>
-              confirmText(t, 'admin.confirmBan', user.display_name) &&
-              m.decide.mutate({ id: user.id, action: 'ban' })
+              void askFirst(
+                t('admin.confirmBan', { name: user.display_name }),
+                t('admin.ban'),
+              ).then((ok) => ok && m.decide.mutate({ id: user.id, action: 'ban' }))
             }
           >
-            🚫 {t('admin.ban')}
+            {t('admin.ban')}
           </Button>
         )}
         {removable && (
@@ -396,7 +396,10 @@ function MemberRow({ user, now, ...m }: { user: AdminUser; now: number } & Mutat
             variant="danger"
             disabled={busy}
             onClick={() =>
-              confirmText(t, 'admin.confirmRemove', user.display_name) && m.remove.mutate(user.id)
+              void askFirst(
+                t('admin.confirmRemove', { name: user.display_name }),
+                t('admin.remove'),
+              ).then((ok) => ok && m.remove.mutate(user.id))
             }
           >
             {t('admin.remove')}

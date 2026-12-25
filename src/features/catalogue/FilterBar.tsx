@@ -4,6 +4,7 @@ import { useI18n } from '@/i18n/i18n';
 import { onPhone } from '@/lib/phone';
 import { useGenres } from '@/lib/tmdb/hooks';
 import type { MediaKind } from '@/lib/tmdb/types';
+import { PcFilters } from './PcFilters';
 import { RATINGS, readFilters, SORTS, writeFilters, YEARS, type Filters } from './filters';
 
 function Select({
@@ -31,7 +32,7 @@ function Select({
   );
 }
 
-type Props = {
+export type FilterBarProps = {
   kind: MediaKind;
   showSort?: boolean;
   /** Genre ids to hide (e.g. Animation on the anime page, where it's implied). */
@@ -39,7 +40,11 @@ type Props = {
 };
 
 /** Genre / year / rating / sort, stored in the URL so back/forward and sharing work. */
-export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
+export function FilterBar(props: FilterBarProps) {
+  return onPhone ? <PhoneFilters {...props} /> : <PcFilters {...props} />;
+}
+
+function PhoneFilters({ kind, showSort = true, hideGenres = [] }: FilterBarProps) {
   const { t } = useI18n();
   const [params, setParams] = useSearchParams();
   const filters = readFilters(params);
@@ -57,7 +62,7 @@ export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
         value={String(filters.genre ?? '')}
         onChange={(v) => set({ genre: num(v) })}
       >
-        <option value="">{t(onPhone ? 'filters.genre' : 'filters.all')}</option>
+        <option value="">{t('filters.genre')}</option>
         {genres
           .filter((g) => !hideGenres.includes(g.id))
           .map((g) => (
@@ -71,7 +76,7 @@ export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
         value={String(filters.year ?? '')}
         onChange={(v) => set({ year: num(v) })}
       >
-        <option value="">{t(onPhone ? 'filters.year' : 'filters.any')}</option>
+        <option value="">{t('filters.year')}</option>
         {YEARS.map((y) => (
           <option key={y} value={y}>
             {y}
@@ -83,7 +88,7 @@ export function FilterBar({ kind, showSort = true, hideGenres = [] }: Props) {
         value={String(filters.rating ?? '')}
         onChange={(v) => set({ rating: num(v) })}
       >
-        <option value="">{t(onPhone ? 'filters.rating' : 'filters.any')}</option>
+        <option value="">{t('filters.rating')}</option>
         {RATINGS.map((r) => (
           <option key={r} value={r}>
             ★ {r}+

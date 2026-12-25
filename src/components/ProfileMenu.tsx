@@ -6,14 +6,23 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { isAdminRole } from '@/features/admin/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { useMyProfile } from '@/features/profiles/hooks';
+import { readViewerAvatars } from '@/features/viewers/avatars';
 import { ViewerContext } from '@/features/viewers/context';
+import { ViewerAvatar } from '@/features/viewers/ViewerAvatar';
 import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 
 /** The avatar in the header opens a small menu: edit profile, back office (admins), sign out. */
-export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' }) {
+export function ProfileMenu({
+  variant = 'app',
+  corner,
+}: {
+  variant?: 'app' | 'public';
+  /** The account alone, on a computer: who is watching is changed in the side bar. */
+  corner?: boolean;
+}) {
   const { t } = useI18n();
   const { user } = useAuth();
   const { data: profile } = useMyProfile();
@@ -48,10 +57,23 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
           { to: '/help', label: t('nav.help'), icon: 'help' as const },
         ]
       : []),
+    ...(!onPhone && variant === 'app'
+      ? [
+          { to: '/coming-soon', label: t('nav.comingSoon'), icon: 'soon' as const },
+          { to: '/help', label: t('nav.help'), icon: 'help' as const },
+        ]
+      : []),
     ...(isAdminRole(profile?.role) && !inDesktopApp
       ? [{ to: '/admin', label: t('nav.admin'), icon: 'admin' as const }]
       : []),
   ];
+
+  // The picture of who is watching, when they chose one.
+  const watching = variant === 'app' ? viewer?.active : null;
+  const hasPicture = Boolean(watching && readViewerAvatars(user?.user_metadata)[watching.id]);
+  const ring = `ring-1 transition-shadow ${
+    open ? 'ring-white/60' : 'ring-white/20 group-hover:ring-white/50'
+  }`;
 
   return (
     <div ref={root} className="relative">
@@ -61,25 +83,27 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
         aria-expanded={open}
         aria-label={t('nav.profile')}
         onClick={() => setOpen((v) => !v)}
-        className="group grid size-10 place-items-center rounded-full transition-colors hover:bg-white/10 active:scale-95"
+        className="group app:size-11 grid size-10 place-items-center rounded-full transition-colors hover:bg-white/10 active:scale-95"
       >
-        <Avatar
-          name={name}
-          url={profile?.avatar_url}
-          size="sm"
-          letters={variant === 'public' ? 1 : 2}
-          className={`ring-1 transition-shadow ${
-            open ? 'ring-white/60' : 'ring-white/20 group-hover:ring-white/50'
-          }`}
-        />
+        {watching && hasPicture && !corner ? (
+          <ViewerAvatar viewer={watching} className={`size-8 ${ring}`} />
+        ) : (
+          <Avatar
+            name={name}
+            url={profile?.avatar_url}
+            size="sm"
+            letters={variant === 'public' ? 1 : 2}
+            className={ring}
+          />
+        )}
       </button>
 
       {open && (
         <div
           role="menu"
-          className="border-border bg-surface absolute right-0 mt-3 w-64 max-w-[calc(100vw-2rem)] animate-[cp-appear_.18s_ease-out] overflow-hidden rounded-2xl border shadow-2xl shadow-black/60"
+          className={`app:w-72 app:rounded-3xl app:border-transparent absolute right-0 mt-3 ${corner ? 'cp-glass cp-glass-clear' : 'border-border bg-surface app:bg-surface-2'} w-64 max-w-[calc(100vw-2rem)] animate-[cp-appear_.18s_ease-out] overflow-hidden rounded-2xl border shadow-2xl shadow-black/60`}
         >
-          <div className="border-border flex items-center gap-3 border-b p-4">
+          <div className="border-border app:border-text/10 flex items-center gap-3 border-b p-4">
             <Avatar name={name} url={profile?.avatar_url} size="sm" />
             <div className="min-w-0 leading-tight">
               <p className="truncate font-semibold">{name}</p>
@@ -93,13 +117,13 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
                 to={item.to}
                 role="menuitem"
                 onClick={() => setOpen(false)}
-                className="hover:bg-surface-2 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium"
+                className="hover:bg-surface-2 app:hover:bg-text/10 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium"
               >
-                <NavIcon name={item.icon} className="text-muted size-5" />
+                <NavIcon name={item.icon} className="text-muted app:text-text/70 size-5" />
                 {item.label}
               </Link>
             ))}
-            {variant === 'app' && viewer?.active && (
+            {variant === 'app' && !corner && viewer?.active && (
               <button
                 type="button"
                 role="menuitem"
@@ -107,14 +131,16 @@ export function ProfileMenu({ variant = 'app' }: { variant?: 'app' | 'public' })
                   setOpen(false);
                   viewer.switchViewer();
                 }}
-                className="hover:bg-surface-2 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium"
+                className="hover:bg-surface-2 app:hover:bg-text/10 flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium"
               >
-                <Avatar name={viewer.active.name} size="sm" className="size-5! text-[9px]!" />
+                <ViewerAvatar viewer={viewer.active} className="size-6" letters="text-[9px]" />
                 <span className="min-w-0 flex-1 truncate text-left">{t('viewers.switch')}</span>
-                <span className="text-muted max-w-24 truncate text-xs">{viewer.active.name}</span>
+                <span className="text-muted app:text-text/70 max-w-24 truncate text-xs">
+                  {viewer.active.name}
+                </span>
               </button>
             )}
-            <div className="bg-border my-1.5 h-px" />
+            <div className="bg-border app:bg-text/10 my-1.5 h-px" />
             <button
               type="button"
               role="menuitem"

@@ -223,3 +223,20 @@ const MIME: Record<string, string> = {
 
 export const mimeOf = (name: string): string =>
   MIME[/\.(\w+)$/.exec(name)?.[1]?.toLowerCase() ?? ''] ?? 'application/octet-stream';
+
+/** Tracks with only a few lines (signs, songs, foreign words), or that talk over the film. */
+const PARTIAL_TRACK = /forced|signs?\b|songs?\b|commentary|coment[aá]rio|karaoke|форс|надпис/i;
+
+/**
+ * The subtitle track of the file the sync reads its timing from: a full one, best in the language
+ * being spoken (its lines start and end with the voices), then English. The first one listed is
+ * often a "Forced" track with next to nothing in it, not always marked as such.
+ */
+export function timingTrack(info: MediaInfo, audioIndex = 0): SubtitleTrack | null {
+  const spoken = info.audio[audioIndex]?.lang ?? null;
+  const score = (t: SubtitleTrack) =>
+    (spoken && t.lang === spoken ? 2 : 0) + (t.lang && /^en/i.test(t.lang) ? 1 : 0);
+  return info.subtitles
+    .filter((t) => !t.forced && !PARTIAL_TRACK.test(t.title ?? ''))
+    .reduce<SubtitleTrack | null>((best, t) => (!best || score(t) > score(best) ? t : best), null);
+}

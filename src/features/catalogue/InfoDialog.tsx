@@ -70,7 +70,7 @@ function InfoDialogView({
       onClose={onClose}
       onClick={(e) => e.target === dialog.current && onClose()}
       aria-label={titleOf(item)}
-      className="bg-surface m-auto max-h-[92dvh] w-[min(94vw,44rem)] animate-[cp-appear_.25s_ease-out] overflow-y-auto rounded-3xl border border-white/10 p-0 text-white shadow-2xl shadow-black/70 backdrop:bg-black/75 backdrop:backdrop-blur-sm"
+      className="cp-dialog bg-surface m-auto max-h-[92dvh] w-[min(94vw,44rem)] animate-[cp-appear_.25s_ease-out] overflow-y-auto rounded-3xl border border-white/10 p-0 text-white shadow-2xl shadow-black/70 backdrop:bg-black/75 backdrop:backdrop-blur-sm"
     >
       <div className="relative aspect-video w-full overflow-hidden">
         {image && <LoadingImage src={image} alt="" className="size-full object-cover" />}

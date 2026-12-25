@@ -1,19 +1,17 @@
 import { describe, expect, it } from 'vitest';
-import { formatRemaining, nextRefreshAt } from './nextRefresh';
+import { formatRemaining, lastRefresh } from './nextRefresh';
 
-describe('nextRefreshAt', () => {
-  it('is today at 04:00 UTC when that is still ahead', () => {
-    const now = Date.UTC(2026, 11, 23, 1, 30);
-    expect(nextRefreshAt(now)).toBe(Date.UTC(2026, 11, 23, 4));
+describe('lastRefresh', () => {
+  const at = (h: number) => ({ updated_at: new Date(Date.UTC(2026, 11, 23, h)).toISOString() });
+
+  it('is the addon that was read the longest ago', () => {
+    expect(lastRefresh([at(9), at(4), at(16)])).toBe(Date.UTC(2026, 11, 23, 4));
   });
 
-  it('is tomorrow at 04:00 UTC once it has passed (or is exactly now)', () => {
-    expect(nextRefreshAt(Date.UTC(2026, 11, 23, 9, 0))).toBe(Date.UTC(2026, 11, 24, 4));
-    expect(nextRefreshAt(Date.UTC(2026, 11, 23, 4, 0))).toBe(Date.UTC(2026, 11, 24, 4));
-  });
-
-  it('rolls over the end of the year', () => {
-    expect(nextRefreshAt(Date.UTC(2026, 11, 31, 23, 0))).toBe(Date.UTC(2027, 0, 1, 4));
+  it("counts this device's own check: an addon that is down doesn't ask for more", () => {
+    const here = Date.UTC(2026, 11, 23, 12);
+    expect(lastRefresh([at(4), at(16)], here)).toBe(here);
+    expect(lastRefresh([], 0)).toBe(0);
   });
 });
 

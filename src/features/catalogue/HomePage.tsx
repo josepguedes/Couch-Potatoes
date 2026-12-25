@@ -8,6 +8,7 @@ import { ContinueWatchingRow, WatchlistRow } from '@/features/library/HomeRows';
 import { isoDay } from '@/features/upcoming/release';
 import { TMDB_REGION, useI18n } from '@/i18n/i18n';
 import { useNow } from '@/lib/clock';
+import { onPhone } from '@/lib/phone';
 import { usePageReady } from '@/lib/preload';
 import { HOME_ROWS, LIVE_MS, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
 import { isAnime, type MediaSummary, type Paged } from '@/lib/tmdb/types';
@@ -15,6 +16,7 @@ import { ChristmasBanner } from '@/features/christmas/ChristmasBanner';
 import { Hero } from './Hero';
 import { HomeSection } from './HomeSection';
 import { MediaRow } from './MediaRow';
+import { PcHome } from './PcHome';
 import { TopTenRow } from './TopTenRow';
 
 /** Where a row's own "See all" goes, when that differs from its section's. */
@@ -97,6 +99,8 @@ export function HomePage() {
   // Potato only until the lists are in; pictures fade in by themselves.
   const settled = (q: { isError: boolean; data: unknown }) => q.isError || Boolean(q.data);
   const ready = usePageReady(settled(trending) && settled(recent), 'home', 5000);
+
+  if (!onPhone) return ready ? <PcHome heroes={heroes} /> : <PageLoader />;
 
   return (
     <>

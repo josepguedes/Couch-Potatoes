@@ -54,7 +54,7 @@ function ChristmasCard({ theme }: { theme: SiteTheme }) {
     update.mutate({ id: theme.id, ...change });
 
   return (
-    <article className="border-border bg-surface flex flex-col gap-6 rounded-2xl border p-6">
+    <article className="cp-panel flex flex-col gap-6 p-6">
       <div className="flex flex-wrap items-start gap-5">
         <div className="relative grid size-24 shrink-0 place-items-center rounded-2xl bg-gradient-to-br from-[#7a1d1d]/70 to-[#1d5a33]/70">
           {/* Always shown in the hat here, whatever the site is showing. */}

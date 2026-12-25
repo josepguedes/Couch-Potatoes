@@ -33,10 +33,10 @@ export function Card({
   return (
     <article
       id={id}
-      className={`cp-tile relative flex flex-col gap-4 overflow-hidden rounded-3xl border bg-gradient-to-b p-6 sm:p-7 ${
+      className={`cp-tile app:rounded-[2rem] relative flex flex-col gap-4 overflow-hidden rounded-3xl border bg-gradient-to-b p-6 sm:p-7 ${
         highlight
           ? 'border-accent/50 from-accent/10 to-surface'
-          : 'border-border from-surface to-surface/50'
+          : 'border-border from-surface to-surface/50 app:border-white/8 app:from-surface/70 app:to-surface/70'
       } ${className}`}
     >
       <span
@@ -94,13 +94,17 @@ export function Callout({
   return (
     <aside
       className={`flex gap-4 rounded-2xl border p-5 ${
-        warn ? 'border-accent/40 bg-accent/10' : 'border-[#5b9cf5]/35 bg-[#5b9cf5]/10'
+        warn
+          ? 'border-accent/40 bg-accent/10'
+          : 'app:border-white/8 app:bg-white/5 border-[#5b9cf5]/35 bg-[#5b9cf5]/10'
       }`}
     >
       <span
         aria-hidden
         className={`grid size-9 shrink-0 place-items-center rounded-full text-lg font-bold ${
-          warn ? 'bg-accent/20 text-accent' : 'bg-[#5b9cf5]/20 text-[#8ab8ff]'
+          warn
+            ? 'bg-accent/20 text-accent'
+            : 'app:bg-white/12 app:text-text bg-[#5b9cf5]/20 text-[#8ab8ff]'
         }`}
       >
         {warn ? '!' : 'i'}

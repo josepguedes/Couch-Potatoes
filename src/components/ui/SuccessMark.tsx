@@ -18,8 +18,8 @@ export function SuccessMark({ title, children }: { title: string; children?: Rea
           </svg>
         </span>
       </div>
-      <p className="text-lg font-semibold">{title}</p>
-      {children && <p className="text-muted text-sm">{children}</p>}
+      <p className="text-xl font-bold tracking-tight">{title}</p>
+      {children && <p className="text-muted text-sm leading-relaxed text-pretty">{children}</p>}
     </div>
   );
 }

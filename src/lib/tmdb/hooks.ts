@@ -10,7 +10,10 @@ import { TMDB_REGION } from '@/i18n/i18n';
 import { useI18n } from '@/i18n/i18n';
 import { tomorrow } from '@/features/upcoming/release';
 import type { Language } from '@/lib/database.types';
+import { onPhone } from '@/lib/phone';
+import { preloadImage } from '@/lib/preload';
 import { tmdbGet, type Params } from './client';
+import { heroImage } from './images';
 import { isAnime } from './types';
 import type {
   Genre,
@@ -50,11 +53,13 @@ export function useTmdb<T>(
  * Fetches a title's details when the pointer or focus rests on its poster, so its page is
  * already there on click. Returns handlers to spread on the link.
  */
-export function usePrefetchTitle(kind: MediaKind, id: number) {
+export function usePrefetchTitle(kind: MediaKind, id: number, backdrop?: string | null) {
   const { lang } = useI18n();
   const queryClient = useQueryClient();
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const fetchIt = () => {
+    // Its big picture too: the page opens with it.
+    if (!onPhone && backdrop) void preloadImage(heroImage({ backdrop_path: backdrop }));
     const path = `${kind}/${id}`;
     const params = kind === 'movie' ? MOVIE_PARAMS : TV_PARAMS;
     void queryClient.prefetchQuery({
@@ -142,13 +147,19 @@ export function useGenres(kind: MediaKind) {
   return { ...query, genres: query.data?.genres ?? [] };
 }
 
-const MOVIE_PARAMS = {
-  append_to_response: 'credits,videos,recommendations,release_dates,external_ids',
+// A computer shows a title's own lettering: it comes in the same request.
+const LOGOS = onPhone ? '' : ',images';
+const LANGUAGES = {
   include_video_language: 'pt,en,null',
+  ...(onPhone ? {} : { include_image_language: 'pt,en' }),
+};
+const MOVIE_PARAMS = {
+  append_to_response: `credits,videos,recommendations,release_dates,external_ids${LOGOS}`,
+  ...LANGUAGES,
 };
 const TV_PARAMS = {
-  append_to_response: 'aggregate_credits,videos,recommendations,content_ratings,external_ids',
-  include_video_language: 'pt,en,null',
+  append_to_response: `aggregate_credits,videos,recommendations,content_ratings,external_ids${LOGOS}`,
+  ...LANGUAGES,
 };
 
 export function useMovie(id: number | null) {

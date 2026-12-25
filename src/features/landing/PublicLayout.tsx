@@ -5,10 +5,13 @@ import { LanguageToggle } from '@/components/LanguageToggle';
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { PageLoader } from '@/components/ui/LogoLoader';
+import { usePcLook } from '@/app/pcLook';
 import { useAuth } from '@/features/auth/auth-context';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
+import { onPhone } from '@/lib/phone';
+import { BarLight, SiteLight } from './SiteLight';
 import { lk, primaryBtn, webCta, wrap } from './shared';
 
 const NAV = [
@@ -19,8 +22,8 @@ const NAV = [
 ] as const;
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
-  `whitespace-nowrap px-1 py-1 text-sm font-medium transition-colors ${
-    isActive ? 'text-text' : 'text-muted hover:text-text'
+  `whitespace-nowrap px-1 py-1 text-sm font-medium transition-colors app:lg:rounded-full app:lg:px-4 app:lg:py-2 ${
+    isActive ? 'text-text app:lg:bg-white/12' : 'text-muted hover:text-text'
   }`;
 
 /** Header + footer shared by the public pages (what it is, download, TV, FAQ, support). */
@@ -28,7 +31,8 @@ export function PublicLayout() {
   const { t } = useI18n();
   const { pathname } = useLocation();
   const { session } = useAuth();
-  // On the front page the bar floats over the hero until the page moves.
+  usePcLook();
+  // On a phone's front page the bar floats over the hero until the page moves.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -38,15 +42,16 @@ export function PublicLayout() {
   }, []);
   // The installed app is only sign-in, sign-up and the films: the brochure lives on the web.
   if (inDesktopApp) return <Navigate to="/home" replace />;
-  const clear = pathname === '/' && !scrolled;
+  const clear = !onPhone || (pathname === '/' && !scrolled);
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-x-hidden">
+    <div className="app:overflow-x-clip relative isolate flex min-h-dvh flex-col overflow-x-hidden">
       <ScrollRestoration />
+      <SiteLight />
       <Snowfall />
 
-      <p className="bg-accent text-bg px-4 py-1.5 text-center text-xs font-bold">
-        <span className="mr-2 rounded bg-black/15 px-1.5 py-0.5 tracking-widest uppercase">
+      <p className="bg-accent text-bg app:bg-accent/12 app:text-accent app:font-semibold px-4 py-1.5 text-center text-xs font-bold">
+        <span className="app:rounded-full app:bg-accent/20 mr-2 rounded bg-black/15 px-1.5 py-0.5 tracking-widest uppercase">
           {t('beta.badge')}
         </span>
         {t('beta.banner')}
@@ -57,13 +62,14 @@ export function PublicLayout() {
           clear ? 'border-transparent bg-transparent' : 'border-border/60 bg-bg/85 backdrop-blur'
         }`}
       >
+        {!onPhone && <BarLight />}
         <div className={`${wrap} flex h-16 items-center gap-4`}>
           <Link to="/" className="flex items-center gap-2 font-semibold">
             <PotatoLogo className="size-8" />
             <span className="hidden sm:inline">{t('app.name')}</span>
             <BetaBadge />
           </Link>
-          <nav className="ml-4 hidden items-center gap-5 lg:flex">
+          <nav className="app:gap-1 ml-4 hidden items-center gap-5 lg:flex">
             {NAV.map((n) => (
               <NavLink key={n.to} to={n.to} className={navClass}>
                 {t(lk(n.key))}

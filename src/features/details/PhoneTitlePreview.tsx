@@ -1,30 +1,9 @@
-import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { Rating } from '@/features/catalogue/PosterCard';
 import { useI18n } from '@/i18n/i18n';
 import { tmdbImage } from '@/lib/tmdb/images';
-import { kindOf, titleOf, yearOf, type MediaKind, type MediaSummary } from '@/lib/tmdb/types';
-
-type Kept = { results?: MediaSummary[]; pages?: { results?: MediaSummary[] }[] };
-
-/** What the lists already say about a title: enough for the top of its page. */
-function useKnownTitle(kind: MediaKind, id: number): MediaSummary | null {
-  const queryClient = useQueryClient();
-  const { lang } = useI18n();
-  const [known] = useState(() => {
-    for (const key of ['tmdb-paged', 'tmdb'])
-      for (const [path, data] of queryClient.getQueriesData<Kept>({ queryKey: [key, lang] })) {
-        const listKind: MediaKind = /\btv\b/.test(String(path[2])) ? 'tv' : 'movie';
-        const lists = data?.pages ?? (data ? [data] : []);
-        for (const { results } of lists)
-          for (const m of Array.isArray(results) ? results : [])
-            if (m?.id === id && kindOf(m, listKind) === kind) return m;
-      }
-    return null;
-  });
-  return known;
-}
+import { titleOf, yearOf, type MediaKind } from '@/lib/tmdb/types';
+import { useKnownTitle } from './knownTitle';
 
 /** On a phone, a tap opens the title at once: its picture and name, while the rest arrives. */
 export function PhoneTitlePreview({ kind, id }: { kind: MediaKind; id: number }) {

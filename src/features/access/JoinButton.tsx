@@ -51,7 +51,7 @@ export function JoinButton({ className }: { className: string }) {
           ) : (
             <SuccessMark title={t('access.sent.title')}>{t('access.sent.body')}</SuccessMark>
           )}
-          <Button className="mt-4 w-full" onClick={() => setOpen(false)}>
+          <Button className="mt-6 w-full" autoFocus onClick={() => setOpen(false)}>
             {t('access.ok')}
           </Button>
         </Modal>

@@ -69,6 +69,8 @@ jobs:
           npm run build
           rm -rf desktop/site
           cp -r dist desktop/site
+          # 32 MB that only phones use: on a computer the streaming server converts.
+          rm -rf desktop/site/ffmpeg
       - name: Pick the app icon (Christmas one from 1 December to 6 January)
         shell: bash
         run: |

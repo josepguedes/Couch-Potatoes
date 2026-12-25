@@ -3,14 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import { after, before, describe, it } from 'node:test';
 import { sendError } from '../src/http.ts';
-import {
-  HEAD_BYTES,
-  TAIL_BYTES,
-  forgetRemote,
-  pieces,
-  remoteFile,
-  serveRemote,
-} from '../src/remote.ts';
+import { HEAD_BYTES, TAIL_BYTES, forgetRemote, remoteFile, serveRemote } from '../src/remote.ts';
 
 const SIZE = HEAD_BYTES + TAIL_BYTES + 3_000_000;
 // Bytes that tell their own position, so a wrong slice can't pass by luck.
@@ -143,76 +136,5 @@ describe('remote files', () => {
     const again = await remoteFile(cdnUrl, allow);
     assert.ok(again);
     assert.notEqual(again.id, id);
-  });
-});
-
-/** Reads a whole read, ignoring the bytes. */
-const drain = async (read: AsyncIterable<Buffer>) => {
-  let n = 0;
-  for await (const p of read) n += p.length;
-  return n;
-};
-
-describe('pieces (a long read in parts, a few at once)', () => {
-  const data = Buffer.alloc(9_000_000);
-  for (let i = 0; i < data.length; i++) data[i] = (i * 7 + (i >> 9)) & 255;
-  /** A server that answers any Range, counts the requests and how many ran at the same time. */
-  const fake = () => {
-    const stats = { asked: 0, now: 0, peak: 0 };
-    const fetcher = (async (_url: unknown, init?: RequestInit) => {
-      const [a, b] = /bytes=(\d+)-(\d+)/
-        .exec(String((init?.headers as Record<string, string>).Range))!
-        .slice(1)
-        .map(Number);
-      stats.asked++;
-      stats.now++;
-      stats.peak = Math.max(stats.peak, stats.now);
-      await new Promise((r) => setTimeout(r, 5));
-      stats.now--;
-      return new Response(data.subarray(a!, b! + 1), { status: 206 });
-    }) as typeof fetch;
-    return { stats, fetcher };
-  };
-
-  it('hands over exactly the bytes asked for, in order', async () => {
-    const { fetcher } = fake();
-    const parts: Buffer[] = [];
-    for await (const p of pieces(
-      'http://x',
-      1000,
-      data.length - 1,
-      new AbortController().signal,
-      fetcher,
-    ))
-      parts.push(p);
-    assert.ok(Buffer.concat(parts).equals(data.subarray(1000)));
-  });
-
-  it('reads several parts at once once the read is long', async () => {
-    const { fetcher, stats } = fake();
-    await drain(pieces('http://x', 0, data.length - 1, new AbortController().signal, fetcher));
-    assert.ok(stats.peak >= 2 && stats.peak <= 3, 'parts in flight: ' + stats.peak);
-  });
-
-  it('asks for next to nothing when the reader leaves after a short look', async () => {
-    const { fetcher, stats } = fake();
-    for await (const first of pieces(
-      'http://x',
-      0,
-      data.length - 1,
-      new AbortController().signal,
-      fetcher,
-    )) {
-      assert.ok(first.length > 0);
-      break;
-    }
-    assert.ok(stats.asked <= 2, 'requests: ' + stats.asked);
-  });
-
-  it('fails when the server does not answer ranges', async () => {
-    const fetcher = (async () => new Response('whole file', { status: 200 })) as typeof fetch;
-    await assert.rejects(async () => {
-      await drain(pieces('http://x', 0, 100, new AbortController().signal, fetcher));
-    });
   });
 });

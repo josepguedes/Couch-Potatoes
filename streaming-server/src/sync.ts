@@ -10,7 +10,8 @@
  * (a file timed for 23.976 fps drifts on a 25 fps copy), measured, not guessed.
  */
 import { spawn } from 'node:child_process';
-import { mkdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import path from 'node:path';
 import { config } from './config.ts';
 import { playbackNeeds } from './hls.ts';
@@ -18,13 +19,7 @@ import { log } from './log.ts';
 import { ffmpegPath } from './media.ts';
 import { localUrl } from './remote.ts';
 import { withDirectUrl } from './resolve.ts';
-import {
-  REF_MIN_SEC,
-  refAnswer,
-  refCuesOf,
-  type Cue,
-  type Part,
-} from './refsync.ts';
+import { REF_MIN_SEC, refAnswer, refCuesOf, type Cue, type Part } from './refsync.ts';
 
 /** Frames per second of the speech / subtitle signals (10 ms resolution). */
 export const RATE = 100;
@@ -54,7 +49,6 @@ export type SyncResult = {
   /** Exact times of lines of the stretch, from the file's own track (see `refLines`). */
   lines?: [number, number, number][];
 };
-
 
 /**
  * Another subtitle file that fits the audio when the one asked about does not: only the full
@@ -374,6 +368,8 @@ const AGREE_SEC = 0.25;
 const MIN_CLARITY = 1.08;
 
 /** Best speed and delay for these clips (null when they don't agree on anything). */
+type ClipFit = { offset: number; weight: number };
+
 export function alignWindows(
   windows: SpeechWindow[],
   cues: Cue[],
@@ -383,6 +379,8 @@ export function alignWindows(
   scales: number[] = SCALES,
   /** Clips that must agree (one is enough for a rough first estimate). */
   minAgree = 2,
+  /** Where each clip fits at each speed, kept between rounds of the same call for these cues. */
+  known: Map<string, ClipFit | null> = new Map(),
 ): SyncResult | null {
   const usable = windows.filter((w) => w.speech.some((v) => v > 0));
   if (usable.length < minAgree || cues.length < 10) return null;
@@ -390,20 +388,26 @@ export function alignWindows(
   const length = Math.max(durationSec, lastCue * 1.1) + searchSec + 10;
 
   // Matched where voices come in against where lines appear (see `speechRises`).
-  const rises = new Map(usable.map((w) => [w, speechRises(w.speech)]));
   let best: (SyncResult & { score: number }) | null = null;
   for (const scale of scales) {
-    const sig = lineStarts(cues, scale, length);
-    const found: { offset: number; weight: number }[] = [];
-    for (const w of usable) {
+    let sig: Float64Array | null = null;
+    const fitOf = (w: SpeechWindow): ClipFit | null => {
+      sig ??= lineStarts(cues, scale, length);
       const from = Math.floor((w.start - searchSec) * RATE);
       const to = Math.ceil((w.start + searchSec) * RATE) + w.speech.length;
       const seg = framesFrom(sig, from, to);
-      if (!seg.some((v) => v > 0)) continue;
-      const { lag, clarity } = bestLag(rises.get(w)!, seg);
-      if (clarity < MIN_CLARITY) continue;
+      if (!seg.some((v) => v > 0)) return null;
+      const { lag, clarity } = bestLag(speechRises(w.speech), seg);
+      if (clarity < MIN_CLARITY) return null;
       // The clip at video time w.start matches the subtitles placed at (from + lag).
-      found.push({ offset: w.start - (from + lag) / RATE, weight: Math.min(clarity - 1, 1) });
+      return { offset: w.start - (from + lag) / RATE, weight: Math.min(clarity - 1, 1) };
+    };
+    const found: ClipFit[] = [];
+    for (const w of usable) {
+      const key = `${scale}|${w.start}`;
+      let fit = known.get(key);
+      if (fit === undefined) known.set(key, (fit = fitOf(w)));
+      if (fit) found.push(fit);
     }
     // The delay most clips agree on.
     for (const f of found) {
@@ -797,16 +801,137 @@ export function earlyFit(
   return { scale: 1, offset: found, confidence: 0.5, windows: 1 };
 }
 
+// ─── Line by line ─────────────────────────────────────────────────────────────
+
+const FOLLOW_STEP = 0.05;
+/** How far from the delay measured a line may end up. */
+const FOLLOW_RANGE = 3;
+/** Voices are heard to rise this long after a well timed line appears. */
+const FOLLOW_LEAD = 0.65;
+/** Rises are looked at this many frames around each place. */
+const FOLLOW_SPREAD = 40;
+/** What a change of delay costs, per second… */
+const FOLLOW_DRIFT = 16;
+/** …up to this, for a jump (a cut). */
+const FOLLOW_JUMP = 15;
+
+/**
+ * The time of each line over a stretch: downloaded subtitles drift, and one delay every couple of
+ * minutes is right on average and half a second to two seconds off in between. The delay is
+ * followed from line to line, the path that has most voices coming in where lines appear for the
+ * least change. Measured against the file's own track on an episode with its downloaded
+ * subtitles: lines more than 0.4 s off went from 17% to none at its start and from 23% to 2%
+ * further on; with a delay growing 0.24 s a minute, from 47-82% to 2-9%.
+ * `score`: how well voices come in on that path (about 0 for lines that do not belong here).
+ */
+export function followLines(
+  pcm: Buffer,
+  startSec: number,
+  cues: Cue[],
+  delayAt: (videoTime: number) => number,
+): { lines: [number, number, number][]; score: number } {
+  const rises = speechRises(speechFromPcm(pcm));
+  const n = rises.length;
+  const near = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    let all = 0;
+    for (let d = -FOLLOW_SPREAD; d <= FOLLOW_SPREAD; d++) {
+      const v = rises[i + d];
+      if (v === undefined) continue;
+      const w = 1 - Math.abs(d) / (FOLLOW_SPREAD + 1);
+      sum += w * v;
+      all += w;
+    }
+    near[i] = sum / all;
+  }
+  const states = Math.round((2 * FOLLOW_RANGE) / FOLLOW_STEP) + 1;
+  const reach = Math.ceil(FOLLOW_JUMP / FOLLOW_DRIFT / FOLLOW_STEP);
+  const own = [...cues]
+    .sort((a, b) => a[0] - b[0])
+    .map((cue) => ({ cue, base: delayAt(cue[0] + delayAt(cue[0])) }))
+    .filter(
+      ({ cue, base }) => cue[0] + base >= startSec && cue[0] + base + 1 < startSec + n / RATE,
+    );
+  if (!own.length) return { lines: [], score: 0 };
+  /** How much more voices come in at each delay than at the others around it. */
+  const heard = own.map(({ cue, base }) => {
+    const v = new Float64Array(states);
+    let mean = 0;
+    for (let k = 0; k < states; k++) {
+      const at = cue[0] + base - FOLLOW_RANGE + k * FOLLOW_STEP + FOLLOW_LEAD - startSec;
+      v[k] = near[Math.round(at * RATE)] ?? 0;
+      mean += v[k]! / states;
+    }
+    let spread = 0;
+    for (const x of v) spread += (x - mean) ** 2 / states;
+    spread = Math.sqrt(spread) || 1;
+    return v.map((x) => Math.max(-1, Math.min(3, (x - mean) / spread)));
+  });
+  let score = heard[0]!.map((x, k) => x - 2 * Math.abs(k * FOLLOW_STEP - FOLLOW_RANGE));
+  const came: Int16Array[] = [];
+  for (const v of heard.slice(1)) {
+    let top = 0;
+    for (let k = 1; k < states; k++) if (score[k]! > score[top]!) top = k;
+    const next = new Float64Array(states);
+    const from = new Int16Array(states);
+    for (let k = 0; k < states; k++) {
+      let best = score[top]! - FOLLOW_JUMP;
+      let bestFrom = top;
+      for (let q = Math.max(0, k - reach); q <= Math.min(states - 1, k + reach); q++) {
+        const x = score[q]! - FOLLOW_DRIFT * Math.abs(q - k) * FOLLOW_STEP;
+        if (x > best) [best, bestFrom] = [x, q];
+      }
+      next[k] = best + v[k]!;
+      from[k] = bestFrom;
+    }
+    came.push(from);
+    score = next;
+  }
+  let k = 0;
+  for (let i = 1; i < states; i++) if (score[i]! > score[k]!) k = i;
+  const lines: [number, number, number][] = [];
+  let total = 0;
+  for (let i = own.length - 1; i >= 0; i--) {
+    const { cue, base } = own[i]!;
+    const delay = base - FOLLOW_RANGE + k * FOLLOW_STEP;
+    const at = (t: number) => Math.round((t + delay) * 100) / 100;
+    lines.push([cue[0], at(cue[0]), at(cue[1])]);
+    total += heard[i]![k]!;
+    if (i) k = came[i - 1]![k]!;
+  }
+  return { lines: lines.reverse(), score: total / own.length };
+}
+
+/** An answer from the audio, with the lines it covers timed one by one. */
+export function withLines(
+  result: SyncResult,
+  pcm: Buffer,
+  startSec: number,
+  cues: Cue[],
+): SyncResult {
+  if (result.scale !== 1 || result.lines) return result;
+  const parts = result.parts;
+  const { lines } = followLines(pcm, startSec, cues, (t) => {
+    let offset = parts?.[0]?.offset ?? result.offset;
+    for (const p of parts ?? []) if (p.from <= t) offset = p.offset;
+    return offset;
+  });
+  return lines.length ? { ...result, lines } : result;
+}
+
+/** After a jump, a delay known from before is made exact from this much audio. */
+const ROUGH_SEC = 30;
+/**
+ * Measured on 30 s stretches: half of the right ones get here and one in ten of the wrong ones,
+ * where it does no harm: the lines stay near the delay that was on screen anyway.
+ */
+const ROUGH_SCORE = 0.9;
+const ROUGH_LINES = 6;
+
 // ─── From a subtitle track inside the file (refsync.ts) ─────────────────────
 
-export {
-  vttCues,
-  refCuesOf,
-  REF_MIN_SEC,
-  refDelay,
-  refLines,
-  refAnswer,
-} from './refsync.ts';
+export { vttCues, refCuesOf, REF_MIN_SEC, refDelay, refLines, refAnswer } from './refsync.ts';
 
 /** How clearly the whole stretch must prefer the delay it finds when none is given in advance. */
 const FIND_CLARITY = 1.5;
@@ -1146,7 +1271,9 @@ export async function quickSync(
       ? `sync: quick, ×${result.scale.toFixed(4)} ${result.offset.toFixed(2)} s, ${Math.round(result.confidence * 100)}% of ${result.windows} clips from ${Math.round(pcm.length / 16000)} s on disk`
       : `sync: quick, no answer from ${Math.round(pcm.length / 16000)} s on disk`,
   );
-  return result;
+  if (!result) return null;
+  const fitted = result.alternative === undefined ? cues : alternatives[result.alternative]!;
+  return withLines(result, pcm, startSec, fitted);
 }
 
 // ─── Quick fit of a video played as it is ────────────────────────────────────
@@ -1157,6 +1284,17 @@ const DIRECT_BACK_SEC = 15;
 const DIRECT_SEC = 240;
 /** The first look: five one-minute windows, the fewest that can agree well enough. */
 const DIRECT_FIRST_SEC = 120;
+/**
+ * A read that has not brought anything yet is waited for by whoever asks up to this far after
+ * its start. A second read of nearly the same audio split the link in two: 80 s where one took 8.
+ */
+const DIRECT_SHARE_SEC = 120;
+/** One read is carried on up to this long (16 kB of memory a second), then another begins. */
+const DIRECT_LONGEST_SEC = 1500;
+/** What is looked at begins at most this long before the place asked about. */
+const DIRECT_LOOK_BACK_SEC = 60;
+/** The file's own subtitle track decides alone up to here; from then on the audio may too. */
+export const REF_ALONE_SEC = 115;
 /** Looked at again each time this much more has come. */
 const DIRECT_STEP_SEC = 30;
 /** One stretch never reads for longer than this. */
@@ -1283,6 +1421,11 @@ type Reading = {
   refTrack: number | null;
   /** The files each read wrote of it. */
   refs: string[];
+  /**
+   * These lines are timed one by one: the rest of the stretch is read too, also
+   * once nobody waits, so the lines further on are ready before the viewer gets to them.
+   */
+  exact: boolean;
 };
 const readings = new Map<string, Reading>();
 let readingFiles = 0;
@@ -1302,7 +1445,9 @@ function readingRef(r: Reading): Cue[] {
 
 function dropReading(r: Reading) {
   r.stop?.();
-  for (const file of r.refs) rmSync(file, { force: true });
+  // ffmpeg may still hold the file for a moment (Windows): what stays is of no consequence.
+  for (const file of r.refs)
+    void rm(file, { force: true, maxRetries: 5, retryDelay: 200 }).catch(() => {});
 }
 
 function wakeAll(r: Reading) {
@@ -1396,6 +1541,96 @@ function waitFor(r: Reading, bytes: number, signal: AbortSignal): Promise<void> 
   });
 }
 
+/** The read that holds this place: one kept from before when there is one, else a new one. */
+function readingFor(
+  input: string,
+  at: number,
+  durationSec: number,
+  audioIndex: number,
+  refTrack: number | null,
+): { reading: Reading; readFrom: number; readSec: number } | null {
+  // Audio already read (or being read) that holds this place, or is about to get to it: shared,
+  // and read on from where it stopped, so nothing is ever read twice.
+  const kept = [...readings.values()].find(
+    (r) =>
+      r.input === input &&
+      r.audioIndex === audioIndex &&
+      r.startSec <= at &&
+      at <= r.startSec + r.bytes / 16000 + (r.bytes ? 30 : DIRECT_SHARE_SEC) &&
+      at + DIRECT_FIRST_SEC - r.startSec <= DIRECT_LONGEST_SEC,
+  );
+  if (kept) {
+    const wanted = Math.min(durationSec, at + DIRECT_SEC) - kept.startSec;
+    if (wanted > kept.seconds + 1) {
+      kept.seconds = wanted;
+      kept.complete = false;
+    }
+  }
+  // On a grid, so that askers a few seconds apart share one read.
+  const near = Math.floor(Math.max(0, at - DIRECT_BACK_SEC) / DIRECT_BACK_SEC) * DIRECT_BACK_SEC;
+  const readFrom =
+    kept?.startSec ?? Math.max(0, Math.min(near, Math.floor(durationSec - DIRECT_FIRST_SEC)));
+  const readSec = kept?.seconds ?? Math.min(DIRECT_SEC, durationSec - readFrom);
+  if (readSec < QUICK_WINDOW.seconds) return null;
+  const key = `${input}|${audioIndex}|${readFrom}`;
+  let r = readings.get(key);
+  if (!r) {
+    r = {
+      input,
+      audioIndex,
+      startSec: readFrom,
+      seconds: readSec,
+      parts: [],
+      bytes: 0,
+      complete: false,
+      stop: null,
+      wake: new Set(),
+      users: 0,
+      refTrack,
+      refs: [],
+      exact: false,
+    };
+    readings.set(key, r);
+    // A few stretches are kept (the viewer going back is common); the oldest idle one goes.
+    if (readings.size > 6)
+      for (const [k, old] of readings)
+        if (old.users === 0) {
+          dropReading(old);
+          readings.delete(k);
+          break;
+        }
+  }
+  return { reading: r, readFrom, readSec };
+}
+
+/** Enough for the first answer, also where little is said. */
+const LISTEN_SEC = 180;
+
+/**
+ * Listens to where the video is about to start, before anyone knows which subtitles it will
+ * have: the first delay is then ready about when the picture is, not half a minute later. The
+ * video needs the same bytes, so it costs the line nothing (see `BlockStore`).
+ */
+export async function listenAhead(
+  input: string,
+  at: number,
+  durationSec: number,
+  signal: AbortSignal,
+  audioIndex = 0,
+  refTrack: number | null = null,
+): Promise<void> {
+  const found = readingFor(input, at, durationSec, audioIndex, refTrack);
+  if (!found) return;
+  const { reading, readFrom, readSec } = found;
+  reading.users++;
+  try {
+    readMore(reading, input, audioIndex);
+    await waitFor(reading, Math.min(at - readFrom + LISTEN_SEC, readSec) * 16000, signal);
+  } finally {
+    if (--reading.users === 0 && !reading.exact) reading.stop?.();
+  }
+}
+
 /**
  * The quick fit for a video that is not being converted (played as it is): there is nothing on
  * disk to listen to, so the stretch where the viewer is is read from the file, with the same
@@ -1416,59 +1651,38 @@ export async function quickSyncDirect(
   /** Other subtitle files in the language, tried when these fit nowhere (see `alternativeFit`). */
   alternatives: Cue[][] = [],
 ): Promise<SyncResult | null> {
-  // A stretch already read (or being read) that holds this place from its start on: shared, as
-  // asking about it again (another subtitle file, the button) must not read it a second time.
-  const kept = [...readings.values()].find(
-    (r) =>
-      r.input === input &&
-      r.audioIndex === audioIndex &&
-      r.startSec <= at &&
-      at - r.startSec <= 2 * DIRECT_BACK_SEC &&
-      r.startSec + r.seconds >= Math.min(durationSec, at + DIRECT_FIRST_SEC),
+  const found = readingFor(input, at, durationSec, audioIndex, refTrack);
+  if (!found) return null;
+  const { reading, readFrom, readSec } = found;
+  // The part of the read looked at: around the place asked about, on the same grid.
+  const startSec = Math.max(
+    readFrom,
+    Math.min(
+      Math.floor((at - DIRECT_LOOK_BACK_SEC) / DIRECT_BACK_SEC) * DIRECT_BACK_SEC,
+      Math.floor(readFrom + readSec - DIRECT_FIRST_SEC),
+    ),
   );
-  // On a grid, so that askers a few seconds apart share one read.
-  const near = Math.floor(Math.max(0, at - DIRECT_BACK_SEC) / DIRECT_BACK_SEC) * DIRECT_BACK_SEC;
-  const startSec =
-    kept?.startSec ?? Math.max(0, Math.min(near, Math.floor(durationSec - DIRECT_FIRST_SEC)));
-  const seconds = kept?.seconds ?? Math.min(DIRECT_SEC, durationSec - startSec);
-  if (seconds < QUICK_WINDOW.seconds) return null;
-  const key = `${input}|${audioIndex}|${startSec}`;
-  let r = readings.get(key);
-  if (!r) {
-    r = {
-      input,
-      audioIndex,
-      startSec,
-      seconds,
-      parts: [],
-      bytes: 0,
-      complete: false,
-      stop: null,
-      wake: new Set(),
-      users: 0,
-      refTrack,
-      refs: [],
-    };
-    readings.set(key, r);
-    // A few stretches are kept (the viewer going back is common); the oldest idle one goes.
-    if (readings.size > 6)
-      for (const [k, old] of readings)
-        if (old.users === 0) {
-          dropReading(old);
-          readings.delete(k);
-          break;
-        }
-  }
-  const reading = r;
+  const skip = Math.round((startSec - readFrom) * 8000) * 2;
+  const seconds = Math.min(DIRECT_SEC + DIRECT_LOOK_BACK_SEC, readFrom + readSec - startSec);
   reading.users++;
+  // What is only being read ahead elsewhere leaves the line to this one.
+  for (const other of readings.values()) if (other !== reading && other.users === 0) other.stop?.();
   const started = Date.now();
   try {
     readMore(reading, input, audioIndex);
-    let next = Math.min(refTrack === null ? CONFIRM_MIN_SEC : REF_MIN_SEC, seconds) * 16000;
+    // Where the viewer is has to be in what is looked at, not only what came before.
+    const ahead = Math.max(0, at - startSec);
+    const rough = prior !== undefined && !wide && refTrack === null;
+    let next =
+      Math.min(
+        Math.max(rough ? 0 : refTrack === null ? CONFIRM_MIN_SEC : REF_MIN_SEC, ahead + ROUGH_SEC),
+        seconds,
+      ) * 16000;
     for (;;) {
-      await waitFor(reading, next, signal);
-      const last = reading.complete || !reading.stop || reading.bytes >= seconds * 16000 - 16000;
-      const pcm = Buffer.concat(reading.parts);
+      await waitFor(reading, skip + next, signal);
+      const last =
+        reading.complete || !reading.stop || reading.bytes >= skip + seconds * 16000 - 16000;
+      const pcm = Buffer.concat(reading.parts).subarray(skip, skip + seconds * 16000);
       const short = pcm.length < DIRECT_FIRST_SEC * 16000;
       // The file's own subtitle track, when it has one, settles it exactly.
       const have = pcm.length / 16000;
@@ -1476,6 +1690,7 @@ export async function quickSyncDirect(
       const ref = reading.refs.length > 0 ? readingRef(reading) : null;
       const answer = ref && have >= REF_MIN_SEC + 2 ? refAnswer(cues, ref, startSec, refEnd) : null;
       if (answer) {
+        reading.exact = true;
         log(
           `sync: quick (file), ${answer.offset.toFixed(2)} s from the file's own subtitles${answer.parts ? ` (${answer.parts.length} parts)` : ''}, ${answer.lines.length} lines, ${Math.round(have)} s at ${startSec} s, ${((Date.now() - started) / 1000).toFixed(1)} s`,
         );
@@ -1501,8 +1716,31 @@ export async function quickSyncDirect(
       }
       // The file has its own track here: it alone decides (the audio blends the two delays
       // around a cut, and gives no line its exact time). It waits for more of it.
-      if (ref && ref.filter(([s]) => s >= startSec && s < refEnd).length >= 10 && !last) {
-        next = reading.bytes + CONFIRM_STEP_SEC * 16000;
+      // Not for ever: a track that still says nothing by then does not go with these lines, and
+      // waiting for the whole stretch took over a minute with the answer already in the audio.
+      if (
+        have < REF_ALONE_SEC &&
+        ref &&
+        ref.filter(([s]) => s >= startSec && s < refEnd).length >= 10 &&
+        !last
+      ) {
+        next = pcm.length + CONFIRM_STEP_SEC * 16000;
+        continue;
+      }
+      // After a jump: the delay from before, made exact from the first half minute. The player
+      // asks again as more comes, and the full look then corrects it if it has to.
+      if (rough && !last && have < CONFIRM_MIN_SEC) {
+        const { lines, score } = followLines(pcm, startSec, cues, () => prior);
+        if (lines.length >= ROUGH_LINES && score >= ROUGH_SCORE) {
+          reading.exact = true;
+          const here = lines.reduce((x, y) => (Math.abs(y[1] - at) < Math.abs(x[1] - at) ? y : x));
+          const offset = Math.round((here[1] - here[0]) * 100) / 100;
+          log(
+            `sync: quick (file), ${offset.toFixed(2)} s, rough from ${Math.round(have)} s at ${startSec} s`,
+          );
+          return { scale: 1, offset, confidence: 0.5, windows: 1, lines };
+        }
+        next = Math.max(pcm.length + CONFIRM_STEP_SEC * 16000, CONFIRM_MIN_SEC * 16000);
         continue;
       }
       // Settled early when it can be: the delay expected confirmed, or a clear one found.
@@ -1524,7 +1762,10 @@ export async function quickSyncDirect(
             ? `sync: quick (file), ${early ? 'early ' : ''}${result.parts ? `${result.parts.length} parts, ` : ''}${result.offset.toFixed(2)} s from ${Math.round(pcm.length / 16000)} s at ${startSec} s, ${took}`
             : `sync: quick (file), no answer from ${Math.round(pcm.length / 16000)} s at ${startSec} s, ${took}`,
         );
-        return result;
+        if (!result) return null;
+        reading.exact = true;
+        const fitted = result.alternative === undefined ? cues : alternatives[result.alternative]!;
+        return withLines(result, pcm, startSec, fitted);
       }
       // A quarter of a minute at a time while it can still be confirmed, then the full fit.
       next =
@@ -1534,7 +1775,7 @@ export async function quickSyncDirect(
     }
   } finally {
     // Nobody waits for more of it: pause, keeping what came.
-    if (--reading.users === 0) reading.stop?.();
+    if (--reading.users === 0 && !reading.exact) reading.stop?.();
   }
 }
 
@@ -1548,6 +1789,22 @@ const ORDER = [0, 7, 3, 5, 1, 6, 2, 4];
 /** Enough to stop reading: this many clips with speech, and this share of them agreeing. */
 const SURE_CLIPS = 4;
 const SURE = 0.8;
+
+/** Clips agreeing on one delay that cannot be a coincidence (see `settled`). */
+const CLEAR_CLIPS = 3;
+/**
+ * Whether separate clips settle the delay even when most of them say nothing (music, fights).
+ * Each clip can land anywhere in eleven minutes, so three within a quarter of a second of each
+ * other is no accident, whatever share of the clips they are; asking for half of them turned
+ * away right answers in films with little dialogue.
+ */
+export function settled(r: SyncResult): boolean {
+  const agreeing = Math.round(r.confidence * r.windows);
+  return agreeing >= CLEAR_CLIPS && agreeing > 2 * (r.rival ?? 0);
+}
+
+/** Asked for by hand: no more clips are started after this long, the viewer is waiting. */
+const THOROUGH_MS = 90_000;
 
 /**
  * Listens to more of the film only while the answer isn't clear: most films are settled by
@@ -1573,11 +1830,15 @@ export async function sampleAndAlign(
   );
   const starts = thorough ? [...first, ...between] : first;
   const windows: SpeechWindow[] = [];
+  const known = new Map<string, ClipFit | null>();
+  const align = () => alignWindows(windows, cues, durationSec, SEARCH_SEC, SCALES, 2, known);
   // Two at a time: quick, without hammering a torrent or a remote server.
-  for (let i = 0, size = atOnce; i < starts.length; i += size, size = 2) {
-    if (i === CLIPS && thorough) {
-      const soFar = alignWindows(windows, cues, durationSec);
-      if (soFar && soFar.confidence >= 0.5) return soFar;
+  const began = Date.now();
+  for (let i = 0, size = atOnce; i < starts.length; i += size, size = thorough ? atOnce : 2) {
+    if (i >= CLIPS && thorough) {
+      const soFar = align();
+      if (soFar && (soFar.confidence >= 0.5 || settled(soFar))) return soFar;
+      if (Date.now() - began > THOROUGH_MS) return soFar;
     }
     const batch = await Promise.allSettled(
       starts
@@ -1587,11 +1848,11 @@ export async function sampleAndAlign(
     if (signal?.aborted) throw new Error('aborted');
     for (const r of batch) if (r.status === 'fulfilled') windows.push(r.value);
     if (windows.length < SURE_CLIPS) continue;
-    const result = alignWindows(windows, cues, durationSec);
+    const result = align();
     if (result && result.windows >= SURE_CLIPS && result.confidence >= SURE) return result;
     if (brief) return result;
   }
-  return alignWindows(windows, cues, durationSec);
+  return align();
 }
 
 /**
@@ -1726,14 +1987,20 @@ export function syncSubtitles(
     // to double-check an answer three of them agreed on took another 165 s. Three of four
     // clips is enough for an episode; the whole soundtrack is for when they are split.
     const enough = durationSec <= EPISODE_SEC && !thorough ? 0.75 : SURE;
-    if ((!result || result.confidence < enough) && (durationSec <= WHOLE_SEC || thorough)) {
+    // Not when asked for by hand: the viewer is waiting, that is the whole file to download (for a
+    // film, gigabytes), and where the delay changes along the way each stretch is measured alone.
+    if ((!result || result.confidence < enough) && durationSec <= WHOLE_SEC && !thorough) {
       const whole = await listenTo(input, 0, Math.ceil(durationSec), audioIndex, surround, signal);
       const followed = alignParts(whole, cues);
       // A single delay from clips that already agreed well enough is not overruled.
       if (followed && (followed.parts || !result || result.confidence < 0.5)) result = followed;
       // Four clips of which only half agree are not enough to move the lines by themselves.
-      else if (result && result.confidence < 0.75 && durationSec <= EPISODE_SEC) result = null;
+      else if (result && result.confidence < 0.75 && durationSec <= EPISODE_SEC && !settled(result))
+        result = null;
     }
+    // The player shows what is at least half sure.
+    if (result && result.confidence < 0.5 && settled(result))
+      result = { ...result, confidence: 0.5 };
     const took = `${((Date.now() - started) / 1000).toFixed(1)} s${surround ? ', surround' : ''}${thorough ? ', thorough' : ''}`;
     log(
       result
@@ -1760,6 +2027,17 @@ export function syncSubtitles(
   p.catch(() => cache.delete(key));
   if (cache.size > 200) cache.delete(cache.keys().next().value!);
   return join(job, signal);
+}
+
+/** Ends the jobs whose askers have all left, without the wait in case they come back. */
+export function stopIdleSync(): void {
+  for (const [key, job] of cache)
+    if (job.waiting === 0 && job.timer) {
+      clearTimeout(job.timer);
+      job.timer = null;
+      job.stop.abort();
+      cache.delete(key);
+    }
 }
 
 /** One more asker for a job; the job is stopped only once the last one has been gone a while. */

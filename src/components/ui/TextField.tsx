@@ -43,7 +43,7 @@ export function TextField({ label, hint, error, id, className = '', type, ...res
           type={isPassword && shown ? 'text' : type}
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
-          className={`border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent aria-invalid:border-danger min-h-11 w-full rounded-lg border px-3 py-2 transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_4px_rgba(245,181,68,0.16)] focus:outline-none disabled:opacity-60 ${
+          className={`border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent aria-invalid:border-danger app:min-h-12 app:rounded-xl app:border-transparent app:bg-text/[0.07] app:px-4 app:focus:border-accent min-h-11 w-full rounded-lg border px-3 py-2 transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_4px_rgba(245,181,68,0.16)] focus:outline-none disabled:opacity-60 ${
             isPassword ? 'pr-11' : ''
           }`}
           {...rest}

@@ -3,6 +3,10 @@
 @custom-variant dark (&:where(.dark, .dark *));
 /* Phones and tablets only (src/lib/phone.ts): never a computer, whatever the window size. */
 @custom-variant phone (&:where(.on-phone, .on-phone *));
+/* The opposite: computers, so the desktop app. */
+@custom-variant pc (&:where(html:not(.on-phone) *));
+/* The app itself on a computer (src/app/pcLook.ts), not the public website. */
+@custom-variant app (&:where(html.pc-app *));
 
 @theme {
   --color-bg: #0b0d12;
@@ -99,10 +103,14 @@
     }
   }
 
+  /* Windows with its animations off counts too. The loader is left out: it still has to say it
+     is working, at its own calm pace. */
   @media (prefers-reduced-motion: reduce) {
-    *,
+    *:not(.cp-potato, .cp-shadow, .cp-bar, .cp-glow, .cp-label, .animate-spin),
     *::before,
     *::after {
+      /* Once: a loop this short would flicker madly instead of standing still. */
+      animation-iteration-count: 1 !important;
       animation-duration: 0.01ms !important;
       transition-duration: 0.01ms !important;
       scroll-behavior: auto !important;
@@ -243,6 +251,175 @@
     opacity: 1;
     transform: none;
   }
+}
+
+/* The episodes over the video, out of their button. */
+@keyframes cp-panel {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+}
+
+/* ── The app on a computer: a cinema with the lights down ─────────────────────
+   Warm near-black, ivory letters, and gold kept for Play and what you are watching. */
+html.pc-app {
+  --color-bg: #0c0a09;
+  --color-surface: #171412;
+  --color-surface-2: #221e1b;
+  --color-border: #35302b;
+  --color-text: #f7f2ea;
+  --color-muted: #a69d92;
+  --font-sans:
+    'Instrument Sans Variable', 'Inter Variable', ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+}
+/* The page's colour comes from the root, so the light behind the page can be seen. */
+html.pc-app body {
+  word-spacing: 0.06em;
+  background: radial-gradient(90rem 40rem at 50% -14rem, rgb(245 181 68 / 0.07), transparent)
+    no-repeat;
+}
+/* Panels that float over the page. */
+.cp-glass {
+  background: rgb(30 26 23 / 0.86);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow:
+    inset 0 0 0 1px rgb(247 242 234 / 0.09),
+    0 24px 64px -12px rgb(0 0 0 / 0.7);
+}
+/* Moving parts inside a drawing make the whole page be worked out again at every frame: the
+   mascot at the top of the app only plays when it is pointed at. */
+html.pc-app .cp-still :is(.cp-shades, .cp-glint, .cp-hat, .cp-sprout) {
+  animation-play-state: paused;
+}
+html.pc-app
+  :is(a:hover, a:focus-visible)
+  > .cp-still
+  :is(.cp-shades, .cp-glint, .cp-hat, .cp-sprout) {
+  animation-play-state: running;
+}
+/* A few beats and it rests: dozens of pictures wait off the screen, and beating for ever they
+   alone kept the computer busy. */
+html.pc-app .animate-pulse {
+  animation-iteration-count: 3;
+}
+/* Rows out of sight are not drawn, nor do their pictures pulse: scrolling stays smooth. */
+html.pc-app .cp-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 22rem;
+}
+/* Lighter glass, over a film or its picture: what is behind still shows through. */
+html.pc-app .cp-glass-light {
+  background: rgb(20 17 15 / 0.5);
+  -webkit-backdrop-filter: blur(14px) saturate(1.4);
+  backdrop-filter: blur(14px) saturate(1.4);
+  box-shadow:
+    inset 0 0 0 1px rgb(247 242 234 / 0.12),
+    0 16px 40px -16px rgb(0 0 0 / 0.5);
+}
+/* A box of the back office. */
+@layer components {
+  .cp-panel {
+    border: 1px solid var(--color-border);
+    border-radius: 1rem;
+    background: var(--color-surface);
+  }
+  html.pc-app .cp-panel {
+    border-color: rgb(247 242 234 / 0.08);
+    border-radius: 1.5rem;
+    background: rgb(26 23 21 / 0.72);
+  }
+}
+/* What the app says or asks: the same glass, only in the app on a computer. */
+/* Almost no colour of its own: what is behind shows, well out of focus. */
+html.pc-app .cp-glass-clear {
+  background: rgb(12 10 9 / 0.35);
+}
+html.pc-app :is(.cp-notice, .cp-dialog) {
+  border: 0;
+  background: rgb(34 30 27 / 0.92);
+  -webkit-backdrop-filter: blur(28px) saturate(1.6);
+  backdrop-filter: blur(28px) saturate(1.6);
+  box-shadow:
+    inset 0 0 0 1px rgb(247 242 234 / 0.1),
+    0 24px 64px -12px rgb(0 0 0 / 0.75);
+}
+/* The new version's bar is at the bottom: notices go above it. */
+html.pc-app:has(.cp-update) .cp-toasts {
+  bottom: 5.5rem;
+}
+@media (width < 48rem) {
+  html.pc-app:has(.cp-update) .cp-toasts {
+    bottom: 13rem;
+  }
+}
+html.pc-app .cp-dialog {
+  border-radius: 1.75rem;
+  animation: cp-drop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+}
+html.pc-app .cp-dialog::backdrop {
+  background: rgb(12 10 9 / 0.72);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation: cp-glow-in 0.25s ease-out;
+}
+/* A picture in a row: lifted by a thin line of light on its edge. */
+.cp-card {
+  overflow: hidden;
+  border-radius: 1rem;
+  background: var(--color-surface-2);
+}
+.cp-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(247 242 234 / 0.08);
+  transition: box-shadow 0.4s;
+}
+:is(a, button):hover > .cp-card::after {
+  box-shadow: inset 0 0 0 1.5px rgb(247 242 234 / 0.5);
+}
+/* A big picture that melts into the page instead of ending. */
+.cp-melt {
+  -webkit-mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.55) 72%, transparent);
+  mask-image: linear-gradient(#000 45%, rgb(0 0 0 / 0.55) 72%, transparent);
+}
+@keyframes cp-drift {
+  from {
+    transform: scale(1.001);
+  }
+  to {
+    transform: scale(1.07);
+  }
+}
+@keyframes cp-glow-in {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes cp-slide-in {
+  from {
+    opacity: 0;
+    transform: translateX(2rem);
+  }
+}
+@keyframes cp-drop {
+  from {
+    opacity: 0;
+    transform: translateY(-16px) scale(0.98);
+  }
+}
+html.pc-app .cp-rank {
+  font-size: 11rem;
+  font-weight: 700;
+  letter-spacing: -0.09em;
+  -webkit-text-stroke: 0;
+  background: linear-gradient(rgb(247 242 234 / 0.75), rgb(247 242 234 / 0.08) 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  padding-right: 0.12em;
 }
 
 /* ── Motion kit ───────────────────────────────────────────────────────────── */

@@ -21,13 +21,13 @@ function NotOutYet({
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="fixed inset-0 z-[100] grid place-items-center bg-black/95 p-6 text-center text-white"
+      className="app:bg-bg/85 app:backdrop-blur-2xl fixed inset-0 z-[100] grid place-items-center bg-black/95 p-6 text-center text-white"
     >
-      <div className="flex max-w-md flex-col items-center gap-4">
-        <p className="text-2xl font-extrabold">{title}</p>
+      <div className="cp-dialog app:p-9 flex max-w-md flex-col items-center gap-4">
+        <p className="app:font-semibold app:tracking-tight text-2xl font-extrabold">{title}</p>
         {date && (
           <>
-            <p className="text-accent text-xs font-bold tracking-[0.2em] uppercase">
+            <p className="text-accent app:text-sm app:font-semibold app:tracking-normal app:normal-case text-xs font-bold tracking-[0.2em] uppercase">
               {t('comingSoon.releases', { date: formatRelease(date, lang) })}
             </p>
             <Countdown date={date} tiles />

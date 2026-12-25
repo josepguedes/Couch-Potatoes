@@ -12,7 +12,7 @@ export function Comparison() {
         <h2 className={sectionTitle}>{t(lk('cmp.title'))}</h2>
         <p className="text-muted mx-auto mt-3 max-w-xl">{t(lk('cmp.sub'))}</p>
       </div>
-      <div className="border-border bg-surface/60 overflow-x-auto rounded-3xl border">
+      <div className="bg-surface/60 overflow-x-auto rounded-[2rem] border border-white/8">
         <table className="w-full min-w-[40rem] border-collapse text-left text-sm">
           <caption className="sr-only">{t(lk('cmp.title'))}</caption>
           <thead>

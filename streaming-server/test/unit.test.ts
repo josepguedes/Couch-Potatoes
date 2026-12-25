@@ -4,7 +4,13 @@ import { normalizeInfoHash, pickFile } from '../src/engine.ts';
 import { StreamError } from '../src/errors.ts';
 import { movieHash } from '../src/hash.ts';
 import { parseRange } from '../src/http.ts';
-import { mimeOf, parseFfmpegInfo, parseSubtitleTracks } from '../src/media.ts';
+import {
+  mimeOf,
+  parseFfmpegInfo,
+  parseSubtitleTracks,
+  timingTrack,
+  type MediaInfo,
+} from '../src/media.ts';
 
 describe('parseRange', () => {
   it('reads open, closed and suffix ranges', () => {
@@ -165,5 +171,34 @@ describe('audio track languages', () => {
       info?.audio.map((a) => a.lang),
       ['por', 'eng', 'jpn'],
     );
+  });
+});
+
+describe('timingTrack', () => {
+  const track = (index: number, lang: string, title: string | null = null, forced = false) => ({
+    index,
+    lang,
+    codec: 'subrip',
+    title,
+    forced,
+  });
+  const info = (subtitles: ReturnType<typeof track>[]) =>
+    ({
+      audio: [
+        { codec: 'ac3', channels: 2, lang: 'rus' },
+        { codec: 'eac3', channels: 2, lang: 'eng' },
+      ],
+      subtitles,
+    }) as unknown as MediaInfo;
+  it('skips a forced track only its title gives away', () => {
+    assert.equal(timingTrack(info([track(3, 'rus', 'Forced'), track(4, 'eng')]), 0)?.index, 4);
+  });
+  it('prefers the language spoken, then English', () => {
+    const all = [track(2, 'fre'), track(3, 'eng'), track(4, 'rus')];
+    assert.equal(timingTrack(info(all), 0)?.index, 4);
+    assert.equal(timingTrack(info(all), 1)?.index, 3);
+  });
+  it('is null with nothing usable', () => {
+    assert.equal(timingTrack(info([track(3, 'eng', null, true)])), null);
   });
 });

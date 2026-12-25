@@ -74,3 +74,20 @@ export function timingFrom(first: Timing | null, measured: Measured[]): Timing |
   const earliest = [...measured].sort((a, b) => a.from - b.from)[0]!;
   return withMeasured({ scale: 1, offset: earliest.offset }, measured);
 }
+
+/** Lines further apart than this may have others in between that were not timed. */
+const GAP_SEC = 40;
+
+/**
+ * Up to which video time the lines from `time` on are timed exactly (from a track inside the
+ * file), or null when those around `time` are not. `lines` are [start, end] in video time.
+ */
+export function timedUntil(lines: Iterable<[number, number]>, time: number): number | null {
+  let until: number | null = null;
+  for (const [start, end] of [...lines].sort((a, b) => a[0] - b[0])) {
+    if (end < time - GAP_SEC) continue;
+    if (start > (until ?? time) + GAP_SEC) break;
+    until = Math.max(until ?? 0, end);
+  }
+  return until;
+}

@@ -11,7 +11,7 @@ export type InfoSection = {
 
 export const INFO: Record<InfoKind, InfoSection[]> = {
   privacy: [
-    { id: 's1', icon: '🗂️', paragraph: true, bullets: 5 },
+    { id: 's1', icon: '🗂️', paragraph: true, bullets: 6 },
     { id: 's2', icon: '🚫', bullets: 3, tone: 'no' },
     { id: 's3', icon: '🤝', paragraph: true, bullets: 4 },
     { id: 's4', icon: '💻', paragraph: true },

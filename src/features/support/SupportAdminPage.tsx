@@ -1,4 +1,5 @@
 import { Alert } from '@/components/ui/Alert';
+import { askFirst } from '@/components/confirm/confirm';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { useI18n } from '@/i18n/i18n';
@@ -35,7 +36,7 @@ export function SupportAdminPage() {
           {data.map((r) => (
             <li
               key={r.id}
-              className={`border-border bg-surface flex flex-col gap-2 rounded-2xl border p-4 sm:p-5 ${r.status === 'done' ? 'opacity-60' : ''}`}
+              className={`cp-panel flex flex-col gap-2 p-4 sm:p-5 ${r.status === 'done' ? 'opacity-60' : ''}`}
             >
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <span className="font-semibold">{r.name}</span>
@@ -64,7 +65,9 @@ export function SupportAdminPage() {
                   variant="danger"
                   className="min-h-9"
                   onClick={() => {
-                    if (window.confirm(t('admin.support.confirmDelete'))) remove.mutate(r.id);
+                    void askFirst(t('admin.support.confirmDelete'), t('admin.support.delete')).then(
+                      (ok) => ok && remove.mutate(r.id),
+                    );
                   }}
                 >
                   {t('admin.support.delete')}

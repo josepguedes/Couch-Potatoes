@@ -313,6 +313,18 @@ export async function syncToAudio(
   return r && Number.isFinite(r.scale) && Number.isFinite(r.offset) ? r : null;
 }
 
+/** Has the server hear the audio around `at` already, for the sync that will be asked for. */
+export async function listenAhead(
+  server: string,
+  mediaUrl: string,
+  audioIndex: number,
+  at: number,
+  signal: AbortSignal,
+): Promise<void> {
+  const q = new URLSearchParams({ src: mediaUrl, audio: `${audioIndex}`, at: `${Math.round(at)}` });
+  await fetch(`${base(server)}/subtitles/listen?${q}`, { method: 'POST', signal }).catch(() => {});
+}
+
 export type FileHash = { hash: string; size: number };
 
 /**
@@ -334,6 +346,26 @@ export async function fileHash(
   return body && typeof body.hash === 'string' && /^[0-9a-f]{16}$/.test(body.hash) && body.size
     ? { hash: body.hash, size: body.size }
     : null;
+}
+
+/** The file as it is, by way of the server, which keeps what is read for the subtitle sync. */
+export const watchUrl = (server: string, mediaUrl: string) =>
+  `${base(server)}/watch?src=${encodeURIComponent(mediaUrl)}`;
+
+/** Black bars inside the picture (share of each side), measured around `at` or along the film. */
+export async function pictureBars(
+  server: string,
+  mediaUrl: string,
+  at: number,
+  signal?: AbortSignal,
+): Promise<{ x: number; y: number } | null> {
+  if (isDeviceServer(server)) return null;
+  const res = await fetch(
+    `${base(server)}/bars?src=${encodeURIComponent(mediaUrl)}&at=${Math.round(at)}`,
+    { signal },
+  );
+  if (!res.ok) return null;
+  return ((await res.json()) as { bars?: { x: number; y: number } | null }).bars ?? null;
 }
 
 /** WebVTT of a subtitle track inside the video, extracted by the server. */

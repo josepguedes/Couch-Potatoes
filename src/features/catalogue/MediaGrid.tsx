@@ -1,11 +1,10 @@
 import { Alert } from '@/components/ui/Alert';
 import { Button } from '@/components/ui/Button';
 import { PageLoader } from '@/components/ui/LogoLoader';
-import { useImagesReady } from '@/lib/preload';
-import { posterImage } from '@/lib/tmdb/images';
+import { onPhone } from '@/lib/phone';
 import { useI18n } from '@/i18n/i18n';
 import type { MediaKind, MediaSummary } from '@/lib/tmdb/types';
-import { PosterCard } from './PosterCard';
+import { PosterCard, PosterSkeleton } from './PosterCard';
 
 type Props = {
   items: MediaSummary[] | undefined;
@@ -23,7 +22,7 @@ type Props = {
 };
 
 const GRID =
-  'grid grid-cols-2 gap-x-3 gap-y-6 phone:max-sm:grid-cols-3 phone:max-sm:gap-x-2.5 phone:max-sm:gap-y-4 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 min-[1800px]:grid-cols-8';
+  'grid grid-cols-2 gap-x-3 gap-y-6 phone:max-sm:grid-cols-3 phone:max-sm:gap-x-2.5 phone:max-sm:gap-y-4 min-[480px]:grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 min-[1800px]:grid-cols-8 pc:gap-x-5 pc:gap-y-9 pc:xl:grid-cols-6 pc:min-[1500px]:grid-cols-7 pc:min-[1800px]:grid-cols-8 app:grid-cols-[repeat(auto-fill,minmax(10rem,1fr))]';
 
 export function MediaGrid(props: Props) {
   const { t } = useI18n();
@@ -40,8 +39,6 @@ export function MediaGrid(props: Props) {
     stale,
     dateBadge,
   } = props;
-  // The first screenful of posters is loaded before the grid shows.
-  const postersReady = useImagesReady((items ?? []).slice(0, 14).map(posterImage));
 
   if (error && !items?.length) {
     return (
@@ -54,7 +51,18 @@ export function MediaGrid(props: Props) {
     );
   }
 
-  if ((loading && !items?.length) || (items?.length && !postersReady)) return <PageLoader />;
+  if (loading && !items?.length) {
+    if (onPhone) return <PageLoader />;
+    return (
+      <ul className={`${GRID} w-full`} aria-busy>
+        {Array.from({ length: 18 }, (_, i) => (
+          <li key={i}>
+            <PosterSkeleton />
+          </li>
+        ))}
+      </ul>
+    );
+  }
 
   if (!items?.length) {
     return (

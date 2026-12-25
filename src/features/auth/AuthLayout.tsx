@@ -6,7 +6,8 @@ import { LanguageToggle } from '@/components/LanguageToggle';
 import { useI18n } from '@/i18n/i18n';
 import { lk } from '@/features/landing/shared';
 import { inDesktopApp } from '@/lib/desktop';
-import { PosterWall } from './PosterWall';
+import { usePcLook } from '@/app/pcLook';
+import { SiteLight } from '@/features/landing/SiteLight';
 
 const LINKS = [
   { to: '/about', key: 'nav.about' },
@@ -15,13 +16,14 @@ const LINKS = [
   { to: '/privacy', key: 'nav.privacy' },
 ] as const;
 
-/** Posters sliding behind: who we are on the left, the form on the right (stacked on a phone). */
+/** The light of this week's film behind: who we are on the left, the form on the right (stacked on a phone). */
 export function AuthLayout() {
   const { t } = useI18n();
+  usePcLook();
 
   return (
-    <div className="relative flex min-h-dvh flex-col overflow-hidden">
-      <PosterWall />
+    <div className="relative isolate flex min-h-dvh flex-col overflow-hidden">
+      <SiteLight />
       <Snowfall />
 
       <header className="relative flex items-center justify-between px-4 py-4 sm:px-8">

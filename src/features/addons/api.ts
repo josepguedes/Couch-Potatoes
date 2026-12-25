@@ -38,6 +38,12 @@ export async function installAddon(
   if (error) throw error;
 }
 
+/** Saves what the addon says about itself now. */
+export async function updateAddon(id: string, m: ParsedManifest): Promise<void> {
+  const { error } = await supabase.from('addons').update(columns(m)).eq('id', id);
+  if (error) throw error;
+}
+
 export async function setAddonEnabled(id: string, enabled: boolean): Promise<void> {
   const { error } = await supabase.from('addons').update({ enabled }).eq('id', id);
   if (error) throw error;

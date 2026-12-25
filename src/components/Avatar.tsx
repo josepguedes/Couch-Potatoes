@@ -7,6 +7,8 @@ const SIZES = {
   md: 'size-11 text-sm',
   lg: 'size-24 text-2xl',
   xl: 'size-32 text-4xl',
+  /** The size comes in `className`. */
+  own: '',
 } as const;
 
 type Props = {

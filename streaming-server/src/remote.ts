@@ -14,6 +14,7 @@
 import { randomBytes } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import net from 'node:net';
+import { AHEAD_BLOCKS, BlockStore, NoRange } from './blocks.ts';
 import { config } from './config.ts';
 import { StreamError } from './errors.ts';
 import { parseRange } from './http.ts';
@@ -48,6 +49,8 @@ export type Remote = {
 const files = new Map<string, Promise<Remote | null>>();
 const byId = new Map<string, Remote>();
 const failedUntil = new Map<string, number>();
+/** What was read of them, shared by all their readers. */
+const store = new BlockStore();
 
 const localHost = config.host === '0.0.0.0' || config.host === '::' ? '127.0.0.1' : config.host;
 const localBase = `http://${localHost.includes(':') ? `[${localHost}]` : localHost}:${config.port}`;
@@ -160,7 +163,11 @@ function isLocal(host: string): boolean {
  * The address ffmpeg should read `target` from: this server's copy of the file's ends when it
  * can have one, else `target` itself. Never fails.
  */
-export async function localUrl(target: string, background = false): Promise<string> {
+export async function localUrl(
+  target: string,
+  /** `true`: subtitle sync. `'low'`: subtitle extraction, which also makes way for the sync. */
+  background: boolean | 'low' = false,
+): Promise<string> {
   let url: URL;
   try {
     url = new URL(target);
@@ -170,7 +177,9 @@ export async function localUrl(target: string, background = false): Promise<stri
   // Our own streams (torrents) are already on this computer.
   if (!/^https?:$/.test(url.protocol) || isLocal(url.hostname)) return target;
   const remote = await remoteFile(target);
-  return remote ? `${localBase}/remote/${remote.id}${background ? '?bg=1' : ''}` : target;
+  return remote
+    ? `${localBase}/remote/${remote.id}${background === 'low' ? '?bg=2' : background ? '?bg=1' : ''}`
+    : target;
 }
 
 /**
@@ -203,76 +212,34 @@ async function videoTurn(bytes: number): Promise<void> {
   const wait = at - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
 }
+/** Subtitle sync reading right now: someone may be waiting for its answer. */
+let syncActive = 0;
+/** The longest one piece of an extraction waits for the sync, so it never stops altogether. */
+const LOW_WAIT_MS = 5000;
+/** The extraction goes through the whole file, for nobody in a hurry: the sync goes first. */
+async function lowTurn(gone: AbortSignal): Promise<void> {
+  const until = Date.now() + LOW_WAIT_MS;
+  while (syncActive > 0 && Date.now() < until && !gone.aborted)
+    await new Promise((r) => setTimeout(r, 200));
+}
+/**
+ * A video the player reads by itself, straight from its address, is not seen here: the player
+ * says when it runs short. Forgotten after a moment, in case the player goes without a word.
+ */
+const SHORT_FOR_MS = 8000;
+let shortUntil = 0;
+export const setPlayerShort = (short: boolean) =>
+  void (shortUntil = short ? Date.now() + SHORT_FOR_MS : 0);
 async function backgroundTurn(bytes: number): Promise<void> {
+  // At most a few seconds a piece, so on a source that is always short it still gets somewhere.
+  const until = Date.now() + SHORT_FOR_MS;
+  while (Date.now() < Math.min(shortUntil, until)) await new Promise((r) => setTimeout(r, 200));
   if (watching === 0) return;
   const rate = needsTheLine() ? BACKGROUND_BPS : BACKGROUND_FREE_BPS;
   const at = Math.max(Date.now(), backgroundFree);
   backgroundFree = at + (bytes / rate) * 1000;
   const wait = at - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-}
-
-/**
- * A debrid server gives one connection about 1.6 MB/s and several together about twice that
- * (measured: 48 MB took 30 s on one connection and 14 s on two or more). A long read is
- * therefore fetched in pieces, a few at a time, and handed on in order. A read that stops
- * after a few hundred KB (ffmpeg jumping about in the file) never gets past the first, small
- * pieces, so nothing is wasted on it.
- */
-const PIECE_BYTES = 2 * 1024 * 1024;
-const LANES = 3;
-/** Until this much has been read, one small piece at a time. */
-const RAMP_BYTES = 2 * 1024 * 1024;
-
-class NoRange extends Error {}
-
-export async function* pieces(
-  target: string,
-  from: number,
-  to: number,
-  signal: AbortSignal,
-  fetcher: typeof fetch = fetch,
-): AsyncGenerator<Buffer> {
-  const get = async (a: number, b: number): Promise<Buffer> => {
-    const res = await fetcher(target, {
-      headers: { Range: `bytes=${a}-${b}` },
-      redirect: 'manual',
-      signal,
-    });
-    if (res.status !== 206) {
-      void res.body?.cancel().catch(() => {});
-      throw new NoRange(`status ${res.status}`);
-    }
-    return Buffer.from(await res.arrayBuffer());
-  };
-  const queue: Promise<Buffer>[] = [];
-  let next = from;
-  let delivered = 0;
-  let count = 0;
-  const fill = () => {
-    const lanes = delivered < RAMP_BYTES ? 1 : LANES;
-    while (queue.length < lanes && next <= to) {
-      const size = delivered < RAMP_BYTES ? (256 * 1024) << Math.min(3, count) : PIECE_BYTES;
-      count++;
-      const a = next;
-      const b = Math.min(to, a + size - 1);
-      next = b + 1;
-      const p = get(a, b);
-      p.catch(() => {});
-      queue.push(p);
-    }
-  };
-  fill();
-  try {
-    while (queue.length) {
-      const buf = await queue.shift()!;
-      delivered += buf.length;
-      fill();
-      yield buf;
-    }
-  } finally {
-    queue.length = 0;
-  }
 }
 
 /** Waits until `res` can take more, or is gone. */
@@ -297,6 +264,8 @@ export async function serveRemote(
   req: IncomingMessage,
   res: ServerResponse,
   id: string,
+  /** The video being watched, not ffmpeg: it goes first. */
+  player = false,
 ): Promise<void> {
   const remote = byId.get(id);
   if (!remote) throw new StreamError('not_found', 404, 'Unknown file (expired?)');
@@ -329,18 +298,31 @@ export async function serveRemote(
   const ctrl = new AbortController();
   res.once('close', () => ctrl.abort());
   try {
-    const background = /[?&]bg=1\b/.test(req.url ?? '');
+    const low = /[?&]bg=2\b/.test(req.url ?? '');
+    const background = low || /[?&]bg=1\b/.test(req.url ?? '');
+    if (background && !low) syncActive++;
     if (background) backgroundActive++;
     else watching++;
     try {
-      for await (const chunk of pieces(remote.target, pos, end, ctrl.signal)) {
-        if (background) await backgroundTurn(chunk.length);
-        else await videoTurn(chunk.length);
+      const turn = async (bytes: number) => {
+        if (low) await lowTurn(ctrl.signal);
+        if (background) await backgroundTurn(bytes);
+        else if (!player) await videoTurn(bytes);
+      };
+      for await (const chunk of store.read(
+        remote,
+        pos,
+        end,
+        ctrl.signal,
+        turn,
+        player ? AHEAD_BLOCKS : undefined,
+      )) {
         await send(res, chunk);
         if (res.destroyed) break;
       }
       res.end();
     } finally {
+      if (background && !low) syncActive--;
       if (background) backgroundActive--;
       else watching--;
     }

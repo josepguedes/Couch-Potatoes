@@ -54,7 +54,9 @@ export function SearchPage() {
 
   return (
     <div className="phone:gap-5 flex flex-col gap-6">
-      <h1 className="phone:sr-only text-3xl font-bold">{t('nav.search')}</h1>
+      <h1 className="phone:sr-only app:text-5xl app:font-semibold app:tracking-[-0.03em] text-3xl font-bold">
+        {t('nav.search')}
+      </h1>
 
       <div className="flex flex-col gap-4">
         <input
@@ -65,18 +67,23 @@ export function SearchPage() {
           aria-label={t('nav.search')}
           maxLength={100}
           autoFocus
-          className="border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent phone:min-h-12 phone:rounded-full phone:px-5 min-h-14 w-full rounded-xl border px-4 text-lg focus:outline-none"
+          className="border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent phone:min-h-12 phone:rounded-full phone:px-5 app:rounded-2xl app:border-transparent app:bg-text/[0.07] app:focus:bg-text/10 app:min-h-16 app:px-6 app:text-xl min-h-14 w-full rounded-xl border px-4 text-lg focus:outline-none"
         />
         <div className="flex flex-wrap items-end gap-4">
-          <div role="tablist" className="bg-surface flex gap-1 rounded-lg p-1">
+          <div
+            role="tablist"
+            className="bg-surface pc:rounded-full pc:bg-white/[0.06] flex gap-1 rounded-lg p-1"
+          >
             {(['multi', 'movie', 'tv'] as const).map((s) => (
               <button
                 key={s}
                 role="tab"
                 aria-selected={scope === s}
                 onClick={() => setScope(s)}
-                className={`min-h-10 rounded-md px-4 text-sm font-medium ${
-                  scope === s ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
+                className={`pc:rounded-full pc:px-5 pc:font-semibold pc:transition-colors min-h-10 rounded-md px-4 text-sm font-medium ${
+                  scope === s
+                    ? 'bg-surface-2 text-text pc:bg-text pc:text-bg'
+                    : 'text-muted hover:text-text'
                 }`}
               >
                 {t(s === 'multi' ? 'filters.all' : s === 'movie' ? 'nav.movies' : 'nav.series')}

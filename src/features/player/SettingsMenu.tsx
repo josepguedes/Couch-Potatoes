@@ -1,3 +1,4 @@
+import { onPhone } from '@/lib/phone';
 import type { ReactNode } from 'react';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
@@ -62,7 +63,7 @@ export function SettingsMenu(p: SettingsProps) {
     <div
       role="menu"
       onClick={(e) => e.stopPropagation()}
-      className={`absolute right-3 bottom-24 z-[60] max-h-[min(calc(100%-7rem),32rem)] w-[min(92vw,22rem)] overflow-y-auto overscroll-contain rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur`}
+      className={`cp-glass-light pc:right-10 pc:bottom-32 pc:w-88 pc:max-h-[min(calc(100%-12rem),34rem)] pc:origin-bottom-right pc:animate-[cp-panel_.22s_cubic-bezier(.22,1,.36,1)] pc:rounded-3xl pc:p-2 pc:[scrollbar-width:thin] pc:[scrollbar-color:rgb(255_255_255/.25)_transparent] absolute right-3 bottom-24 z-[60] max-h-[min(calc(100%-7rem),32rem)] w-[min(92vw,22rem)] overflow-y-auto overscroll-contain rounded-xl bg-neutral-900/95 py-2 text-sm text-white shadow-2xl ring-1 ring-white/10 backdrop-blur`}
     >
       {p.page === 'main' && (
         <>
@@ -98,7 +99,9 @@ export function SettingsMenu(p: SettingsProps) {
           {p.onReport && (
             <Row label={t('player.report')} value="" onClick={() => p.onPage('report')} />
           )}
-          <CopyDiagnostics className="w-full px-4 py-2.5 text-left hover:bg-white/10" />
+          {onPhone && (
+            <CopyDiagnostics className="w-full px-4 py-2.5 text-left hover:bg-white/10" />
+          )}
         </>
       )}
 
@@ -149,7 +152,7 @@ export function SettingsMenu(p: SettingsProps) {
             <button
               type="button"
               onClick={p.onSubtitleNext}
-              className="mx-3 mt-2 mb-1 w-[calc(100%-1.5rem)] rounded-lg bg-white/10 px-3 py-2 text-left text-xs hover:bg-white/20"
+              className="pc:rounded-full pc:px-4 pc:py-2.5 pc:text-center pc:text-sm pc:font-semibold mx-3 mt-2 mb-1 w-[calc(100%-1.5rem)] rounded-lg bg-white/10 px-3 py-2 text-left text-xs hover:bg-white/20"
             >
               {t('player.subtitleNext')}
             </button>
@@ -159,14 +162,16 @@ export function SettingsMenu(p: SettingsProps) {
 
       {p.page === 'style' && (
         <Page title={t('player.subtitleStyle')} onBack={() => p.onPage('main')}>
-          <p className="px-4 pt-1 pb-2 text-xs text-white/50 uppercase">{t('player.size')}</p>
+          <p className="pc:text-sm pc:normal-case pc:font-medium px-4 pt-1 pb-2 text-xs text-white/50 uppercase">
+            {t('player.size')}
+          </p>
           <div className="grid grid-cols-4 gap-1 px-3 pb-3">
             {SIZES.map((s) => (
               <button
                 key={s}
                 type="button"
                 onClick={() => p.onSubtitleSize(s)}
-                className={`rounded-lg py-2 ${p.subtitleSize === s ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}`}
+                className={`pc:rounded-full pc:font-semibold rounded-lg py-2 ${p.subtitleSize === s ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20'}`}
               >
                 {t(`player.size.${s}` as MessageKey)}
               </button>
@@ -178,14 +183,14 @@ export function SettingsMenu(p: SettingsProps) {
           >
             {t('player.subtitleBackground')}
           </Choice>
-          <p className="px-4 pt-3 pb-2 text-xs text-white/50 uppercase">
+          <p className="pc:text-sm pc:normal-case pc:font-medium px-4 pt-3 pb-2 text-xs text-white/50 uppercase">
             {t('player.subtitleDelay')}
           </p>
           <div className="flex items-center gap-2 px-3 pb-2">
             <button
               type="button"
               onClick={() => p.onSubtitleDelay(Math.round((p.subtitleDelay - 0.25) * 100) / 100)}
-              className="rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20"
+              className="pc:rounded-full pc:px-4 rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20"
             >
               −0.25s
             </button>
@@ -196,7 +201,7 @@ export function SettingsMenu(p: SettingsProps) {
             <button
               type="button"
               onClick={() => p.onSubtitleDelay(Math.round((p.subtitleDelay + 0.25) * 100) / 100)}
-              className="rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20"
+              className="pc:rounded-full pc:px-4 rounded-lg bg-white/10 px-3 py-2 hover:bg-white/20"
             >
               +0.25s
             </button>
@@ -212,7 +217,7 @@ export function SettingsMenu(p: SettingsProps) {
           )}
           {p.subtitleSpeed !== null && (
             <>
-              <p className="px-4 pt-3 text-xs text-white/50 uppercase">
+              <p className="pc:text-sm pc:normal-case pc:font-medium px-4 pt-3 text-xs text-white/50 uppercase">
                 {t('player.subtitleSpeed')}
               </p>
               <p className="px-4 pb-2 text-xs text-white/40">{t('player.subtitleSpeedHint')}</p>
@@ -283,7 +288,7 @@ function Row({ label, value, onClick }: { label: string; value: string; onClick:
       type="button"
       role="menuitem"
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"
+      className="pc:rounded-2xl pc:py-3 pc:font-medium pc:transition-colors flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-white/10"
     >
       <span className="flex-1">{label}</span>
       <span className="max-w-[55%] truncate text-white/60">{value}</span>
@@ -306,7 +311,7 @@ function Page({
       <button
         type="button"
         onClick={onBack}
-        className="mb-1 flex w-full items-center gap-2 border-b border-white/10 px-3 pb-2 font-semibold hover:text-white/80"
+        className="pc:mb-2 pc:border-0 pc:rounded-2xl pc:py-3 pc:text-base pc:hover:bg-white/10 mb-1 flex w-full items-center gap-2 border-b border-white/10 px-3 pb-2 font-semibold hover:text-white/80"
       >
         <Icon name="back" className="size-5" /> {title}
       </button>
@@ -335,9 +340,11 @@ function Choice({
       aria-checked={selected}
       disabled={disabled}
       onClick={onClick}
-      className="flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent"
+      className="pc:rounded-2xl pc:py-2.5 pc:transition-colors pc:aria-checked:bg-white/10 pc:aria-checked:font-semibold flex w-full items-center gap-3 px-4 py-2 text-left hover:bg-white/10 disabled:opacity-40 disabled:hover:bg-transparent"
     >
-      <span className="w-5 shrink-0">{selected && <Icon name="check" className="size-5" />}</span>
+      <span className="w-5 shrink-0">
+        {selected && <Icon name="check" className="pc:text-accent size-5" />}
+      </span>
       <span className="min-w-0 flex-1">
         <span className="block truncate">{children}</span>
         {hint && <span className="block truncate text-xs text-white/50">{hint}</span>}

@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { Alert } from '@/components/ui/Alert';
+import { askFirst } from '@/components/confirm/confirm';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { TextField } from '@/components/ui/TextField';
@@ -15,7 +16,8 @@ import {
   useToggleAddon,
 } from './hooks';
 import { ManifestError, type ParsedManifest } from './manifest';
-import { formatRemaining, nextRefreshAt } from './nextRefresh';
+import { formatRemaining, lastRefresh, REFRESH_EVERY } from './nextRefresh';
+import { checkedHere, useRefreshAddons } from './useAddonRefresh';
 
 /** Turn any failure into a translated message (plus raw detail when it helps). */
 function useErrorText() {
@@ -54,7 +56,7 @@ export function AddonsAdminPage() {
           {t('addons.installed.title')}{' '}
           {addons && <span className="text-muted text-base font-normal">({addons.length})</span>}
         </h2>
-        <NextRefresh />
+        {addons && addons.length > 0 && <NextRefresh addons={addons} />}
         {isPending ? (
           <Spinner className="text-accent size-8" />
         ) : isError ? (
@@ -141,7 +143,7 @@ function InstallForm({ addons }: { addons: Addon[] }) {
   );
 
   return (
-    <div className="border-border bg-surface flex flex-col gap-4 rounded-xl border p-4">
+    <div className="cp-panel flex flex-col gap-4 p-5">
       <form onSubmit={onPreview} className="flex flex-col gap-3 sm:flex-row sm:items-start">
         <TextField
           className="flex-1"
@@ -188,7 +190,7 @@ function InstallForm({ addons }: { addons: Addon[] }) {
             {suggestions.map((r) => (
               <li
                 key={r.url}
-                className="border-border bg-bg flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
+                className="border-border bg-bg app:border-transparent app:bg-text/5 app:rounded-2xl app:p-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border p-3"
               >
                 <div className="min-w-0">
                   <p className="font-medium">{r.name}</p>
@@ -211,7 +213,7 @@ function InstallForm({ addons }: { addons: Addon[] }) {
       )}
 
       {preview.data && (
-        <div className="border-accent/40 bg-bg flex flex-col gap-4 rounded-lg border p-4">
+        <div className="border-accent/40 bg-bg app:bg-accent/5 app:rounded-2xl flex flex-col gap-4 rounded-lg border p-4">
           <AddonSummary manifest={preview.data.manifest} url={preview.data.url} />
           {preview.data.manifest.configurationRequired && (
             <Alert tone="info">{t('addons.configRequired')}</Alert>
@@ -333,18 +335,30 @@ function AddonFacts({ addon }: { addon: SummaryData }) {
 
 // ─── Installed list ───────────────────────────────────────────────────────────
 
-/** The server refreshes the addons once a day: this says how long until it does. */
-function NextRefresh() {
+/** The addons are read again every 12 hours: when that was, when the next one is, and "now". */
+function NextRefresh({ addons }: { addons: Addon[] }) {
   const { t } = useI18n();
+  const refresh = useRefreshAddons();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
+  const last = lastRefresh(addons, checkedHere());
+  const left = Math.min(REFRESH_EVERY, last + REFRESH_EVERY - now);
   return (
-    <p className="text-muted mb-3 text-sm">
-      {t('addons.nextRefresh', { time: formatRemaining(nextRefreshAt(now) - now) })}
-    </p>
+    <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <p className="text-muted text-sm">
+        {t('addons.refresh.every')}{' '}
+        {t('addons.refresh.last', { time: formatRemaining(Math.max(0, now - last)) })}{' '}
+        {left > 0
+          ? t('addons.refresh.next', { time: formatRemaining(left) })
+          : t('addons.refresh.soon')}
+      </p>
+      <Button variant="secondary" loading={refresh.isPending} onClick={() => refresh.mutate()}>
+        {t('addons.refresh.now')}
+      </Button>
+    </div>
   );
 }
 
@@ -367,7 +381,7 @@ function AddonList({ addons }: { addons: Addon[] }) {
   return (
     <div className="flex flex-col gap-3">
       {error && <Alert tone="error">{errorText(error)}</Alert>}
-      <ul className="divide-border border-border bg-surface divide-y overflow-hidden rounded-xl border">
+      <ul className="cp-panel divide-border app:divide-text/8 divide-y overflow-hidden">
         {addons.map((addon, i) => (
           <AddonRow
             key={addon.id}
@@ -380,8 +394,10 @@ function AddonList({ addons }: { addons: Addon[] }) {
             onMoveUp={() => move(i, -1)}
             onMoveDown={() => move(i, 1)}
             onRemove={() =>
-              window.confirm(t('addons.confirmRemove', { name: addon.name })) &&
-              remove.mutate(addon.id)
+              void askFirst(
+                t('addons.confirmRemove', { name: addon.name }),
+                t('addons.remove'),
+              ).then((ok) => ok && remove.mutate(addon.id))
             }
           />
         ))}

@@ -11,6 +11,8 @@
  *   GET  /hls/:key/seg-:n.ts               its segments, converted on demand
  *   GET  /probe?src=…                      codecs and subtitle tracks of a stream or URL
  *   POST /subtitles/sync                   { src, cues: [[start, end]…] } → speed + delay that fit the film's speech
+ *   GET  /watch?src=…                      the file as it is, for the player: shares what it reads with the sync
+ *   GET  /bars?src=…&at=…                  black bars inside the picture (share of each side)
  *   GET  /hash?src=…                       OpenSubtitles movie hash + size (finds subtitles made for this file)
  *   GET  /subtitles?url=…                  subtitle file proxy (for hosts without CORS)
  *   GET  /subtitles/embedded?src=…&index=N a subtitle track inside the video, as WebVTT
@@ -21,6 +23,7 @@ import { mkdir, readdir, rename, rm } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import path from 'node:path';
 import { pipeline } from 'node:stream/promises';
+import { findBars, type Bars } from './bars.ts';
 import { detectEncoder } from './encoder.ts';
 import { config } from './config.ts';
 import { normalizeInfoHash, pickFile, TorrentEngine } from './engine.ts';
@@ -30,15 +33,19 @@ import { HlsManager, QUICK_MAX_SEGMENTS } from './hls.ts';
 import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
 import { log } from './log.ts';
 import { assertPublicUrl } from './netguard.ts';
-import { ffmpegPath, mimeOf, probe, type MediaInfo } from './media.ts';
-import { serveRemote } from './remote.ts';
+import { ffmpegPath, mimeOf, probe, timingTrack, type MediaInfo } from './media.ts';
+import { localUrl, remoteFile, serveRemote, setPlayerShort } from './remote.ts';
+import { directUrl } from './resolve.ts';
 import { SubtitleExtractor } from './subs.ts';
 import {
+  listenAhead,
   quickSync,
   quickSyncDirect,
+  REF_ALONE_SEC,
   REF_MIN_SEC,
   refAnswer,
   refCuesOf,
+  stopIdleSync,
   syncSubtitles,
   type Cue,
 } from './sync.ts';
@@ -331,6 +338,37 @@ async function probeSource(res: ServerResponse, src: string | null): Promise<voi
   sendJson(res, 200, { media });
 }
 
+const barsSeen = new Map<string, Bars>();
+
+async function pictureBars(res: ServerResponse, src: string | null, at: number): Promise<void> {
+  const input = await hlsInput(src);
+  if (!ffmpegPath) return sendJson(res, 200, { bars: null });
+  let bars = barsSeen.get(input) ?? null;
+  if (!bars) {
+    const own = STREAM_PATH_RE.exec(new URL(input).pathname);
+    const length = (await probe(input, 45_000).catch(() => null))?.durationSec ?? 0;
+    // A torrent is only looked at around what is being watched: elsewhere it would have to be
+    // downloaded out of turn.
+    const moments = own
+      ? [0, 15, 30, 45].map((s) => Math.max(0, Math.min(at + s, (length || Infinity) - 5)))
+      : [0.12, 0.7, 0.3, 0.85, 0.5].map((share) => share * (length || 1200));
+    const release = own ? engine.acquire(own[1]!, { background: true }) : () => {};
+    try {
+      bars = await findBars(
+        own ? `${input}?bg=1` : await localUrl(await directUrl(input), true),
+        moments,
+      );
+    } finally {
+      release();
+    }
+    if (bars) {
+      if (barsSeen.size > 200) barsSeen.clear();
+      barsSeen.set(input, bars);
+    }
+  }
+  sendJson(res, 200, { bars });
+}
+
 async function fileHash(res: ServerResponse, src: string | null): Promise<void> {
   const input = await hlsInput(src);
   try {
@@ -342,6 +380,28 @@ async function fileHash(res: ServerResponse, src: string | null): Promise<void> 
       `Could not read the file: ${err instanceof Error ? err.message : String(err)}`,
     );
   }
+}
+
+/** Starts hearing the audio where the video will begin; the sync asked for next finds it there. */
+async function subtitleListen(res: ServerResponse, query: URLSearchParams): Promise<void> {
+  const abort = new AbortController();
+  res.on('close', () => abort.abort());
+  const input = await hlsInput(query.get('src'));
+  const track = Math.min(31, Math.max(0, Math.trunc(Number(query.get('audio'))) || 0));
+  const at = Math.max(0, Number(query.get('at')) || 0);
+  if (ffmpegPath) {
+    const info = await probe(input, 45_000);
+    if (info.durationSec && info.audio.length)
+      await listenAhead(
+        input,
+        Math.min(at, info.durationSec),
+        info.durationSec,
+        abort.signal,
+        track,
+        timingTrack(info, track)?.index ?? null,
+      ).catch(() => {});
+  }
+  if (!res.destroyed) res.writeHead(204).end();
 }
 
 async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -385,6 +445,8 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
   res.on('close', () => {
     if (!res.writableEnded) abort.abort();
   });
+  // The viewer is waiting for this one: what nobody waits for any more leaves the line to it.
+  if (body.thorough === true) stopIdleSync();
   const audio = Number(body.audio);
   const track = Number.isInteger(audio) && audio > 0 && audio < info.audio.length ? audio : 0;
   if (body.quick === true) {
@@ -413,7 +475,7 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
           track,
           body.thorough === true,
           prior,
-          info.subtitles.find((t) => !t.forced)?.index ?? null,
+          timingTrack(info, track)?.index ?? null,
           alternatives,
         );
         return sendJson(res, 200, { result });
@@ -428,7 +490,10 @@ async function subtitleSync(req: IncomingMessage, res: ServerResponse): Promise<
       const ref = session && run ? refCuesOf(session.refVtt()) : [];
       // The file has its own track here: it alone decides (the audio blends the two delays
       // around a cut, and gives no line its exact time).
-      const ownTrack = ref.filter(([s]) => s >= lookFrom && s < runEnd).length >= 10;
+      // Not for ever: a track that still says nothing by then is for another version.
+      const ownTrack =
+        (run?.files.length ?? 0) * SEG < REF_ALONE_SEC &&
+        ref.filter(([s]) => s >= lookFrom && s < runEnd).length >= 10;
       if (session && run && runEnd - lookFrom >= REF_MIN_SEC) {
         const answer = refAnswer(cues, ref, lookFrom, runEnd);
         if (answer) {
@@ -575,7 +640,18 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (p === '/torrents' && method === 'POST') return openTorrent(req, res);
   if (p === '/torrents/race' && method === 'POST') return raceTorrents(req, res);
   if (p === '/probe' && method === 'GET') return probeSource(res, url.searchParams.get('src'));
+  if (p === '/subtitles/listen' && method === 'POST') return subtitleListen(res, url.searchParams);
   if (p === '/subtitles/sync' && method === 'POST') return subtitleSync(req, res);
+  if (p === '/playback' && method === 'POST') {
+    setPlayerShort(url.searchParams.get('low') === '1');
+    return void res.writeHead(204).end();
+  }
+  if (p === '/bars' && method === 'GET')
+    return pictureBars(
+      res,
+      url.searchParams.get('src'),
+      Math.max(0, Number(url.searchParams.get('at')) || 0),
+    );
   if (p === '/hash' && method === 'GET') return fileHash(res, url.searchParams.get('src'));
   if (p === '/subtitles/embedded' && method === 'GET')
     return embeddedSubtitles(
@@ -609,10 +685,17 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if (p === '/subtitles' && method === 'GET') return subtitles(res, url.searchParams.get('url'));
   if ((m = /^\/remote\/([a-f0-9]{32})$/.exec(p)) && (method === 'GET' || method === 'HEAD'))
     return serveRemote(req, res, m[1]!);
+  if (p === '/watch' && (method === 'GET' || method === 'HEAD')) {
+    const input = await hlsInput(url.searchParams.get('src'));
+    const remote = await remoteFile(await directUrl(input));
+    // It can't be read in parts here: the player goes to the file itself.
+    if (!remote) return void res.writeHead(302, { Location: input }).end();
+    return serveRemote(req, res, remote.id, true);
+  }
   throw new StreamError('not_found', 404, 'Not found');
 }
 
-const QUIET = /^\/(health|torrents\/\w+\/stats)$/;
+const QUIET = /^\/(health|playback|torrents\/\w+\/stats)$/;
 
 const server = createServer((req, res) => {
   const started = Date.now();
@@ -660,6 +743,10 @@ server.on('error', (err) => {
   log(`server error: ${err.message}`);
   process.exit(1);
 });
+
+// Something left unhandled in the background (a locked file, a dropped connection) must not end
+// the server: the video being watched and a sync under way would go with it.
+process.on('unhandledRejection', (err) => log(`unhandled: ${String(err)}`));
 
 let closing = false;
 async function shutdown(signal: string): Promise<void> {

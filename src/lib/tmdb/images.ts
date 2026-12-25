@@ -2,7 +2,7 @@ const BASE = 'https://image.tmdb.org/t/p/';
 
 export type PosterSize = 'w185' | 'w342' | 'w500' | 'w780';
 export type BackdropSize = 'w780' | 'w1280' | 'original';
-export type ProfileSize = 'w185' | 'h632';
+export type ProfileSize = 'w185' | 'w276_and_h350_face' | 'h632';
 export type LogoSize = 'w92' | 'w154';
 
 export function tmdbImage(
@@ -28,13 +28,13 @@ export function posterImage(item: { poster_path: string | null }) {
   return src ? { src, srcSet: posterSrcSet(item.poster_path), sizes: POSTER_SIZES } : null;
 }
 
-/** The home hero's backdrop. */
+/** A picture as wide as the screen. Never the original: those are 4K files of a few MB. */
 export function heroImage(item: { backdrop_path: string | null } | undefined) {
   const p = item?.backdrop_path;
   if (!p) return null;
   return {
     src: `${BASE}w1280${p}`,
-    srcSet: `${BASE}w780${p} 780w, ${BASE}w1280${p} 1280w, ${BASE}original${p} 1920w`,
+    srcSet: `${BASE}w780${p} 780w, ${BASE}w1280${p} 1280w, ${BASE}w1920_and_h1080_multi_faces${p} 1920w`,
     sizes: '100vw',
   };
 }

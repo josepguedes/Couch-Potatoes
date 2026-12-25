@@ -93,7 +93,7 @@ export function Thumb({ item, className }: { item: NewsItem; className: string }
           alt=""
           loading="lazy"
           referrerPolicy="no-referrer"
-          className="size-full object-cover object-top transition-transform duration-500 group-hover:scale-105"
+          className="size-full object-cover object-top duration-500 group-hover:scale-105"
         />
       ) : (
         <NewsCover item={item} />

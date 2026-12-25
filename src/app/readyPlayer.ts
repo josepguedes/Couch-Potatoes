@@ -20,12 +20,12 @@ export function useReadyPlayer(enabled: boolean) {
   }, [enabled]);
 }
 
-/** Gets the sections of the bottom bar ready, so changing to one doesn't wait. */
-export function useReadySections(enabled: boolean) {
+/** Gets the sections of the menu ready, so changing to one doesn't wait. */
+export function useReadySections() {
   const { lang } = useI18n();
   const queryClient = useQueryClient();
   useEffect(() => {
-    if (!enabled || saving()) return;
+    if (saving()) return;
     const id = setTimeout(() => {
       for (const page of [
         import('@/features/catalogue/BrowsePage'),
@@ -43,5 +43,5 @@ export function useReadySections(enabled: boolean) {
       void prefetchTmdb(queryClient, lang, anime.path, anime.params);
     }, 1200);
     return () => clearTimeout(id);
-  }, [enabled, lang, queryClient]);
+  }, [lang, queryClient]);
 }

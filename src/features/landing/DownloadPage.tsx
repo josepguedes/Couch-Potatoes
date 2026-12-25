@@ -4,10 +4,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { AppleIcon, PhoneIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
 import { detectOs, detectPhone, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
-import { PosterWall } from '@/features/auth/PosterWall';
 import { loginPath } from '@/features/auth/redirect';
 import { Callout, Card, Chip, IconBadge, Steps } from './cards';
 import { DownloadLink } from './DownloadLink';
+import { LatestVersion } from './LatestVersion';
 import { useDownloadAccess } from './useDownloadAccess';
 import { PhoneDownloads } from './PhoneDownloads';
 import { lk, primaryBtn, secondaryBtn, sectionTitle, wrap } from './shared';
@@ -80,7 +80,6 @@ export function DownloadPage() {
     <>
       {/* Top: what it is, the button for your computer, and a peek at the app. */}
       <section className="relative isolate overflow-hidden">
-        <PosterWall />
         <div
           className={`${wrap} relative grid grid-cols-[minmax(0,1fr)] items-center gap-12 pt-12 pb-16 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:pt-20`}
         >
@@ -90,8 +89,11 @@ export function DownloadPage() {
                 {t('landing.dl.pcOnly.text')}
               </Callout>
             )}
-            <Chip>Beta</Chip>
-            <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight sm:text-6xl">
+            <div className="flex flex-wrap items-center gap-3">
+              <Chip>Beta</Chip>
+              {!phone && <LatestVersion />}
+            </div>
+            <h1 className="text-4xl leading-[1.05] font-extrabold tracking-tight text-balance sm:text-6xl">
               {t(lk(phone ? 'dl.phone.hero.title' : 'dl.title'))}
             </h1>
             <p className="text-muted max-w-lg text-lg leading-relaxed">

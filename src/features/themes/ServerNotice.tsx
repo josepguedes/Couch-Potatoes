@@ -34,8 +34,9 @@ export function ServerNotice() {
   return (
     <div
       role="alert"
-      className="border-danger/50 bg-surface/95 fixed inset-x-4 top-20 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-3 rounded-2xl border p-4 shadow-2xl shadow-black/60"
+      className="border-danger/50 bg-surface/95 cp-notice fixed inset-x-4 top-20 z-40 mx-auto flex max-w-2xl flex-wrap items-center gap-3 rounded-2xl border p-4 pl-5 shadow-2xl shadow-black/60"
     >
+      <span aria-hidden className="bg-danger size-2.5 shrink-0 rounded-full" />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold">{t('server.down')}</p>
         <p className="text-muted text-xs">{t(copied ? 'server.copied' : 'server.downHint')}</p>

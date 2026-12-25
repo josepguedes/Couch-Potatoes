@@ -24,18 +24,25 @@ export function ComingSoonPage() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">{t('nav.comingSoon')}</h1>
+          <h1 className="app:text-5xl app:font-semibold app:tracking-[-0.03em] text-3xl font-bold">
+            {t('nav.comingSoon')}
+          </h1>
           <p className="text-muted mt-1">{t('comingSoon.subtitle')}</p>
         </div>
-        <div role="tablist" className="bg-surface flex gap-1 rounded-lg p-1">
+        <div
+          role="tablist"
+          className="bg-surface pc:rounded-full pc:bg-white/[0.06] flex gap-1 rounded-lg p-1"
+        >
           {(['movie', 'tv'] as const).map((k) => (
             <button
               key={k}
               role="tab"
               aria-selected={kind === k}
               onClick={() => switchType(k)}
-              className={`min-h-10 rounded-md px-4 text-sm font-medium ${
-                kind === k ? 'bg-surface-2 text-text' : 'text-muted hover:text-text'
+              className={`pc:rounded-full pc:px-5 pc:font-semibold pc:transition-colors min-h-10 rounded-md px-4 text-sm font-medium ${
+                kind === k
+                  ? 'bg-surface-2 text-text pc:bg-text pc:text-bg'
+                  : 'text-muted hover:text-text'
               }`}
             >
               {t(k === 'movie' ? 'nav.movies' : 'nav.series')}

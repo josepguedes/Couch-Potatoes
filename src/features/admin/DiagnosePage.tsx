@@ -23,7 +23,7 @@ const subsLevel = (c: Diagnosis['subsVerdict']): Level =>
 
 function Verdict({ level, children }: { level: Level; children: React.ReactNode }) {
   return (
-    <p className="border-border bg-surface flex items-start gap-3 rounded-lg border p-3 text-sm">
+    <p className="cp-panel flex items-start gap-3 p-4 text-sm">
       <span className={`mt-1.5 size-2.5 shrink-0 rounded-full ${DOT[level]}`} />
       <span>{children}</span>
     </p>
@@ -134,10 +134,10 @@ export function DiagnosePage() {
                   setReport(null);
                 }}
                 aria-pressed={picked?.id === r.id && picked.kind === r.kind}
-                className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${
+                className={`app:rounded-2xl app:px-4 app:py-3 w-full rounded-lg border px-3 py-2 text-left text-sm ${
                   picked?.id === r.id && picked.kind === r.kind
                     ? 'border-accent bg-accent/10'
-                    : 'border-border bg-surface hover:border-accent'
+                    : 'border-border bg-surface app:border-transparent app:bg-text/[0.07] hover:border-accent'
                 }`}
               >
                 {r.label}
@@ -208,7 +208,7 @@ function Result({ d }: { d: Diagnosis }) {
       <Section title={t('diag.sources')}>
         <Verdict level={streamsLevel(d.streamsVerdict)}>{v(d.streamsVerdict)}</Verdict>
         {d.streams.map((s) => (
-          <div key={s.name} className="border-border bg-surface rounded-lg border p-3 text-sm">
+          <div key={s.name} className="cp-panel p-4 text-sm">
             <p className="font-medium">
               {s.name} <span className="text-muted font-normal">· {s.ms} ms</span>
             </p>
@@ -246,7 +246,7 @@ function Result({ d }: { d: Diagnosis }) {
       <Section title={t('diag.subtitles')}>
         <Verdict level={subsLevel(d.subsVerdict)}>{v(d.subsVerdict)}</Verdict>
         {d.subs.map((s) => (
-          <div key={s.name} className="border-border bg-surface rounded-lg border p-3 text-sm">
+          <div key={s.name} className="cp-panel p-4 text-sm">
             <p className="font-medium">
               {s.name} <span className="text-muted font-normal">· {s.ms} ms</span>
             </p>

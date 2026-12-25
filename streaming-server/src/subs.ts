@@ -103,7 +103,7 @@ export class SubtitleExtractor {
     ]);
     // A debrid link goes to its final address (ffmpeg would otherwise follow the redirect
     // itself, taking seconds) and through the kept start and end of the file.
-    const source = opts.ffmpegInput ?? (await localUrl(await directUrl(input), true));
+    const source = opts.ffmpegInput ?? (await localUrl(await directUrl(input), 'low'));
     const proc = spawn(
       ffmpegPath,
       [

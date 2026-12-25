@@ -1,7 +1,6 @@
 import { Link, useParams } from 'react-router-dom';
 import { Alert } from '@/components/ui/Alert';
 import { LoadingImage } from '@/components/ui/LoadingImage';
-import { PageLoader } from '@/components/ui/LogoLoader';
 import { WatchedButton } from '@/features/library/WatchedButton';
 import { WatchlistButton } from '@/features/library/WatchlistButton';
 import { PlayButton } from '@/features/player/PlayButton';
@@ -24,6 +23,8 @@ import {
 import { CastRow } from './CastRow';
 import { Facts } from './Facts';
 import { certification, formatRuntime, pickTrailer } from './pick';
+import { PcDetails } from './PcDetails';
+import { PcTitlePreview } from './PcTitleHero';
 import { PhoneSynopsis } from './PhoneSynopsis';
 import { PhoneTitlePreview } from './PhoneTitlePreview';
 import { Seasons } from './Seasons';
@@ -55,11 +56,13 @@ type Query = {
 function Loaded({ query, kind, id }: { query: Query; kind: MediaKind; id: number }) {
   const { t } = useI18n();
   if (query.isPending) {
-    return onPhone ? <PhoneTitlePreview kind={kind} id={id} /> : <PageLoader />;
+    const Preview = onPhone ? PhoneTitlePreview : PcTitlePreview;
+    return <Preview kind={kind} id={id} />;
   }
   if (query.error instanceof TmdbError && query.error.status === 404) return <NotFoundTitle />;
   if (query.error || !query.data) return <Alert tone="error">{t('error.generic')}</Alert>;
-  return <Details details={query.data} kind={kind} />;
+  const Page = onPhone ? Details : PcDetails;
+  return <Page details={query.data} kind={kind} />;
 }
 
 function NotFoundTitle() {

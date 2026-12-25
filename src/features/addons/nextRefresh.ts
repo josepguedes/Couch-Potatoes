@@ -1,11 +1,10 @@
-/** The hour (UTC) the server refreshes the addons every day: keep in step with vercel.json. */
-export const REFRESH_HOUR_UTC = 4;
+/** How often the addons are read again: keep in step with the `crons` in vercel.json. */
+export const REFRESH_EVERY = 12 * 3600_000;
 
-/** When the next daily refresh runs, after `now`. */
-export function nextRefreshAt(now: number): number {
-  const d = new Date(now);
-  const at = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), REFRESH_HOUR_UTC);
-  return at > now ? at : at + 24 * 3600_000;
+/** When the addons were last read: the oldest of them, or this device's own last check. */
+export function lastRefresh(addons: { updated_at: string }[], checkedHere = 0): number {
+  const oldest = Math.min(...addons.map((a) => Date.parse(a.updated_at) || 0));
+  return Math.max(Number.isFinite(oldest) ? oldest : 0, checkedHere);
 }
 
 /** "3 h 12 min", "12 min" or "< 1 min". */

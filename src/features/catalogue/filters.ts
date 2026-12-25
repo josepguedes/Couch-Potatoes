@@ -54,7 +54,8 @@ export function discoverParams(kind: MediaKind, f: Filters): Params {
     [kind === 'movie' ? 'primary_release_year' : 'first_air_date_year']: f.year ?? undefined,
     'vote_average.gte': f.rating ?? undefined,
     // Without a vote floor, "top rated" is full of titles with 1–2 votes.
-    'vote_count.gte': f.rating || f.sort === 'rating' ? 150 : undefined,
+    // The newest of all are full of things nobody has seen, without even a poster.
+    'vote_count.gte': f.rating || f.sort === 'rating' ? 150 : f.sort === 'newest' ? 3 : undefined,
     sort_by:
       f.sort === 'rating'
         ? 'vote_average.desc'

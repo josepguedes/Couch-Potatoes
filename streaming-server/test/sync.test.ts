@@ -5,7 +5,9 @@ import {
   alignWindows,
   bestLag,
   RATE,
+  followLines,
   sampleAndAlign,
+  settled,
   ONSET_BIAS_SEC,
   speechFromPcm,
   voiced,
@@ -232,5 +234,50 @@ describe('alignParts', () => {
       ),
       null,
     );
+  });
+});
+
+describe('settled', () => {
+  const answer = (agree: number, windows: number, rival = 0) => ({
+    scale: 1,
+    offset: 0,
+    confidence: agree / windows,
+    windows,
+    rival,
+  });
+  it('trusts three separate clips that agree, however many say nothing', () => {
+    assert.equal(settled(answer(3, 8)), true);
+    assert.equal(settled(answer(4, 15, 1)), true);
+  });
+  it('does not trust two, nor a delay another one rivals', () => {
+    assert.equal(settled(answer(2, 8)), false);
+    assert.equal(settled(answer(4, 15, 2)), false);
+  });
+});
+
+describe('followLines', () => {
+  /** A voice (150 Hz with harmonics) while someone speaks, near silence otherwise. */
+  const voice = (spoken: [number, number][], seconds: number) => {
+    const pcm = Buffer.alloc(seconds * 16000);
+    for (let i = 0; i < seconds * 8000; i++) {
+      const t = i / 8000;
+      const on = spoken.some(([s, e]) => t >= s && t < e);
+      let v = Math.sin(i * 12.9898) * 0.002;
+      if (on) for (let h = 1; h <= 12; h++) v += Math.sin(2 * Math.PI * 150 * h * t) * 0.04;
+      pcm.writeInt16LE(Math.round(v * 32767), i * 2);
+    }
+    return pcm;
+  };
+  it('follows a delay that grows along the stretch, line by line', () => {
+    const starts = [6, 13, 17, 26, 31, 40, 44, 53, 61, 66, 75, 83, 88, 97, 105, 110];
+    const spoken = starts.map((s): [number, number] => [s, s + 2]);
+    const late = (s: number) => s * 0.01;
+    const cues = spoken.map(([s, e]): [number, number] => [s - late(s), e - late(s)]);
+    const { lines } = followLines(voice(spoken, 120), 0, cues, () => 0.5);
+    assert.equal(lines.length, starts.length);
+    // One constant (voices rise a moment after a line appears), whatever the drift.
+    const errors = lines.map((l, i) => l[1] - starts[i]!);
+    const spread = Math.max(...errors) - Math.min(...errors);
+    assert.ok(spread <= 0.4, `spread ${spread}`);
   });
 });

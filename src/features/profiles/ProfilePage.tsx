@@ -31,6 +31,9 @@ import {
   useUpdateProfile,
 } from './hooks';
 import { AvatarError } from './resizeAvatar';
+import { AvatarChoices } from '@/features/viewers/AvatarChoices';
+import { avatarFile, type AvatarId } from '@/features/viewers/avatars';
+import { ViewerAvatar } from '@/features/viewers/ViewerAvatar';
 import { PlaybackCard, StatsRow } from './ProfileExtras';
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -308,6 +311,17 @@ function AvatarCard({ name, url }: { name: string; url: string | null }) {
     upload.mutate(file, { onError: (err) => console.error('[avatar] upload failed', err) });
   }
 
+  /** A ready-made picture goes up like any photo. */
+  const pickReady = async (id: AvatarId) => {
+    remove.reset();
+    try {
+      upload.mutate(await avatarFile(id));
+    } catch (err) {
+      console.error('[avatar] ready-made picture failed', err);
+      toast.error(t('toast.error'));
+    }
+  };
+
   const busy = upload.isPending || remove.isPending;
 
   return (
@@ -347,6 +361,8 @@ function AvatarCard({ name, url }: { name: string; url: string | null }) {
           )}
         </div>
       </div>
+      <p className="text-muted mt-6 mb-3 text-sm">{t('profile.avatar.ready')}</p>
+      <AvatarChoices onPick={(id) => void pickReady(id)} disabled={busy} />
     </Card>
   );
 }
@@ -495,7 +511,7 @@ function FamilyCard() {
           <ul className="flex flex-col gap-3">
             {viewing.viewers.map((v) => (
               <li key={v.id} className="flex items-center gap-3">
-                <Avatar name={v.name} />
+                <ViewerAvatar viewer={v} />
                 <span className="truncate font-medium">{v.name}</span>
                 {v.id === viewing.active?.id && (
                   <span className="bg-surface-2 text-muted ml-auto rounded-full px-2 py-0.5 text-xs">

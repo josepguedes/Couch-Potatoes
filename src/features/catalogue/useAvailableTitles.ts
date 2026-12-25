@@ -49,13 +49,11 @@ export function useAvailableTitles(
         staleTime: 6 * 60 * 60 * 1000,
         retry: 0,
         queryFn: async ({ signal }: { signal: AbortSignal }) => {
-          const ids = await tmdbGet<{ imdb_id?: string | null }>(
-            `${kind}/${item.id}/external_ids`,
-            lang,
-            {},
-            signal,
-          );
-          if (!ids.imdb_id) return false;
+          // With the title itself: our proxy doesn't forward `/external_ids` on its own.
+          const { external_ids: ids } = await tmdbGet<{
+            external_ids?: { imdb_id?: string | null };
+          }>(`${kind}/${item.id}`, lang, { append_to_response: 'external_ids' }, signal);
+          if (!ids?.imdb_id) return false;
           const ep = kind === 'tv' ? { season: 1, episode: 1 } : null;
           const streams = await fetchAllStreams(addons ?? [], kind, ids.imdb_id, ep, signal);
           // Warms the player's own cache, so pressing Play on it starts at once.

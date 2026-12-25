@@ -14,9 +14,9 @@
   <a href="https://github.com/josepguedes/Couch-Potatoes/releases/latest">Download the app</a>
 </p>
 
-![Couch Potatoes](docs/images/hero.png)
+![The home page of the app](docs/images/home.jpg)
 
-> ⚠️ **Beta.** The app is still being tested, so things may break or change. For now, watching is only possible in the desktop app; the website is for creating an account and downloading the app.
+> ⚠️ **Beta.** The app is still being tested, so things may break or change. On a computer you watch in the desktop app; on a phone, in the browser. The rest of the website is for creating an account and downloading the app.
 
 ## What is it?
 
@@ -28,39 +28,58 @@ To keep it small and well looked after, **access is by approval**: you create an
 
 Pick a title and press play. Couch Potatoes finds a source that works, lines up the subtitles and remembers where you stopped.
 
-![What you can do](docs/images/features.png)
+### Find something to watch
 
-- 🎬 **Movies, series and anime.** Browse what is trending, what is coming soon and the latest news. Search is always one key away.
-- ⭐ **Smart source pick.** It looks through the available sources and starts the one most likely to play well, so you never have to guess between dozens of links.
-- 💬 **Subtitles that line up.** Portuguese (Portugal and Brazil), English and many more. Out of sync? Adjust the delay and speed, or let it match the speech for you.
-- 👨‍👩‍👧 **A profile for everyone.** Each person has their own profile, watch-later list and history.
-- ▶️ **Pick up where you left off.** Start on one screen and carry on later; your place is saved.
-- 🎛️ **A proper player.** Audio tracks, subtitle size and position, keyboard shortcuts and full screen.
-- 💌 **Recommend to the family.** Send a title to someone with a short note.
+What is trending, the top 10 of the day, movies, series and anime, with filters by genre, year and rating. The sections are on the left edge and search is always at the top (`Ctrl K`).
+
+| ![Movies](docs/images/movies.jpg) | ![Anime](docs/images/anime.jpg) |
+| --------------------------------- | ------------------------------- |
+
+### Every title in one place
+
+The trailer, the cast, the ratings and all the episodes, with what you have already watched. When there is nowhere to play a title from yet, the app says so before you press play.
+
+| ![A series](docs/images/title.jpg) | ![Its episodes](docs/images/episodes.jpg) |
+| ---------------------------------- | ----------------------------------------- |
+
+### A player that stays out of the way
+
+![The player](docs/images/player.jpg)
+
+- ⭐ **Smart source pick.** It starts the source most likely to play well and moves to another by itself if that one fails.
+- 💬 **Subtitles that line up by themselves.** The app listens to the film on your computer and puts the lines where the voices are, also after you skip ahead. There is a sync button too, and you can adjust the delay by hand. Portuguese (Portugal and Brazil), English and many more.
+- 📺 **All the episodes one button away**, without leaving the video.
+- 🖼️ **The whole screen.** Fill it with the picture, even when the film comes with black bars.
+- 🎛️ **Your way.** Audio tracks, subtitle size and position, and keyboard shortcuts.
+
+### A place for everyone
+
+![Who's watching?](docs/images/viewers.jpg)
+
+Up to 4 viewers on one account, each with their own picture, watch-later list and history. Start on one screen and carry on later: your place is saved. You can also send a title to someone in the family with a short note.
 
 ## How to get in
 
 1. **Create an account** with your email and confirm it.
 2. **Join the waiting list.** Press the button to ask for access, then wait for the owner's answer, which arrives by email.
-3. **Get approved**, then sign in on the website or in the desktop app.
+3. **Get approved**, then sign in in the desktop app, or in the browser of your phone.
 4. **Press play.**
 
-![Sign in](docs/images/login.png)
+![Sign in](docs/images/login.jpg)
 
 ## Where can you watch?
 
-|                    |                                                                                                                          |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| 🌐 **Any browser** | Open the website and sign in. Nothing to install.                                                                        |
-| 🍎 **Mac**         | Download the desktop app for Apple Silicon or Intel.                                                                     |
-| 🪟 **Windows**     | Download the desktop app for Windows 10 or 11.                                                                           |
-| 📺 **Smart TV**    | There is no TV app yet, but the website works in the TV's browser with a remote, or cast it from your phone or computer. |
+|                |                                                                                                          |
+| -------------- | -------------------------------------------------------------------------------------------------------- |
+| 🪟 **Windows** | Download the desktop app for Windows 10 or 11.                                                           |
+| 🍎 **Mac**     | Download the desktop app for Apple Silicon or Intel.                                                     |
+| 📱 **Phone**   | Open the website in the phone's browser and sign in. Add it to the home screen and it opens like an app. |
 
 ### The desktop app
 
-The desktop app is Couch Potatoes in its own window. It is only for signing in and watching; everything else (downloads, help, more information) is on the website.
+The desktop app is Couch Potatoes in its own window. It is only for signing in and watching; everything else (downloads, help, more information) is on the website. When a new version is out, a bar at the bottom of the app offers to install it.
 
-![The download page](docs/images/download.png)
+![The download page](docs/images/download.jpg)
 
 1. Go to the [latest release](https://github.com/josepguedes/Couch-Potatoes/releases/latest) and download the file for your computer:
    - **Mac with Apple Silicon** (M1 or newer): `Couch-Potatoes-mac-arm64.dmg`

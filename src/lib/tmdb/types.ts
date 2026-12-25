@@ -59,6 +59,14 @@ export type Video = {
   published_at?: string;
 };
 
+/** The name of a title as it is drawn on its poster. */
+export type TitleLogo = {
+  file_path: string;
+  iso_639_1: string | null;
+  aspect_ratio: number;
+  vote_average: number;
+};
+
 type DetailsExtras = {
   genres: Genre[];
   tagline?: string;
@@ -70,6 +78,8 @@ type DetailsExtras = {
   videos?: { results: Video[] };
   recommendations?: Paged<MediaSummary>;
   external_ids?: { imdb_id?: string | null };
+  /** Only asked for on a computer. */
+  images?: { logos?: TitleLogo[] };
 };
 
 export type MovieDetails = MediaSummary &

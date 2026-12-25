@@ -5,16 +5,16 @@ import { PageLoader } from '@/components/ui/LogoLoader';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
 import { onPhone } from '@/lib/phone';
-import { useImagesReady, usePageReady } from '@/lib/preload';
+import { usePageReady } from '@/lib/preload';
 import { useNow } from '@/lib/clock';
-import { LIVE_MS, useGenres, useTmdb, useTv } from '@/lib/tmdb/hooks';
-import { heroImage } from '@/lib/tmdb/images';
+import { LIVE_MS, useGenres, useTmdb } from '@/lib/tmdb/hooks';
 import { type MediaKind, type MediaSummary, type Paged } from '@/lib/tmdb/types';
 import { HomeSection } from './HomeSection';
 import { discover, freshAnime, newAnime, type Query } from './animeLists';
 import { AnimeHero } from './AnimeHero';
 import { BrowsePage } from './BrowsePage';
 import { MediaRow, ScrollRow } from './MediaRow';
+import { PcAnime } from './PcAnime';
 import { PosterCard } from './PosterCard';
 
 /** The anime page has its own colours: everything that uses the accent turns pink. */
@@ -59,7 +59,7 @@ export function AnimePage() {
   const [params] = useSearchParams();
   const browsing = ['browse', 'genre', 'year', 'rating', 'sort', 'type'].some((k) => params.has(k));
   return (
-    <div style={THEME} className="contents">
+    <div style={onPhone ? THEME : undefined} className="contents">
       {browsing ? <BrowsePage section="anime" /> : <AnimeLanding />}
     </div>
   );
@@ -168,16 +168,9 @@ function AnimeLanding() {
   const heroes = [...pool.slice(shift), ...pool.slice(0, shift)]
     .slice(0, 6)
     .map((m) => ({ ...m, media_type: 'tv' as const }));
-  const imagesReady = useImagesReady([heroImage(heroes[0])]);
-  // The first slide shows its episodes and Watch button, which come with its details.
-  const first = useTv(heroes[0]?.id ?? null, LIVE_MS);
-  const ready = usePageReady(
-    (airing.isError || Boolean(airing.data)) &&
-      imagesReady &&
-      (onPhone || !heroes[0] || first.isError || Boolean(first.data)),
-    'anime',
-    10_000,
-  );
+  const ready = usePageReady(airing.isError || Boolean(airing.data), 'anime', 10_000);
+
+  if (!onPhone) return ready ? <PcAnime heroes={heroes} season={season} /> : <PageLoader />;
 
   return (
     <>

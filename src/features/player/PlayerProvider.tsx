@@ -1,6 +1,8 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { PlayerContext, type PlayRequest } from './context';
 import { piece } from '@/lib/chunks';
+import { setWatching } from '@/features/online/live';
+import { pictureName } from '@/features/online/online';
 import { ReleaseGate } from './ReleaseGate';
 import { StreamGate } from './StreamGate';
 
@@ -22,6 +24,20 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     document.documentElement.classList.toggle('cp-playing', playing);
     return () => document.documentElement.classList.remove('cp-playing');
   }, [playing]);
+  // The back office shows who is watching what.
+  useEffect(() => {
+    if (!request) return;
+    setWatching({
+      kind: request.kind,
+      id: request.tmdbId,
+      title: request.title,
+      season: request.season,
+      episode: request.episode,
+      picture: pictureName(request.backdrop),
+      since: Date.now(),
+    });
+    return () => setWatching(null);
+  }, [request]);
   const api = useMemo(() => ({ play, close }), [play, close]);
 
   return (
