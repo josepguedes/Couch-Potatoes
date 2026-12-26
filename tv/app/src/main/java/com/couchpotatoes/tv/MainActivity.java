@@ -46,6 +46,7 @@ import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.DefaultRenderersFactory;
 import androidx.media3.exoplayer.ExoPlayer;
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
 import org.json.JSONException;
@@ -262,6 +263,15 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void seek(double ms) {
             main.post(() -> player.seekTo(Math.max(0, (long) ms)));
+        }
+
+        /** How the picture takes the screen: "fit", "fill" (cropped) or "stretch". */
+        @JavascriptInterface
+        public void fit(String how) {
+            main.post(() -> picture.setResizeMode(
+                    "fill".equals(how) ? AspectRatioFrameLayout.RESIZE_MODE_ZOOM
+                            : "stretch".equals(how) ? AspectRatioFrameLayout.RESIZE_MODE_FILL
+                            : AspectRatioFrameLayout.RESIZE_MODE_FIT));
         }
 
         @JavascriptInterface

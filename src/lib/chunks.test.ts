@@ -57,3 +57,37 @@ describe('pieces of the site', () => {
     );
   });
 });
+
+describe('the app of a television', () => {
+  it('opens the new version by itself, but never over a film', async () => {
+    vi.useFakeTimers();
+    vi.resetModules();
+    const reload = site(null);
+    vi.stubGlobal('window', { location: { reload } });
+    vi.stubGlobal('navigator', { onLine: true, userAgent: 'CouchPotatoesTV/1.2.0' });
+    const classes = new Set(['cp-playing']);
+    let version = 'a';
+    vi.stubGlobal('document', {
+      documentElement: {
+        innerHTML: '<script src="/assets/index-a.js">',
+        classList: { contains: (c: string) => classes.has(c) },
+      },
+      activeElement: null,
+      visibilityState: 'visible',
+      addEventListener: () => {},
+    });
+    vi.stubGlobal('fetch', async (path: string) => ({
+      ok: true,
+      text: async () => (path === '/' ? `<script src="/assets/index-${version}.js">` : path),
+    }));
+    const { watchForUpdate } = await import('./chunks');
+    watchForUpdate();
+    version = 'b';
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(reload).not.toHaveBeenCalled();
+    classes.clear();
+    await vi.advanceTimersByTimeAsync(3 * 60_000);
+    expect(reload).toHaveBeenCalled();
+    vi.useRealTimers();
+  });
+});

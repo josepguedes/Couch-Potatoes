@@ -153,6 +153,7 @@ async function loadNext(): Promise<void> {
     audio: href === film.sources[0] ? film.audio : -1,
   });
   await tell({ t: 'cues', cues, look });
+  await tell({ t: 'fit', fit });
 }
 
 function hear(s: FromTv) {
@@ -281,6 +282,12 @@ export function openOnTv(next: TvFilm): void {
   left = [...next.sources];
   show({ time: next.at, duration: 0, paused: false, ended: false, href: null, waits: 0 });
   void loadNext();
+}
+
+let fit: 'fit' | 'fill' | 'stretch' = 'fit';
+export function fitOnTv(next: typeof fit): void {
+  fit = next;
+  if (film) void tell({ t: 'fit', fit });
 }
 
 export function cuesOnTv(next: [number, number, string][], how: CueLook): void {

@@ -881,6 +881,10 @@
     } else if (m.t === 'cues') {
       cues = m.cues;
       if (m.look) $('line').className = 'size-' + m.look.size + (m.look.box ? ' box' : '');
+    } else if (m.t === 'fit') {
+      // Android's player draws the film itself; in a browser it is the video of the page.
+      if (video.setFit) video.setFit(m.fit);
+      else video.style.objectFit = m.fit === 'fill' ? 'cover' : m.fit === 'stretch' ? 'fill' : '';
     } else if (m.t === 'play') play();
     else if (m.t === 'pause') video.pause();
     else if (m.t === 'seek') {
@@ -1100,6 +1104,10 @@
         });
     };
     return {
+      /** Older versions of the app can't. */
+      setFit: function (fit) {
+        if (player.fit) player.fit(fit);
+      },
       get currentTime() {
         // It speaks twice a second: the lines need better than that.
         var since = last.moving ? Math.min(1500, Date.now() - at) / 1000 : 0;

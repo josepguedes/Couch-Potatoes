@@ -28,7 +28,7 @@ declare global {
     cpKey?: (key: string) => boolean;
     cpTvApp?: { started: (obey: (m: ToTv) => void) => void; hear: (said: FromTv) => void };
     /** What the native app offers (tv/…/MainActivity.java). */
-    CouchTV?: { ready: () => void; keyboard: () => void };
+    CouchTV?: { ready: () => void; keyboard: () => void; fit?: (fit: string) => void };
   }
 }
 

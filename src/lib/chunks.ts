@@ -1,3 +1,5 @@
+import { inTvApp } from './desktop';
+
 /**
  * The site is downloaded in pieces, one for each page. When a new version comes out while it is
  * open, the pieces of the old one are gone from the server: the page is opened again, once, and
@@ -72,11 +74,54 @@ const idle = () =>
       (el as HTMLInputElement).type !== 'hidden',
   );
 
+/** How often the app of a television asks, and how long its remote must have been left alone. */
+const TV_CHECK_MS = 2 * 60_000;
+const TV_QUIET_MS = 60_000;
+
+/**
+ * The app of a television is hardly ever closed (leaving it only puts it away), so it asks
+ * every little while, and opens the new version when nothing is being watched or written.
+ */
+function watchOnTv(): void {
+  const mine = entryOf(document.documentElement.innerHTML);
+  if (!mine) return;
+  const read = (path: string) =>
+    fetch(path, { cache: 'no-store' }).then((res) => (res.ok ? res.text() : Promise.reject()));
+  // The screen of the television is not part of the pieces: it is compared by itself.
+  const screen = () => Promise.all([read('/tv.js'), read('/tv.css')]).then((f) => f.join());
+  let first: string | null = null;
+  void screen().then(
+    (text) => (first = text),
+    () => {},
+  );
+  let pressed = 0;
+  document.addEventListener('keydown', () => (pressed = Date.now()), true);
+  const free = () =>
+    !document.documentElement.classList.contains('cp-playing') &&
+    !document.activeElement?.matches('input, textarea');
+  const check = async (back: boolean) => {
+    const quiet = () => back || Date.now() - pressed >= TV_QUIET_MS;
+    if (document.visibilityState !== 'visible' || !free() || !quiet()) return;
+    try {
+      const [html, now] = await Promise.all([read('/'), screen()]);
+      const latest = entryOf(html);
+      if (!latest) return;
+      first ??= now;
+      if ((latest !== mine || now !== first) && free() && quiet()) openLatest();
+    } catch {
+      // no connection: there is another try later
+    }
+  };
+  setInterval(() => void check(false), TV_CHECK_MS);
+  document.addEventListener('visibilitychange', () => void check(true));
+}
+
 /**
  * Coming back to a page left open since before an update: it is opened again with the new
  * version at that moment, before it asks for a piece that is gone.
  */
 export function watchForUpdate(): void {
+  if (inTvApp) return watchOnTv();
   const mine = entryOf(document.documentElement.innerHTML);
   if (!mine) return;
   let checked = Date.now();

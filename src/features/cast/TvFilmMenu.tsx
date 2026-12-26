@@ -32,6 +32,8 @@ type Series = {
 };
 type Props = Options & {
   onSync: () => void;
+  /** Absent where the picture can't be shaped. */
+  fit?: { now: 'fit' | 'fill' | 'stretch'; next: () => void };
   syncing: boolean;
   paused: boolean;
   /** How much of the film was seen, 0 to 1. */
@@ -164,6 +166,7 @@ function Controls(p: Props & { from?: string; onShow: (view: View) => void; onDo
           },
         ]
       : []),
+    ...(p.fit ? [round(t(`player.fit.${p.fit.now}`), ICONS.aspect, 'fit')] : []),
     round(t('player.settings'), ICONS.settings, 'main'),
   ];
   const items = [
@@ -196,6 +199,7 @@ function Controls(p: Props & { from?: string; onShow: (view: View) => void; onDo
       else if (what === 'cc') p.onShow({ at: 'subtitles', from: 'cc' });
       else if (what === 'main') p.onShow({ at: 'main', from: 'main' });
       else if (what === 'sync') p.onSync();
+      else if (what === 'fit') p.fit?.next();
       else if (what === 'next') {
         p.onDone();
         p.onNext?.();

@@ -236,7 +236,9 @@ export type ToTv =
   | { t: 'load'; id: number; url: string; at: number; title: string; sub: string; audio: number }
   | { t: 'cues'; cues: [number, number, string][]; look: CueLook }
   | { t: 'play' | 'pause' | 'stop' }
-  | { t: 'seek'; to: number };
+  | { t: 'seek'; to: number }
+  /** How the picture takes the screen. */
+  | { t: 'fit'; fit: 'fit' | 'fill' | 'stretch' };
 
 /** How the subtitles are written, as chosen in the player. */
 export type CueLook = { size: 's' | 'm' | 'l' | 'xl'; box: boolean };

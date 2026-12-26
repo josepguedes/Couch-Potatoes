@@ -28,6 +28,7 @@ import { tvSources, weightOf } from '@/features/cast/sources';
 import { measureSpeed } from '@/features/cast/speed';
 import {
   cuesOnTv,
+  fitOnTv,
   disconnectTv,
   isConnected,
   openOnTv,
@@ -2024,6 +2025,9 @@ export function Player({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it fails
   }, [failedThere]);
   useEffect(() => {
+    if (away) fitOnTv(prefs.videoFit);
+  }, [away, prefs.videoFit]);
+  useEffect(() => {
     if (away && notice) sayOnTv(notice);
   }, [away, notice]);
   const openCast = () => {
@@ -3048,6 +3052,7 @@ export function Player({
           audioId={audioHunt ? `${OTHER_AUDIO}${audioHunt.lang}` : String(audioIdx)}
           onSync={() => (activeInFile ? setNotice(t('player.syncAlready')) : void runSync())}
           syncing={syncBusy || syncing}
+          fit={inTvApp && !window.CouchTV?.fit ? undefined : { now: prefs.videoFit, next: nextFit }}
           paused={tv.paused}
           // By the hundredth: it is sent again whenever it changes.
           played={tv.duration ? Math.round((100 * tv.time) / tv.duration) / 100 : 0}

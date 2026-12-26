@@ -9,6 +9,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
+import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -32,7 +33,9 @@ import java.util.concurrent.Executors;
  */
 final class Updater {
     private static final String TAG = MainActivity.TAG;
-    private static final long CHECK_MS = 6 * 60 * 60 * 1000L;
+    private static final long CHECK_MS = 30 * 60 * 1000L;
+    /** Coming back to the app, asked again if the last time is older than this. */
+    private static final long AGAIN_MS = 2 * 60 * 1000L;
     private static final long ASK_MS = 20 * 60 * 60 * 1000L;
     /** Android would not install without asking: the version it is about. */
     static final String MUST_ASK = "mustAsk";
@@ -43,6 +46,8 @@ final class Updater {
     private final File folder;
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler main = new Handler(Looper.getMainLooper());
+
+    private volatile long checkedAt;
 
     Updater(Activity app) {
         this.app = app;
@@ -62,6 +67,8 @@ final class Updater {
     /** The app came to the front: the moment to ask, before anything plays. */
     void opened() {
         long now = System.currentTimeMillis();
+        // Leaving the app doesn't close it: coming back is when to look again.
+        if (checkedAt > 0 && now - checkedAt > AGAIN_MS) worker.execute(this::fetch);
         if (!mustAsk() || now - kept.getLong(ASKED_AT, 0) < ASK_MS) return;
         worker.execute(() -> {
             File apk = ready();
@@ -104,6 +111,7 @@ final class Updater {
     }
 
     private void fetch() {
+        checkedAt = System.currentTimeMillis();
         try {
             ByteArrayOutputStream text = new ByteArrayOutputStream();
             download("version.json", text);
@@ -124,7 +132,11 @@ final class Updater {
                 if (!part.delete()) Log.w(TAG, "update: could not delete it");
                 return;
             }
-            if (part.renameTo(apk)) Log.i(TAG, "update: " + code + " is here");
+            if (part.renameTo(apk)) {
+                Log.i(TAG, "update: " + code + " is here");
+                main.post(() ->
+                        Toast.makeText(app, R.string.update_ready, Toast.LENGTH_LONG).show());
+            }
         } catch (Exception e) {
             // No connection, most likely: there is another try later.
             Log.w(TAG, "update: " + e);
