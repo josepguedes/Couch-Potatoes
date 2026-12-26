@@ -8,7 +8,8 @@ import { REF_MIN_SEC, refAnswer } from '../../../../streaming-server/src/refsync
 import { mark, seconds } from '../diagnostics';
 import { FULL_FIT_SEC } from './audioFit';
 import { fitInBackground } from './fitter';
-import { getSession, openSubtitlesHash, type Session } from './session';
+import { hearFrom, mp4Session } from './hear';
+import { getSession, openSubtitlesHash, PlainVideo, type Session } from './session';
 
 export { attachDevice, deviceSupported } from './engine';
 export type { DeviceHooks } from './engine';
@@ -138,12 +139,41 @@ export async function deviceSync(
   signal?: AbortSignal,
   prior?: number,
   wide = false,
+  /** The film plays elsewhere: what is listened to is read for this, from this audio track. */
+  readAudio?: number,
 ): Promise<AudioSync | null> {
-  const session = await getSession(url);
+  const session = await getSession(url).catch((err: unknown) => {
+    // An MP4 the television plays by itself: read for this alone.
+    if (err instanceof PlainVideo && readAudio !== undefined) return mp4Session(url, err);
+    throw err;
+  });
+  if (signal?.aborted) throw signal.reason;
+  const reading =
+    readAudio === undefined || at === undefined ? null : hearFrom(session, readAudio, at);
+  try {
+    return await measure(session, cues, at, alternatives, signal, prior, wide, reading?.done);
+  } finally {
+    reading?.stop();
+  }
+}
+
+async function measure(
+  session: Session,
+  cues: Lines,
+  at: number | undefined,
+  alternatives: Lines[],
+  signal: AbortSignal | undefined,
+  prior: number | undefined,
+  wide: boolean,
+  /** Nothing more is going to be read. */
+  over?: () => boolean,
+): Promise<AudioSync | null> {
   const started = Date.now();
   let tried = 0;
   let triedAt = started;
   while (Date.now() - started < WAIT_MS) {
+    // Asked before looking: what came last is still measured.
+    const last = over?.() ?? false;
     const run = at === undefined ? session.lastCoverage : session.coverageAt(at);
     const length = run ? run[1] - run[0] : 0;
     const whole = run !== null && run[0] < 1 && run[1] > session.duration - 5;
@@ -172,7 +202,7 @@ export async function deviceSync(
       }
     }
     // Enough was heard, and nothing more is being read (the video is paused).
-    if (tried >= FULL_FIT_SEC && Date.now() - triedAt > 15_000) break;
+    if (last || (tried >= FULL_FIT_SEC && Date.now() - triedAt > 15_000)) break;
     await sleep(500, signal);
   }
   mark(`device: no timing found from ${Math.round(tried)} s read, after ${seconds(started)}`);

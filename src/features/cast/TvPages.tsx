@@ -13,22 +13,28 @@ import { useChristmas } from '@/features/christmas/christmas';
 import { useIsDark, useTitleLogo } from '@/features/catalogue/titleLogo';
 import { useTopTen } from '@/features/catalogue/useTopTen';
 import { useKnownTitle } from '@/features/details/knownTitle';
+import { certification, formatRuntime } from '@/features/details/pick';
+import { inOrder, useSeasonName } from '@/features/details/seasonNames';
+import { useFacts } from '@/features/details/useFacts';
+import { useImdbRating } from '@/features/details/useImdbRating';
+import { ICONS } from '@/features/player/iconPaths';
 import { usePlayer, type PlayRequest } from '@/features/player/context';
 import { usePlayTitle } from '@/features/player/usePlayTitle';
 import {
   useInWatchlist,
   useMyProgress,
+  useRemoveProgress,
   useToggleWatchlist,
   useWatched,
   useWatchlist,
 } from '@/features/library/hooks';
 import { canResume, episodeLabel, formatTime } from '@/features/library/progress';
-import { formatRelease, isUnreleased } from '@/features/upcoming/release';
+import { formatRelease } from '@/features/upcoming/release';
 import { avatarInner, AVATAR_VIEWBOX, readViewerAvatars } from '@/features/viewers/avatars';
 import { useViewers } from '@/features/viewers/context';
 import type { Viewer } from '@/lib/database.types';
 import type { MessageKey } from '@/i18n/en';
-import { useI18n } from '@/i18n/i18n';
+import { TMDB_REGION, useI18n } from '@/i18n/i18n';
 import { inTvApp } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 import {
@@ -58,6 +64,7 @@ import {
   type Paged,
   type TvDetails,
 } from '@/lib/tmdb/types';
+import { episodeItem, partOf } from './episodes';
 import type { TvItem, TvOpening, TvPage, TvRow, TvTab } from './protocol';
 import { onTvChoice, openingOnTv, sayOnTv, showPage } from './tv';
 
@@ -90,14 +97,6 @@ function usePage(page: TvPage | null, onChoice: (act: string) => void) {
   const choose = useEffectEvent(onChoice);
   useEffect(() => onTvChoice((act) => choose(act)), []);
 }
-
-/** Drawings of the buttons, as in the player on a computer. */
-const PLAY =
-  'M8 5.14v13.72a1 1 0 0 0 1.5.86l11.04-6.86a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14Z';
-const PLUS = 'M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6v2Z';
-const CHECK = 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z';
-const RESTART =
-  'M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8Z';
 
 const DOT = '\u2002·\u2002';
 const drawing = (svg: string) => `data:image/svg+xml,${encodeURIComponent(svg)}`;
@@ -265,8 +264,8 @@ function Shelf({
         name: '',
         shape: 'button',
         items: [
-          { text: t('play.watch'), icon: PLAY, main: true, act: `watch:${kind}:${hero.id}` },
-          { text: t('home.moreInfo'), act: `title:${kind}:${hero.id}` },
+          { text: t('play.watch'), icon: ICONS.play, main: true, act: `watch:${kind}:${hero.id}` },
+          { text: t('home.moreInfo'), icon: ICONS.info, act: `title:${kind}:${hero.id}` },
         ],
       },
       ...rows,
@@ -669,6 +668,8 @@ function TitleComing({ kind, id }: { kind: MediaKind; id: number }) {
   return null;
 }
 
+type Part = 'episodes' | 'about' | 'similar';
+
 function TitlePage({
   details,
   kind,
@@ -679,20 +680,29 @@ function TitlePage({
   /** Opened with "watch": the film starts by itself, and this is what is behind it. */
   playNow: boolean;
 }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
+  const nameOf = useSeasonName();
   const name = useName(kind, details.id, titleOf(details));
   const side = useSide(null);
   const watched = useWatched(details.id, kind);
+  const forget = useRemoveProgress();
   const p = usePlayTitle(details, kind);
   const kept = useInWatchlist(details.id, kind);
   const keep = useToggleWatchlist();
-  const seasons =
-    kind === 'tv' ? (details as TvDetails).seasons.filter((s) => s.season_number > 0) : [];
+  const facts = useFacts(details, kind);
+  const imdb = useImdbRating(
+    (details as MovieDetails).imdb_id ?? details.external_ids?.imdb_id,
+  )?.rating;
+  const tv = kind === 'tv' ? (details as TvDetails) : null;
+  const seasons = tv ? inOrder(tv.seasons) : [];
+  const [open, setOpen] = useState<Part | null>(null);
   const [picked, setPicked] = useState<number | null>(null);
-  const season = picked ?? p.target?.season ?? null;
-  const episodes = useSeason(details.id, kind === 'tv' ? season : null).data?.episodes ?? [];
+  const [partPicked, setPart] = useState<number | null>(null);
+  const season = picked ?? p.target?.season ?? seasons[0]?.season_number ?? null;
+  const episodes = useSeason(details.id, tv ? season : null).data?.episodes ?? [];
   const playable = p.canPlay && !p.unreleased && !p.unavailable;
   const ep = p.target ? episodeLabel(p.target) : '';
+  const seen = !tv && watched.isSeen();
 
   const begun = useRef(!playNow);
   const begin = useEffectEvent(() => p.start(p.target, p.resumeAt));
@@ -707,75 +717,140 @@ function TitlePage({
     first.push({
       text: t(p.resumeAt ? 'play.continue' : 'play.watch'),
       sub: [ep, p.resumeAt ? formatTime(p.resumeAt) : ''].filter(Boolean).join(' · '),
-      icon: PLAY,
+      icon: ICONS.play,
       main: true,
       act: p.resumeAt ? 'resume' : 'start',
     });
   if (playable && p.resumeAt)
-    first.push({ text: t('cast.fromStart'), icon: RESTART, act: 'start' });
+    first.push({ text: t('cast.fromStart'), icon: ICONS.restart, round: true, act: 'start' });
   first.push({
     text: t(kept ? 'watchlist.saved' : 'watchlist.add'),
-    icon: kept ? CHECK : PLUS,
+    icon: kept ? ICONS.check : ICONS.plus,
+    round: true,
+    on: kept,
     act: 'keep',
   });
-  if (!inTvApp) first.push({ text: t('player.back'), act: 'back' });
+  if (!tv)
+    first.push({
+      text: t(seen ? 'watched.done' : 'watched.mark'),
+      icon: ICONS.eye,
+      round: true,
+      on: seen,
+      act: 'seen',
+    });
+  if (!inTvApp) first.push({ text: t('player.back'), icon: ICONS.back, round: true, act: 'back' });
+
+  /** Who is in it, and what there is to know. */
+  const cast = tv ? tv.aggregate_credits?.cast : (details as MovieDetails).credits?.cast;
+  const about = full([
+    {
+      name: t('details.cast'),
+      shape: 'cast',
+      items: (cast ?? []).slice(0, 20).map((c) => ({
+        text: c.name,
+        sub: c.character ?? c.roles?.[0]?.character,
+        image: tmdbImage(c.profile_path, 'w185'),
+        act: '',
+      })),
+    },
+    {
+      name: t('details.info'),
+      shape: 'fact',
+      items: facts.map((f) => ({ text: f.value, sub: f.label, act: '' })),
+    },
+  ]);
+  const similar: TvItem[] = (details.recommendations?.results ?? [])
+    .filter((m) => m.poster_path)
+    .map((m) => poster(m, kindOf(m, kind)));
+
+  /** The episodes of the season open, four in a line. */
+  const browser = (): TvRow[] => {
+    const here = season === p.target?.season ? p.target.episode : null;
+    const { shown, row: parts } = partOf(episodes, partPicked, here);
+    const rows: TvRow[] = [];
+    if (seasons.length > 1)
+      rows.push({
+        name: '',
+        key: 'seasons',
+        shape: 'seg',
+        join: true,
+        from: Math.max(
+          0,
+          seasons.findIndex((s) => s.season_number === season),
+        ),
+        items: seasons.map((s) => ({
+          text: nameOf(s),
+          on: s.season_number === season,
+          act: `season:${s.season_number}`,
+        })),
+      });
+    if (parts) rows.push({ ...parts, join: true });
+    const items = shown.map((e): TvItem => {
+      const item = episodeItem(e, episodes, {
+        lang,
+        picture: tmdbImage(details.backdrop_path, 'w500'),
+        seen: watched.isSeen(e.season_number, e.episode_number),
+        act: 'play',
+      });
+      const resume = e.episode_number === here && p.resumeAt && p.progress;
+      return {
+        ...item,
+        act: playable ? item.act : '',
+        // The first one of a series never opened is not "next".
+        badge:
+          e.episode_number === here && p.progress
+            ? t(resume ? 'play.continue' : 'details.upNext')
+            : undefined,
+        done: resume ? p.resumeAt / resume.duration_seconds : undefined,
+      };
+    });
+    const summary = seasons.find((s) => s.season_number === season);
+    for (let i = 0; i < items.length; i += 4)
+      rows.push({
+        // Chosen right above, when there is more than one.
+        name: i || !summary || seasons.length > 1 ? '' : nameOf(summary),
+        note: i
+          ? undefined
+          : t('details.seenOf', {
+              n: episodes.filter((e) => watched.isSeen(e.season_number, e.episode_number)).length,
+              total: episodes.length,
+            }),
+        key: `episodes${season}:${partPicked}:${i}`,
+        shape: 'grid',
+        join: i === 0,
+        // Where it was left.
+        from: Math.max(
+          0,
+          shown.slice(i, i + 4).findIndex((e) => e.episode_number === here),
+        ),
+        items: items.slice(i, i + 4),
+      });
+    return rows;
+  };
 
   const rows: TvRow[] = [{ name: '', key: 'first', shape: 'button', items: first }];
-  const out = episodes.filter((e) => !e.air_date || !isUnreleased(e.air_date));
-  // The seasons take the place of the name of the row of episodes.
-  const choice = playable && seasons.length > 1;
-  if (choice)
-    rows.push({
-      name: t('details.episodes'),
-      key: 'seasons',
-      shape: 'seg',
-      from: Math.max(
-        0,
-        seasons.findIndex((s) => s.season_number === season),
-      ),
-      items: seasons.map((s) => ({
-        text: s.name,
-        on: s.season_number === season,
-        act: `season:${s.season_number}`,
-      })),
-    });
-  if (playable && out.length)
-    rows.push({
-      name: choice ? '' : t('details.episodes'),
-      key: `episodes${season}`,
-      shape: 'wide',
-      join: choice,
-      // Where it was left, in the season being watched.
-      from: Math.max(
-        0,
-        season === p.target?.season
-          ? out.findIndex((e) => e.episode_number === p.target?.episode)
-          : 0,
-      ),
-      items: out.map((e) => {
-        const here = season === p.target?.season && e.episode_number === p.target?.episode;
-        return {
-          text: `${e.episode_number}. ${e.name}`,
-          sub: e.runtime ? `${e.runtime} min` : undefined,
-          image: tmdbImage(e.still_path ?? details.backdrop_path, 'w780'),
-          seen: watched.isSeen(e.season_number, e.episode_number),
-          done:
-            here && p.resumeAt && p.progress ? p.resumeAt / p.progress.duration_seconds : undefined,
-          act: `play:${e.season_number}:${e.episode_number}`,
-        };
-      }),
-    });
-  rows.push(
-    ...full([
-      {
-        name: t('details.similar'),
-        shape: 'poster',
-        items: (details.recommendations?.results ?? [])
-          .filter((m) => m.poster_path)
-          .map((m) => poster(m, kindOf(m, kind))),
-      },
-    ]),
-  );
+  if (tv) {
+    const parts: [Part, MessageKey][] = [];
+    if (seasons.length) parts.push(['episodes', 'details.episodes']);
+    if (about.length) parts.push(['about', 'details.info']);
+    if (similar.length) parts.push(['similar', 'details.similar']);
+    const on = open ?? parts[0]?.[0];
+    if (parts.length)
+      rows.push({
+        name: '',
+        key: 'tabs',
+        shape: 'tabs',
+        items: parts.map(([id, key]) => ({ text: t(key), on: id === on, act: `open:${id}` })),
+      });
+    if (on === 'episodes') rows.push(...browser());
+    else if (on === 'about') rows.push(...about);
+    else if (on === 'similar')
+      rows.push({ name: '', key: 'similar', shape: 'poster', join: true, items: similar });
+  } else
+    rows.push(
+      ...about,
+      ...full([{ name: t('details.recommendations'), shape: 'poster', items: similar }]),
+    );
 
   usePage(
     {
@@ -784,11 +859,11 @@ function TitlePage({
       ...side,
       ...name,
       meta: [
-        stars(details),
+        imdb ? `★ ${imdb.toFixed(1)} IMDb` : stars(details),
         yearOf(details),
-        kind === 'tv'
-          ? seasons.length > 1 && t('details.seasonCount', { n: seasons.length })
-          : (details as MovieDetails).runtime && `${(details as MovieDetails).runtime} min`,
+        tv
+          ? t('details.seasonCount', { n: tv.number_of_seasons })
+          : formatRuntime((details as MovieDetails).runtime),
         details.genres
           .slice(0, 3)
           .map((g) => g.name)
@@ -797,16 +872,25 @@ function TitlePage({
       ]
         .filter(Boolean)
         .join(DOT),
-      about: details.overview,
+      age: certification(details, TMDB_REGION) ?? undefined,
+      about: details.overview || t('details.noOverview'),
       image: tmdbImage(details.backdrop_path, 'w1280'),
       back: true,
       rows,
     },
     (act) => {
       const [what, a, b] = act.split(':');
-      if (what === 'season') setPicked(Number(a));
+      if (what === 'open') setOpen(a as Part);
+      else if (what === 'season') {
+        setPicked(Number(a));
+        setPart(null);
+      } else if (what === 'part') setPart(Number(a));
       else if (what === 'keep') keep.mutate({ tmdbId: details.id, mediaType: kind, add: !kept });
-      else if (what === 'resume') p.start(p.target, p.resumeAt);
+      else if (what === 'seen') {
+        watched.setSeen(!seen);
+        // Seen is no longer something to continue.
+        if (!seen && p.progress) forget.mutate({ tmdbId: details.id, mediaType: 'movie' });
+      } else if (what === 'resume') p.start(p.target, p.resumeAt);
       else if (what === 'start') p.start(p.target);
       else if (what === 'play') {
         const here = Number(a) === p.target?.season && Number(b) === p.target?.episode;

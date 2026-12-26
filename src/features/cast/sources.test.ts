@@ -28,4 +28,22 @@ describe('the sources for the television', () => {
       'https://a/dts.mkv',
     ]);
   });
+  it('leaves for after the files too heavy for the line, the lightest of them first', () => {
+    // A two hour film: 80 GB asks for some 91 Mbit/s, 30 GB for 34, 4 GB for 5.
+    const list = [
+      s('https://a/remux.mkv', {}, { sizeGB: 80 }),
+      s('https://b/big.mkv', {}, { sizeGB: 30 }),
+      s('https://c/light.mkv', {}, { sizeGB: 4 }),
+    ];
+    const line = { mbps: 20, runtimeMin: 120 };
+    expect(tvSources(list, 'https://a/remux.mkv', new Set(), line)).toEqual([
+      'https://c/light.mkv',
+      'https://b/big.mkv',
+      'https://a/remux.mkv',
+    ]);
+    // A line with room keeps the one playing first.
+    expect(
+      tvSources(list, 'https://a/remux.mkv', new Set(), { mbps: 200, runtimeMin: 120 })[0],
+    ).toBe('https://a/remux.mkv');
+  });
 });

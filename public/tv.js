@@ -24,7 +24,7 @@
         old: 'O browser desta televisão é demasiado antigo.',
         slow: 'Está a demorar mais do que o normal…',
         loading: 'A carregar…',
-        menu: 'Áudio e legendas',
+        menu: 'Episódios, áudio e legendas',
         leave: 'Carrega outra vez em voltar para sair',
         away: 'O telemóvel não respondeu. Abre lá o Couch Potatoes.',
       }
@@ -39,7 +39,7 @@
         old: 'The browser of this television is too old.',
         slow: 'This is taking longer than usual…',
         loading: 'Loading…',
-        menu: 'Audio and subtitles',
+        menu: 'Episodes, audio and subtitles',
         leave: 'Press back again to leave',
         away: 'The phone did not answer. Open Couch Potatoes on it.',
       };
@@ -232,6 +232,10 @@
     else e.classList.remove(name);
   }
   function choose(act) {
+    // Only to be read.
+    if (!act) return;
+    // Nobody needs to be asked for this one.
+    if (act === 'film:toggle') return pressed();
     goingBack = act === 'back';
     say({ t: 'choice', act: act });
     clearTimeout(waiting);
@@ -264,8 +268,21 @@
     toast('');
     panel = next;
     if (panel) {
+      // The buttons stay under the list opened from one of them.
+      if (drawn && drawn.look === 'controls' && panel.look === 'sheet') {
+        var under = $('under');
+        under.textContent = '';
+        var copy = $('rows').firstChild.cloneNode(true);
+        [].forEach.call(copy.querySelectorAll('.on'), function (e) {
+          e.classList.remove('on');
+        });
+        var from = copy.querySelector('.lit');
+        if (from) from.className = from.className.replace('lit', 'on');
+        under.appendChild(copy);
+      }
       screen('panel');
       draw(panel);
+      showBar();
     } else {
       if (film && started) screen(null);
       else idle();
@@ -314,6 +331,10 @@
     return Math.max(0, Math.min(r.items.length - 1, x));
   }
   var ICON = 'http://www.w3.org/2000/svg';
+  var CHECK = 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41L9 16.17Z';
+  var MORE = 'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6-6-6Z';
+  var LOCK =
+    'M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2ZM9 6a3 3 0 0 1 6 0v2H9V6Zm3 11a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z';
   function icon(path, solid) {
     var svg = document.createElementNS(ICON, 'svg');
     svg.setAttribute('viewBox', '0 0 24 24');
@@ -334,17 +355,28 @@
         if (e.parentNode) box.removeChild(e);
       });
     };
-    if (!image) return clear();
+    if (!image) {
+      if (id === 'page-image') glow(null);
+      return clear();
+    }
     var img = new Image();
     var layer = el('div');
     layer.style.backgroundImage = 'url("' + image + '")';
     box.appendChild(layer);
     img.onload = function () {
       layer.className = 'on';
+      if (id === 'page-image') glow(img);
       setTimeout(clear, 700);
     };
     img.onerror = clear;
     img.src = image;
+  }
+  /** The colours of the picture on the whole page: drawn tiny and stretched, which costs nothing. */
+  function glow(img) {
+    var c = $('glow');
+    if (!c) return;
+    c.style.opacity = img ? '' : 0;
+    if (img) c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
   }
   /** A title in its own lettering; written, when the picture doesn't come. */
   function picture(img, src, dark, text, instead) {
@@ -394,14 +426,22 @@
     return document.querySelectorAll('.tab');
   }
   function drawRow(r, text) {
-    var row = el('section', r.shape + (r.small ? ' small' : ''));
+    var row = el('section', r.shape + (r.small ? ' small' : '') + (r.fill ? ' fill' : ''));
     row.said = text;
-    if (r.name) row.appendChild(el('h2', '', r.name));
+    if (r.name || r.note) {
+      var head = el('h2');
+      if (r.name) head.appendChild(el('b', '', r.name));
+      if (r.note) head.appendChild(el('span', '', r.note));
+      row.appendChild(head);
+    }
     var track = el('div', 'track');
     var line = el('div', 'line');
-    var pictured = r.shape !== 'button' && r.shape !== 'seg';
+    var pictured = !/^(button|seg|tabs|fact|choice|menu|head)$/.test(r.shape);
     r.items.forEach(function (it, x) {
-      var card = el('div', 'item' + (it.on ? ' on' : '') + (it.main ? ' main' : ''));
+      var card = el('div', 'item');
+      ['on', 'main', 'round', 'apart', 'locked', 'seen', 'busy', 'still'].forEach(function (name) {
+        if (it[name]) card.classList.add(name);
+      });
       var says = card;
       if (pictured) {
         var pic = el('div', 'pic' + (it.image ? '' : ' none'));
@@ -413,15 +453,24 @@
           seen.appendChild(icon('M5 12.5l4.5 4.5L19 7.5'));
           pic.appendChild(seen);
         }
+        if (it.locked) pic.appendChild(icon(LOCK, true));
+        if (it.badge) pic.appendChild(el('q', '', it.badge));
         card.appendChild(pic);
         if (r.shape === 'scene') pic.appendChild((says = el('div', 'says')));
-        else if (r.shape === 'rank') card.appendChild((says = el('div', 'says')));
+        else if (r.shape === 'rank' || r.shape === 'episode')
+          card.appendChild((says = el('div', 'says')));
+      } else if (r.shape === 'choice') {
+        card.appendChild(icon(CHECK, true));
+        card.appendChild((says = el('div', 'says')));
       } else if (it.icon) {
         card.appendChild(icon(it.icon, true));
         card.appendChild((says = el('div', 'says')));
       }
       says.appendChild(el('p', '', it.text));
+      if (it.value) card.appendChild(el('span', '', it.value));
+      if (r.shape === 'menu') card.appendChild(icon(MORE, true));
       if (it.sub) says.appendChild(el('small', '', it.sub));
+      if (it.about) says.appendChild(el('small', 'about', it.about));
       if (it.done) {
         var bar = el('i');
         bar.appendChild(el('s')).style.width = Math.round(it.done * 100) + '%';
@@ -461,6 +510,11 @@
       next.rows.forEach(function (r, y) {
         if (keyOf(y) === spot.key) spot.row = y;
       });
+    // Also when the rows come after the page, as long as the remote wasn't touched.
+    if (next.from !== undefined && !spot.moved)
+      next.rows.forEach(function (r, y) {
+        if (keyOf(y) === next.from) spot.row = y;
+      });
     var box = $('page');
     var logo = next.logo === $('page-logo').bad ? '' : next.logo;
     $('page-title').textContent = logo || next.naming ? '' : next.title;
@@ -472,10 +526,14 @@
       if (i) meta.appendChild(el('em', '', '★'));
       meta.appendChild(document.createTextNode(part));
     });
+    if (next.age) meta.appendChild(el('b', '', next.age));
     $('page-about').textContent = next.about || '';
     box.setAttribute(
       'data-look',
-      (next.look || '') + (next.side ? ' sided' : '') + (next.loading ? ' loading' : '')
+      (next.look || '') +
+        (next.side ? ' sided' : '') +
+        (next.loading ? ' loading' : '') +
+        (next.wide ? ' wider' : '')
     );
     look();
     if (next.mark && $('mark').getAttribute('src') !== next.mark) $('mark').src = next.mark;
@@ -525,6 +583,7 @@
   /** Lights the chosen item and brings it into view (not under a moving pointer: it would run). */
   function light(still) {
     if (!drawn || !$('page').offsetWidth) return;
+    var sheet = !!panel && panel.look === 'sheet';
     var rows = $('rows').children;
     var side = tabs();
     [].forEach.call(document.querySelectorAll('#page .lit'), function (e) {
@@ -545,7 +604,12 @@
     spot.row = Math.max(0, Math.min(rows.length - 1, spot.row));
     spot.key = keyOf(spot.row);
     // Pictures and places only near the light: a television has little memory.
-    for (var y = Math.max(0, spot.row - 2); y < Math.min(rows.length, spot.row + 4); y++) {
+    var near = sheet ? 7 : 3;
+    for (
+      var y = Math.max(0, spot.row - near);
+      y <= Math.min(rows.length - 1, spot.row + near);
+      y++
+    ) {
       var line = rows[y].lastChild.firstChild;
       var x = placeIn(y);
       var card = line.children[x];
@@ -559,7 +623,7 @@
         var last = line.lastChild;
         var end = last.offsetLeft + last.offsetWidth - line.children[0].offsetLeft - room;
         line.style.transform =
-          'translateX(' + -Math.max(0, Math.min(left, Math.max(0, end + room * 0.03))) + 'px)';
+          'translateX(' + -Math.max(0, Math.min(left, end > 0 ? end + room * 0.03 : 0)) + 'px)';
       }
       for (var i = Math.max(0, x - 8); i < Math.min(line.children.length, x + 12); i++) {
         var pic = line.children[i].querySelector('[data-image]');
@@ -569,6 +633,20 @@
       }
     }
     if (still) return;
+    if (!sheet) $('rows').style.transform = '';
+    else {
+      // The list moves under its name, with the light in the middle.
+      var lit = rows[spot.row];
+      var seen = $('page').clientHeight - $('rows').offsetTop;
+      var most = Math.max(0, $('rows').offsetHeight - seen);
+      var head = drawn.rows[0].shape === 'head' ? rows[0] : null;
+      var to = lit.offsetTop + lit.offsetHeight / 2 - (seen + (head ? head.offsetHeight : 0)) / 2;
+      to = lit === head ? 0 : Math.max(0, Math.min(most, to));
+      if (head) head.style.transform = 'translateY(' + to + 'px)';
+      for (var s = 0; s < rows.length; s++) rows[s].classList.remove('past');
+      $('rows').style.transform = 'translateY(' + -to + 'px)';
+      return;
+    }
     // Rows that belong together (the seasons and their episodes) are shown together.
     var first = spot.row;
     var last_ = spot.row;
@@ -597,8 +675,9 @@
     }
     if (film && started && !panel) {
       if (k === 'ok') pressed();
-      else if (k === 'up' || k === 'down') choose('menu');
-      else if (k === 'back') say({ t: 'choice', act: 'stop' });
+      else if (k === 'up' || k === 'down') {
+        if (!held) choose('menu');
+      } else if (k === 'back') say({ t: 'choice', act: 'stop' });
       else if (k === 'left' || k === 'right') skip(k === 'left' ? -1 : 1);
       return true;
     }
@@ -608,6 +687,9 @@
     }
     if ((film && !panel) || !drawn) return false;
     if (k === 'back') return back();
+    spot.moved = true;
+    // Used: the buttons stay a while longer.
+    if (panel) showBar();
     if (spot.side) {
       if (k === 'ok') goTo(drawn.side[spot.sideAt]);
       else {
@@ -630,19 +712,25 @@
       return true;
     }
     if (k === 'left' || k === 'right') {
-      spot.at[keyOf(spot.row)] = Math.min(
-        drawn.rows[spot.row].items.length - 1,
-        at + (k === 'left' ? -1 : 1)
-      );
+      var all = drawn.rows[spot.row].items;
+      var way = k === 'left' ? -1 : 1;
+      var x = at + way;
+      while (all[x] && all[x].still) x += way;
+      if (all[x]) spot.at[keyOf(spot.row)] = x;
     } else {
       var from = drawn.rows[spot.row];
       var next = spot.row + (k === 'up' ? -1 : 1);
       var to = drawn.rows[next];
       // Nothing further: it stays where it is.
-      if (!to) return true;
+      if (!to) {
+        // Away from the buttons is back to the film.
+        if (panel && panel.look === 'controls' && !held) back();
+        return true;
+      }
       spot.row = next;
       // Between the lines of a keyboard the light goes straight up or down.
-      if (to.small && from.small) spot.at[keyOf(next)] = at;
+      if ((to.small && from.small) || (to.shape === 'grid' && from.shape === 'grid'))
+        spot.at[keyOf(next)] = at;
     }
     light();
     return true;
@@ -661,7 +749,8 @@
   function back() {
     if (panel) {
       choose('close');
-      showPanel(null);
+      // A list goes back to where it was opened from, which the app knows.
+      if (panel.look !== 'sheet') showPanel(null);
       return true;
     }
     // Far down a page: first to its top.
@@ -695,6 +784,9 @@
   var cues = [];
   var error = null;
   var started = false;
+  /** Times the film stopped to wait for the line, and when it was last asked to move. */
+  var waits = [];
+  var movedFilmAt = 0;
   function report() {
     say({
       t: 'state',
@@ -706,6 +798,7 @@
       ended: video.ended,
       started: started,
       error: error,
+      waits: waits.length,
     });
   }
   /** One of: the code ('home'), the app ('page'), choices over the film ('panel') or it alone. */
@@ -716,6 +809,9 @@
     var html = document.documentElement;
     toggle(html, 'tv-film', name !== 'page' && name !== 'home');
     toggle(html, 'tv-panel', name === 'panel');
+    toggle(html, 'tv-controls', name === 'panel' && panel.look === 'controls');
+    toggle(html, 'tv-sheet', name === 'panel' && panel.look === 'sheet');
+    toggle(html, 'tv-wide', name === 'panel' && !!panel.wide);
     if (name) html.classList.remove('tv-bar');
     cover();
   }
@@ -744,6 +840,7 @@
     cues = [];
     started = false;
     error = null;
+    waits = [];
     aim = null;
     clearTimeout(seeking);
     if (was && page) {
@@ -787,6 +884,7 @@
     } else if (m.t === 'play') play();
     else if (m.t === 'pause') video.pause();
     else if (m.t === 'seek') {
+      movedFilmAt = Date.now();
       video.currentTime = m.to;
       showBar();
     } else if (m.t === 'stop' || m.t === 'bye') {
@@ -827,7 +925,20 @@
     report();
   });
   video.addEventListener('waiting', function () {
-    if (film && started && !video.paused) toast(words.loading);
+    if (!film || !started || video.paused) return;
+    toast(words.loading);
+    // Right after a skip it is bound to wait: that says nothing about the line.
+    if (Date.now() - movedFilmAt < 8000) return;
+    // Only those close together count: now and then over a long film is nothing.
+    var now = Date.now();
+    waits = waits.filter(function (at) {
+      return now - at < 5 * 60000;
+    });
+    waits.push(now);
+    report();
+  });
+  video.addEventListener('seeked', function () {
+    movedFilmAt = Date.now();
   });
   ['pause', 'ended', 'seeked'].forEach(function (name) {
     video.addEventListener(name, function () {
@@ -858,7 +969,8 @@
     var two = function (x) {
       return ('0' + Math.floor(x)).slice(-2);
     };
-    return Math.floor(s / 3600) + ':' + two((s / 60) % 60) + ':' + two(s % 60);
+    var h = Math.floor(s / 3600);
+    return (h ? h + ':' + two((s / 60) % 60) : Math.floor(s / 60)) + ':' + two(s % 60);
   }
   /** Where a skip is going, until the film is told. */
   var aim = null;
@@ -881,15 +993,21 @@
   }
   /** Shown for a moment, and for as long as the film is paused. */
   function showBar() {
-    if (panel || !started) return;
+    if ((panel && !panel.look) || !started) return;
     document.documentElement.classList.add('tv-bar');
     drawBar();
     clearInterval(hide);
-    var until = Date.now() + 3500;
+    var until = Date.now() + (panel ? 8000 : 3500);
     hide = setInterval(function () {
-      if (film && !panel && (video.paused || aim !== null)) until = Date.now() + 2000;
-      if (film && !panel && Date.now() < until) return drawBar();
+      var mine = film && (!panel || panel.look);
+      if (mine && (video.paused || aim !== null || (panel && panel.look === 'sheet')))
+        until = Date.now() + 2000;
+      if (mine && Date.now() < until) return drawBar();
       clearInterval(hide);
+      if (mine && panel) {
+        say({ t: 'choice', act: 'close' });
+        showPanel(null);
+      }
       document.documentElement.classList.remove('tv-bar');
     }, 400);
   }
@@ -926,6 +1044,7 @@
     clearTimeout(seeking);
     seeking = setTimeout(function () {
       if (aim === null || !film) return;
+      movedFilmAt = Date.now();
       video.currentTime = aim;
       aim = null;
       drawBar();

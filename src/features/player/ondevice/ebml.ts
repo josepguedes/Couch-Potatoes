@@ -171,17 +171,24 @@ export function parseCuesElement(bytes: Uint8Array): CuePoint[] {
   return parseCues(bytes, ds, Math.min(bytes.length, ds + s.val));
 }
 
+/** Where the timecode of the cluster at `i` is; files made by ffmpeg have a checksum before it. */
+function timecodeOf(b: Uint8Array, i: number): number {
+  const sz = vint(b, i + 4, false);
+  if (!sz) return -1;
+  let p = i + 4 + sz.len;
+  if (b[p] === 0xbf && b[p + 1] === 0x84) p += 6;
+  return b[p] === ID.timecode ? p : -1;
+}
+
 /** Is there a real cluster starting at `i`? (Its id, then a size, then its timecode.) */
 export function isCluster(b: Uint8Array, i: number): boolean {
   if (b[i] !== 0x1f || b[i + 1] !== 0x43 || b[i + 2] !== 0xb6 || b[i + 3] !== 0x75) return false;
-  const sz = vint(b, i + 4, false);
-  return !!sz && b[i + 4 + sz.len] === ID.timecode;
+  return timecodeOf(b, i) > 0;
 }
 
 /** The time (in timecode ticks) a cluster starts at. */
 export function clusterTicks(b: Uint8Array, i: number): number {
-  const sz = vint(b, i + 4, false)!;
-  const p = i + 4 + sz.len;
+  const p = timecodeOf(b, i);
   const n = vint(b, p + 1, false)!;
   return uintOf(b, p + 1 + n.len, n.val);
 }

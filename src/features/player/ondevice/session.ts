@@ -149,7 +149,10 @@ export function forgetSession(url: string): void {
 
 /** Not an MKV, but a file the browser opens by itself. */
 export class PlainVideo extends Error {
-  constructor(readonly url: string) {
+  constructor(
+    readonly url: string,
+    readonly total = 0,
+  ) {
     super('plays as it is');
   }
 }
@@ -164,7 +167,7 @@ async function open(link: string): Promise<Session> {
   // Not started yet: with another source to try, don't insist for long.
   const read = (from: number, to: number) => readRange(src, from, to, { patienceMs: 20_000 });
   let bytes = await read(0, Math.min(total, HEAD_BYTES) - 1);
-  if (isMp4(bytes)) throw new PlainVideo(src.url);
+  if (isMp4(bytes)) throw new PlainVideo(src.url, total);
   let head = parseHead(bytes);
   if (head.firstCluster < 0) {
     bytes = await read(0, Math.min(total, 10 * HEAD_BYTES) - 1);

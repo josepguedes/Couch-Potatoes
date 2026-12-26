@@ -47,6 +47,8 @@ export type TvView = {
   quiet: boolean;
   /** The source it is playing: not always the first it was given. */
   href: string | null;
+  /** How many times it stopped to wait for the line, with this source. */
+  waits: number;
 };
 
 export type TvFilm = {
@@ -68,6 +70,7 @@ const OFF: TvView = {
   ended: false,
   quiet: false,
   href: null,
+  waits: 0,
 };
 const CODE = 'cp.tv.code';
 const ANSWER_MS = 12_000;
@@ -184,6 +187,7 @@ function hear(s: FromTv) {
     duration: s.duration,
     paused: s.paused,
     ended: s.ended,
+    waits: s.waits ?? 0,
   });
 }
 
@@ -275,7 +279,7 @@ export function disconnectTv(): void {
 export function openOnTv(next: TvFilm): void {
   film = next;
   left = [...next.sources];
-  show({ time: next.at, duration: 0, paused: false, ended: false, href: null });
+  show({ time: next.at, duration: 0, paused: false, ended: false, href: null, waits: 0 });
   void loadNext();
 }
 

@@ -2,6 +2,7 @@ import { onPhone } from '@/lib/phone';
 import { useState, type ReactNode } from 'react';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { FEW_AUDIOS, PROBLEMS, SIZES } from './choices';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { Icon } from './icons';
 import type { SubtitleSize } from './prefs';
@@ -11,9 +12,8 @@ import { SPEEDS } from './subtitles';
 export type Option = { id: string; label: string; hint?: string };
 export type MenuPage = 'main' | 'subtitles' | 'style' | 'quality' | 'speed' | 'report';
 
-export type SettingsProps = {
-  page: MenuPage;
-  onPage: (p: MenuPage) => void;
+/** What there is to change, and how; the television shows the same (TvFilmMenu). */
+export type Options = {
   audios: Option[];
   /** Languages the file playing doesn't have but another source does (likeliest first). */
   otherAudios: Option[];
@@ -49,18 +49,9 @@ export type SettingsProps = {
   onRate: (r: number) => void;
 };
 
-const PROBLEMS: [Problem, MessageKey][] = [
-  ['wrongTitle', 'player.problem.wrongTitle'],
-  ['wrongSubtitles', 'player.problem.wrongSubtitles'],
-  ['subtitleSync', 'player.problem.subtitleSync'],
-  ['noAudio', 'player.problem.noAudio'],
-  ['wontPlay', 'player.problem.wontPlay'],
-];
+type SettingsProps = Options & { page: MenuPage; onPage: (p: MenuPage) => void };
 
-/** Languages of other sources listed before "more languages" is pressed. */
-const FEW_AUDIOS = 4;
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const SIZES: SubtitleSize[] = ['s', 'm', 'l', 'xl'];
 
 export function SettingsMenu(p: SettingsProps) {
   const { t } = useI18n();

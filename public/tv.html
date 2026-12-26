@@ -19,6 +19,7 @@
     </div>
     <div id="page">
       <div id="page-image"></div>
+      <canvas id="glow" width="16" height="9"></canvas>
       <div id="side">
         <img id="mark" src="/favicon.svg" alt="" />
         <div id="tabs"></div>
@@ -50,16 +51,18 @@
     </div>
     <p id="toast"></p>
     <div id="bar">
-      <b id="title"></b>
-      <p id="sub"></p>
+      <div id="top">
+        <b id="title"></b>
+        <p id="sub"></p>
+      </div>
       <div id="time">
-        <svg viewBox="0 0 24 24"><path id="state" /></svg>
         <span id="clock"></span>
         <i><u id="done"></u></i>
         <span id="left"></span>
       </div>
+      <div id="under"></div>
       <p id="keys">
-        <svg viewBox="0 0 24 24"><path d="M12 4l5 6H7zM12 20l-5-6h10z" /></svg>
+        <svg viewBox="0 0 24 24"><path id="state" /></svg>
         <span id="hint"></span>
       </p>
     </div>

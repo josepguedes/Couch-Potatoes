@@ -112,11 +112,28 @@ export type TvItem = {
   icon?: string;
   /** The button most people want: in the colour of the app. */
   main?: boolean;
+  /** Only its drawing, in a circle; its name is under it while the light is there. */
+  round?: boolean;
+  /** Away from the buttons before it, at the other end. */
+  apart?: boolean;
+  /** A few words on its picture. */
+  badge?: string;
+  /** What it is about, in a line or two. */
+  about?: string;
+  /** Not out yet. */
+  locked?: boolean;
+  /** What is chosen now, at the other end of its line. */
+  value?: string;
+  /** Being worked on: its drawing turns. */
+  busy?: boolean;
+  /** Only to be read: the light goes past it. */
+  still?: boolean;
   /** How much was watched, 0 to 1. */
   done?: number;
   /** Watched to the end. */
   seen?: boolean;
   on?: boolean;
+  /** Empty: there is nothing to choose, only to read. */
   act: string;
 };
 export type TvRow = {
@@ -124,12 +141,33 @@ export type TvRow = {
   name: string;
   key?: string;
   /** `rank`: posters with their number; `scene`: wide with the words over the picture; `seg`:
-   *  one thing at a time out of a few. */
-  shape: 'poster' | 'rank' | 'wide' | 'scene' | 'button' | 'seg' | 'face';
+   *  one thing at a time out of a few; `tabs`: the parts of a page; `grid`: a line of a grid of
+   *  episodes; `episode`, `choice` and `menu`: one line of a list over the film; `head`: the top of
+   *  that list, which stays in sight. */
+  shape:
+    | 'poster'
+    | 'rank'
+    | 'wide'
+    | 'scene'
+    | 'button'
+    | 'seg'
+    | 'face'
+    | 'tabs'
+    | 'grid'
+    | 'cast'
+    | 'fact'
+    | 'episode'
+    | 'choice'
+    | 'menu'
+    | 'head';
+  /** At the other end of the line of its name. */
+  note?: string;
   /** Where the light begins in it. */
   from?: number;
   /** Shown together with the row above. */
   join?: boolean;
+  /** Its things take the whole width, each the same. */
+  fill?: boolean;
   /** The lines of a keyboard: small, and one right under the other. */
   small?: boolean;
   items: TvItem[];
@@ -155,8 +193,13 @@ export type TvOpening = {
 };
 export type TvPage = {
   id: string;
-  /** A title over its picture, the same with the bar on the side, or who is watching. */
-  look?: 'title' | 'hero' | 'who';
+  /** A title over its picture, the same with the bar on the side, or who is watching. Over the
+   *  film: its buttons under the time, or a list on the right. */
+  look?: 'title' | 'hero' | 'who' | 'controls' | 'sheet';
+  /** A wider list: it has pictures. */
+  wide?: boolean;
+  /** The row (its key) where the light begins. */
+  from?: string;
   title: string;
   /** The title in its own lettering, in its place; `dark` lettering is turned white. */
   logo?: string;
@@ -170,6 +213,8 @@ export type TvPage = {
   /** The rest is on its way. */
   loading?: boolean;
   meta?: string;
+  /** From what age, next to `meta`. */
+  age?: string;
   about?: string;
   image?: string;
   back: boolean;
@@ -211,6 +256,8 @@ export type TvState = {
   started: boolean;
   /** Why it doesn't play: the file, or that the television wants OK pressed first. */
   error: 'media' | 'press' | null;
+  /** How many times it stopped to wait for the line. */
+  waits?: number;
 };
 
 /** The lines at the video's own times (speed, delay and cuts applied): the television only shows. */

@@ -200,9 +200,12 @@ export function listen(
   bytes: Uint8Array,
   audio: number,
   refStream: number | null,
+  /** A file of sound alone has no times of its own to keep, and one track. */
+  kind = 'mkv',
 ): Promise<{ pcm: Uint8Array; vtt: string }> {
   return exclusive(async (ff) => {
-    await ff.writeFile('hear.mkv', bytes);
+    const file = `hear.${kind}`;
+    await ff.writeFile(file, bytes);
     const voices = ['-map', `0:a:${audio}`, '-ac', '1', '-ar', '8000'];
     voices.push('-af', 'highpass=f=100,lowpass=f=3800', '-f', 's16le', 'hear.pcm');
     const lines =
@@ -210,7 +213,7 @@ export function listen(
         ? []
         : ['-map', `0:${refStream}`, '-c:s', 'webvtt', '-f', 'webvtt', 'hear.vtt'];
     const read = async (args: string[]) => {
-      await ff.exec(['-copyts', '-i', 'hear.mkv', ...args]).catch(() => 1);
+      await ff.exec(['-copyts', '-i', file, ...args]).catch(() => 1);
       return ((await ff.readFile('hear.pcm').catch(() => null)) as Uint8Array | null) ?? null;
     };
     let pcm = await read([...voices, ...lines]);
@@ -219,7 +222,7 @@ export function listen(
     const vtt = lines.length
       ? ((await ff.readFile('hear.vtt', 'utf8').catch(() => '')) as string)
       : '';
-    for (const f of ['hear.mkv', 'hear.pcm', 'hear.vtt']) await ff.deleteFile(f).catch(() => 0);
+    for (const f of [file, 'hear.pcm', 'hear.vtt']) await ff.deleteFile(f).catch(() => 0);
     return { pcm: pcm ?? new Uint8Array(0), vtt };
   });
 }

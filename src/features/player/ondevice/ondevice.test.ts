@@ -52,6 +52,14 @@ describe('Matroska head', () => {
     expect(timeSec(head, clusterTicks(file, head.firstCluster))).toBeCloseTo(12.345);
   });
 
+  it('also in the files of ffmpeg, which have a checksum before the time', () => {
+    const summed = Uint8Array.from([
+      ...el([0x1f, 0x43, 0xb6, 0x75], [...el([0xbf], [1, 2, 3, 4]), ...el([0xe7], u(12_345, 2))]),
+    ]);
+    expect(isCluster(summed, 0)).toBe(true);
+    expect(clusterTicks(summed, 0)).toBe(12_345);
+  });
+
   it('refuses a file that is not Matroska', () => {
     expect(() => parseHead(new Uint8Array(64))).toThrow();
   });

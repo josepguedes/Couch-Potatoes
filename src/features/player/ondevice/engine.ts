@@ -47,11 +47,12 @@ export const deviceSupported = () =>
 
 /** Where the last cluster of the piece begins, or -1 when it holds only one. */
 export function lastCluster(data: Uint8Array): number {
-  for (let i = data.length - 8; i > 8; i--) if (isCluster(data, i)) return i;
+  // Not one so near the end that its time is cut off.
+  for (let i = data.length - 32; i > 8; i--) if (isCluster(data, i)) return i;
   return -1;
 }
 
-const withHeader = (session: Session, piece: Uint8Array) => {
+export const withHeader = (session: Session, piece: Uint8Array) => {
   const file = new Uint8Array(session.headBytes.length + piece.length);
   file.set(session.headBytes);
   file.set(piece, session.headBytes.length);
