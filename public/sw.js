@@ -3,6 +3,8 @@
 // brought up to date behind. It never touches the rest of the API, the streaming server or media.
 const VERSION = 'cp-shell-v1';
 const LISTS = 'cp-lists-v1';
+/** Subtitles translated in the player (src/features/player/translate.ts). */
+const TRANSLATIONS = 'cp-translations-v2';
 /** Kept lists newer than FRESH are enough; older than OLD, the network is asked first. */
 const FRESH_MS = 10 * 60 * 1000;
 const OLD_MS = 12 * 60 * 60 * 1000;
@@ -65,7 +67,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((keys) =>
-        Promise.all(keys.filter((k) => k !== VERSION && k !== LISTS).map((k) => caches.delete(k))),
+        Promise.all(
+          keys
+            .filter((k) => ![VERSION, LISTS, TRANSLATIONS].includes(k))
+            .map((k) => caches.delete(k)),
+        ),
       )
       .then(() => self.clients.claim()),
   );
@@ -81,6 +87,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.pathname.startsWith('/api/')) return;
+  // The television's page is not the app: it must never become its saved shell.
+  if (/^\/tv(\.\w+)?$/.test(url.pathname)) return;
 
   // Pages: the network first (always the latest), the saved shell when offline.
   if (req.mode === 'navigate') {

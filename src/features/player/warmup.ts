@@ -7,6 +7,7 @@ import { raceTorrents } from '@/features/addons/streamingServer';
 import { fetchSubtitles, languageRank, normalizeLang, priorityLanguages } from './subtitles';
 import { scoreSubtitle } from './subtitleMatch';
 import type { StreamSubtitle } from '@/features/addons/stremio';
+import { startingAudio, wantedAudioOf } from './audioTrack';
 import { getFailed, getPreferred } from './cache';
 import { estimateBandwidth, mediaSupport } from './device';
 import {
@@ -21,7 +22,11 @@ import {
 export const titleKeyOf = (kind: string, tmdbId: number) => `${kind}:${tmdbId}`;
 
 /** What the ranking needs to know about this browser, connection and title. */
-export function rankContextFor(titleKey: string, runtimeMin: number | null | undefined) {
+export function rankContextFor(
+  titleKey: string,
+  runtimeMin: number | null | undefined,
+  originalLanguage?: string | null,
+) {
   const preferred = getPreferred(titleKey);
   return {
     bandwidthMbps: estimateBandwidth(),
@@ -30,6 +35,7 @@ export function rankContextFor(titleKey: string, runtimeMin: number | null | und
     bingeGroup: preferred?.bingeGroup ?? null,
     fingerprint: preferred?.fp ?? null,
     runtimeMin: runtimeMin ?? null,
+    wantedAudio: wantedAudioOf(startingAudio(titleKey), originalLanguage),
   };
 }
 
@@ -42,6 +48,7 @@ const warmed = new Set<string>();
 export function warmUp(opts: {
   titleKey: string;
   runtimeMin?: number | null;
+  originalLanguage?: string | null;
   streams: Candidate[] | undefined;
   serverUrl: string;
   serverAvailable: boolean;
@@ -49,7 +56,7 @@ export function warmUp(opts: {
   void import('./Player');
   if (!opts.streams?.length) return;
   const ranked = rankStreams(opts.streams, {
-    ...rankContextFor(opts.titleKey, opts.runtimeMin),
+    ...rankContextFor(opts.titleKey, opts.runtimeMin, opts.originalLanguage),
     serverAvailable: opts.serverAvailable,
     failed: getFailed(),
   });

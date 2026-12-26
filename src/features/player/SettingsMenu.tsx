@@ -1,5 +1,5 @@
 import { onPhone } from '@/lib/phone';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import { CopyDiagnostics } from './CopyDiagnostics';
@@ -9,12 +9,17 @@ import type { Problem } from './report';
 import { SPEEDS } from './subtitles';
 
 export type Option = { id: string; label: string; hint?: string };
-export type MenuPage = 'main' | 'audio' | 'subtitles' | 'style' | 'quality' | 'speed' | 'report';
+export type MenuPage = 'main' | 'subtitles' | 'style' | 'quality' | 'speed' | 'report';
 
 export type SettingsProps = {
   page: MenuPage;
   onPage: (p: MenuPage) => void;
   audios: Option[];
+  /** Languages the file playing doesn't have but another source does (likeliest first). */
+  otherAudios: Option[];
+  /** "Always prefer Portuguese audio", for every title; null when there is nothing to prefer. */
+  preferAudio: { label: string; on: boolean } | null;
+  onPreferAudio: (on: boolean) => void;
   audioId: string | null;
   onAudio: (id: string) => void;
   subtitles: Option[];
@@ -52,11 +57,18 @@ const PROBLEMS: [Problem, MessageKey][] = [
   ['wontPlay', 'player.problem.wontPlay'],
 ];
 
+/** Languages of other sources listed before "more languages" is pressed. */
+const FEW_AUDIOS = 4;
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const SIZES: SubtitleSize[] = ['s', 'm', 'l', 'xl'];
 
 export function SettingsMenu(p: SettingsProps) {
   const { t } = useI18n();
+  const audioLabel = [...p.audios, ...p.otherAudios].find((a) => a.id === p.audioId)?.label;
+  /** Audio and subtitles share the CC button: one is shown at a time. */
+  const [tab, setTab] = useState<'audio' | 'subtitles'>('subtitles');
+  const [allAudios, setAllAudios] = useState(false);
+  const moreAudios = p.otherAudios.length - FEW_AUDIOS;
   const subLabel = p.subtitles.find((s) => s.id === p.subtitleId)?.label ?? t('player.off');
 
   return (
@@ -67,16 +79,9 @@ export function SettingsMenu(p: SettingsProps) {
     >
       {p.page === 'main' && (
         <>
-          {p.audios.length > 1 && (
-            <Row
-              label={t('player.audio')}
-              value={p.audios.find((a) => a.id === p.audioId)?.label ?? ''}
-              onClick={() => p.onPage('audio')}
-            />
-          )}
           <Row
-            label={t('player.subtitles')}
-            value={subLabel}
+            label={t('player.tracks')}
+            value={[audioLabel, subLabel].filter(Boolean).join(' · ')}
             onClick={() => p.onPage('subtitles')}
           />
           <Row
@@ -105,57 +110,109 @@ export function SettingsMenu(p: SettingsProps) {
         </>
       )}
 
-      {p.page === 'audio' && (
-        <Page title={t('player.audio')} onBack={() => p.onPage('main')}>
-          {p.audios.map((a) => (
-            <Choice
-              key={a.id}
-              selected={p.audioId === a.id}
-              onClick={() => p.onAudio(a.id)}
-              hint={a.hint}
-            >
-              {a.label}
-            </Choice>
-          ))}
-        </Page>
-      )}
-
       {p.page === 'subtitles' && (
-        <Page title={t('player.subtitles')} onBack={() => p.onPage('main')}>
-          <Choice selected={p.subtitleId === null} onClick={() => p.onSubtitle(null)}>
-            {t('player.off')}
-          </Choice>
-          {p.subtitles.length === 0 && (
-            <p className="px-4 py-2 text-white/50">{t('player.noSubtitles')}</p>
+        <Page title={t('player.tracks')} onBack={() => p.onPage('main')}>
+          <div
+            role="tablist"
+            className="mx-3 mb-2 grid grid-cols-2 gap-1 rounded-full bg-white/10 p-1"
+          >
+            {(['audio', 'subtitles'] as const).map((x) => (
+              <button
+                key={x}
+                type="button"
+                role="tab"
+                aria-selected={tab === x}
+                onClick={() => setTab(x)}
+                className={`rounded-full py-2 font-semibold transition-colors ${tab === x ? 'bg-white text-black' : 'text-white/70 hover:text-white'}`}
+              >
+                {t(`player.${x}`)}
+              </button>
+            ))}
+          </div>
+          {tab === 'audio' && (
+            <div role="tabpanel" aria-label={t('player.audio')}>
+              {p.audios.length + p.otherAudios.length === 0 && (
+                <p className="px-4 py-2 text-white/50">{t('player.noAudios')}</p>
+              )}
+              {[
+                ...p.audios,
+                ...(allAudios ? p.otherAudios : p.otherAudios.slice(0, FEW_AUDIOS)),
+              ].map((a) => (
+                <Choice
+                  key={a.id}
+                  selected={p.audioId === a.id}
+                  onClick={() => p.onAudio(a.id)}
+                  hint={a.hint}
+                >
+                  {a.label}
+                </Choice>
+              ))}
+              {!allAudios && moreAudios > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setAllAudios(true)}
+                  className="px-4 py-2 pl-12 text-left text-xs text-white/60 hover:text-white"
+                >
+                  {t('player.audioMore', { n: moreAudios })}
+                </button>
+              )}
+              {p.preferAudio && (
+                <label className="mt-1 flex cursor-pointer items-center justify-between gap-3 border-t border-white/10 px-4 py-3">
+                  <span className="min-w-0">
+                    <span className="block">{p.preferAudio.label}</span>
+                    <span className="block text-xs text-white/50">
+                      {t('player.audioPreferHint')}
+                    </span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={p.preferAudio.on}
+                    onChange={(e) => p.onPreferAudio(e.target.checked)}
+                    className="accent-accent size-5 shrink-0"
+                  />
+                </label>
+              )}
+            </div>
           )}
-          {p.subtitles.map((s) => (
-            <Choice
-              key={s.id}
-              selected={p.subtitleId === s.id}
-              onClick={() => p.onSubtitle(s.id)}
-              hint={
-                p.subtitleId === s.id && p.subtitleStatus
-                  ? t(
-                      p.subtitleStatus === 'checking'
-                        ? 'player.subtitleChecking'
-                        : p.subtitleStatus === 'extracting'
-                          ? 'player.subtitleExtracting'
-                          : 'player.subtitleNone',
-                    )
-                  : undefined
-              }
-            >
-              {s.label}
-            </Choice>
-          ))}
-          {p.onSubtitleNext && (
-            <button
-              type="button"
-              onClick={p.onSubtitleNext}
-              className="pc:rounded-full pc:px-4 pc:py-2.5 pc:text-center pc:text-sm pc:font-semibold mx-3 mt-2 mb-1 w-[calc(100%-1.5rem)] rounded-lg bg-white/10 px-3 py-2 text-left text-xs hover:bg-white/20"
-            >
-              {t('player.subtitleNext')}
-            </button>
+          {tab === 'subtitles' && (
+            <div role="tabpanel" aria-label={t('player.subtitles')}>
+              <Choice selected={p.subtitleId === null} onClick={() => p.onSubtitle(null)}>
+                {t('player.off')}
+              </Choice>
+              {p.subtitles.length === 0 && (
+                <p className="px-4 py-2 text-white/50">{t('player.noSubtitles')}</p>
+              )}
+              {p.subtitles.map((s) => (
+                <Choice
+                  key={s.id}
+                  selected={p.subtitleId === s.id}
+                  onClick={() => p.onSubtitle(s.id)}
+                  hint={
+                    p.subtitleId === s.id && p.subtitleStatus
+                      ? t(
+                          p.subtitleStatus === 'checking'
+                            ? 'player.subtitleChecking'
+                            : p.subtitleStatus === 'extracting'
+                              ? 'player.subtitleExtracting'
+                              : 'player.subtitleNone',
+                        )
+                      : s.hint
+                  }
+                >
+                  {s.label}
+                </Choice>
+              ))}
+              {p.onSubtitleNext && (
+                <button
+                  type="button"
+                  onClick={p.onSubtitleNext}
+                  className="pc:rounded-full pc:px-4 pc:py-2.5 pc:text-center pc:text-sm pc:font-semibold mx-3 mt-2 mb-1 w-[calc(100%-1.5rem)] rounded-lg bg-white/10 px-3 py-2 text-left text-xs hover:bg-white/20"
+                >
+                  {t('player.subtitleNext')}
+                </button>
+              )}
+            </div>
           )}
         </Page>
       )}

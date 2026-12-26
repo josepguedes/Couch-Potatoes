@@ -1,5 +1,13 @@
 {
   "singleQuote": true,
   "printWidth": 100,
-  "plugins": ["prettier-plugin-tailwindcss"]
+  "plugins": ["prettier-plugin-tailwindcss"],
+  "overrides": [
+    {
+      "files": "public/tv.js",
+      "options": {
+        "trailingComma": "es5"
+      }
+    }
+  ]
 }

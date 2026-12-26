@@ -117,6 +117,7 @@ export function usePlayTitle(
     warmUp({
       titleKey: titleKeyOf(kind, details.id),
       runtimeMin,
+      originalLanguage: details.original_language,
       streams: streamsQ.data,
       serverUrl: getServerUrl(),
       serverAvailable: serverQ.data === true,

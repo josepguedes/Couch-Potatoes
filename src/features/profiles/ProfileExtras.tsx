@@ -59,6 +59,8 @@ export function StatsRow() {
 }
 
 const LANGS = ['', 'pt', 'pt-BR', 'en', 'es', 'fr', 'de', 'it', 'ja'];
+/** Without region: sources don't tell Brazilian from European Portuguese. */
+const AUDIO_LANGS = ['', 'pt', 'en', 'es', 'fr', 'de', 'it', 'ja'];
 const SIZES: SubtitleSize[] = ['s', 'm', 'l', 'xl'];
 
 function Card({ title, children }: { title: string; children: ReactNode }) {
@@ -80,6 +82,9 @@ export function PlaybackCard() {
     setPrefs(next);
     savePrefs(next);
   };
+  const audioLangs = AUDIO_LANGS.includes(prefs.audioLang)
+    ? AUDIO_LANGS
+    : [...AUDIO_LANGS, prefs.audioLang];
   // A saved language that isn't in the list still shows (and stays selected).
   const langs = LANGS.includes(prefs.subtitleLang) ? LANGS : [...LANGS, prefs.subtitleLang];
 
@@ -122,6 +127,22 @@ export function PlaybackCard() {
           <span className="text-muted text-xs font-normal">
             {t('profile.playback.languageHint')}
           </span>
+        </label>
+
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          {t('profile.playback.audio')}
+          <select
+            value={prefs.audioLang}
+            onChange={(e) => update({ audioLang: e.target.value })}
+            className="border-border bg-bg focus:border-accent min-h-11 rounded-lg border px-3 focus:outline-none"
+          >
+            {audioLangs.map((code) => (
+              <option key={code || 'original'} value={code}>
+                {code ? languageName(code, lang) : t('profile.playback.audioOriginal')}
+              </option>
+            ))}
+          </select>
+          <span className="text-muted text-xs font-normal">{t('profile.playback.audioHint')}</span>
         </label>
 
         <div className="flex flex-col gap-1.5">

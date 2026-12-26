@@ -1,5 +1,7 @@
 /** Which audio track plays: the film's original language by itself, or the one the viewer chose. */
 import type { MediaInfo } from '@/features/addons/streamingServer';
+import { baseLang } from './audioSources';
+import { loadPrefs } from './prefs';
 import { normalizeLang } from './subtitles';
 
 /**
@@ -36,11 +38,26 @@ export function audioIndexFor(
     if (media.audio[pick.index] && same(media.audio[pick.index]!)) return pick.index;
     const i = want ? media.audio.findIndex(same) : -1;
     if (i >= 0) return i;
+    // The same language from another region ("por" chosen, the file says "pt-BR").
+    const near = want
+      ? media.audio.findIndex((a) => a.lang && baseLang(a.lang) === baseLang(want))
+      : -1;
+    if (near >= 0) return near;
   }
   return originalAudioIndex(media, original);
 }
 
 const PICK = 'cp.player.audio.';
+
+/** The language to look for among the sources: the viewer's, when it isn't the film's own. */
+export function wantedAudioOf(
+  pick: AudioPick | null,
+  original: string | null | undefined,
+): string | null {
+  if (!pick?.lang) return null;
+  const lang = baseLang(pick.lang);
+  return lang === 'und' || (original && lang === baseLang(original)) ? null : lang;
+}
 
 export function loadAudioPick(titleKey: string): AudioPick | null {
   try {
@@ -48,6 +65,12 @@ export function loadAudioPick(titleKey: string): AudioPick | null {
   } catch {
     return null;
   }
+}
+
+/** What a title opens with: what was chosen for it, else the language preferred for them all. */
+export function startingAudio(titleKey: string): AudioPick | null {
+  const { audioLang } = loadPrefs('');
+  return loadAudioPick(titleKey) ?? (audioLang ? { lang: audioLang, index: -1 } : null);
 }
 
 export function saveAudioPick(titleKey: string, pick: AudioPick): void {

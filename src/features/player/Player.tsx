@@ -22,6 +22,10 @@ import {
   transcodeUrl,
 } from '@/features/addons/streamingServer';
 import { attachDevice, isDeviceServer, parseDeviceSrc } from './ondevice';
+import { CastPanel } from '@/features/cast/CastPanel';
+import { atVideoTimes } from '@/features/cast/protocol';
+import { tvSources } from '@/features/cast/sources';
+import { cuesOnTv, disconnectTv, isConnected, openOnTv, tvNow, useTv } from '@/features/cast/tv';
 import { useProgressWriter } from '@/features/library/hooks';
 import {
   episodeLabel,
@@ -60,6 +64,8 @@ import {
   type PlayerPrefs,
 } from './prefs';
 import {
+  audioCandidates,
+  dependable,
   fasterAlternative,
   parseStreamInfo,
   fingerprintOf,
@@ -82,7 +88,28 @@ import {
   type Measured,
   timedUntil,
 } from './localSync';
-import { audioIndexFor, loadAudioPick, saveAudioPick } from './audioTrack';
+import {
+  audioLangsOf,
+  baseLang,
+  fileSpeaks,
+  otherAudioLangs,
+  sourcesSpeaking,
+} from './audioSources';
+import {
+  audioIndexFor,
+  loadAudioPick,
+  startingAudio,
+  saveAudioPick,
+  wantedAudioOf,
+  type AudioPick,
+} from './audioTrack';
+import {
+  fetchTranslated,
+  originalUrl,
+  parseTranslated,
+  translatedUrl,
+  translationsFor,
+} from './translate';
 import { useHeldSound } from './heldSound';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { mark, seconds } from './diagnostics';
@@ -114,6 +141,8 @@ import {
   guessTimingFromDuration,
   NO_TIMING,
   SPEEDS,
+  priorityLanguages,
+  type SubtitleFile,
   type Timing,
   languageName,
   languageRank,
@@ -139,6 +168,20 @@ import {
 
 type FailReason = 'media' | 'network' | 'timeout';
 type HlsInfo = { audio: Option[]; audioId: string | null; levels: Option[]; levelId: string };
+/** Looking for another audio language among the sources: the one being tried, and the way back. */
+type AudioHunt = {
+  lang: string;
+  href: string | null;
+  done: string[];
+  /** No source to go back to: it is the preferred language, looked for as the title opens. */
+  back: { href: string | null; pick: AudioPick | null; at: number };
+};
+/** Sources opened in search of an audio language before going back. */
+const MAX_AUDIO_TRIES = 4;
+/** Fewer when nobody asked for it in this title: the viewer is waiting for the film. */
+const MAX_PREFERRED_TRIES = 2;
+/** Ids of the audio languages that come from another source ("other:pt"). */
+const OTHER_AUDIO = 'other:';
 const NO_HLS: HlsInfo = { audio: [], audioId: null, levels: [], levelId: 'auto' };
 const isHlsUrl = (src: string) => /\.m3u8(\?|$)/i.test(src);
 
@@ -232,7 +275,24 @@ export function Player({
   const deviceMode = isDeviceServer(serverUrl);
   const torrentsAvailable = serverAvailable && !deviceMode;
 
+  // ── On the television (the panel over the player; see features/cast) ──
+  const tv = useTv();
+  const [casting, setCasting] = useState(() => isConnected(tvNow()));
+  /** The film is there: nothing plays here meanwhile. */
+  const away = casting && isConnected(tv);
+
   // ── Choosing the stream ────────────────────────────────────────────────────
+  // The film's original audio unless the viewer chose another (kept for its next episodes).
+  const [audioPick, setAudioPick] = useState(() => startingAudio(titleKey));
+  /** No source has the preferred language: the film's own, unless the file happens to have it. */
+  const [noPreferred, setNoPreferred] = useState(false);
+  const wantedAudio = noPreferred ? null : wantedAudioOf(audioPick, request.originalLanguage);
+  const [audioHunt, setAudioHunt] = useState<AudioHunt | null>(() => {
+    const at = request.startAt ?? 0;
+    return wantedAudio && !loadAudioPick(titleKey)
+      ? { lang: wantedAudio, href: null, done: [], back: { href: null, pick: audioPick, at } }
+      : null;
+  });
   const [rankCtx] = useState(() => rankContextFor(titleKey, request.runtimeMin));
   // What failed lately, and what the viewer reported as wrong for this title (kept longer).
   const [failedBefore, setFailedBefore] = useState(
@@ -264,6 +324,7 @@ export function Player({
       streamsQ.data && !serverQ.isPending && rankSubs !== null
         ? rankStreams(streamsQ.data, {
             ...rankCtx,
+            wantedAudio,
             serverAvailable,
             torrentsAvailable,
             failed: failedBefore,
@@ -279,6 +340,7 @@ export function Player({
       serverAvailable,
       torrentsAvailable,
       rankCtx,
+      wantedAudio,
       failedBefore,
       rankSubs,
       wantedLangForRank,
@@ -359,7 +421,6 @@ export function Player({
   // would otherwise play silently, with no error to react to.
   // The film's original audio unless the viewer chose another: a file with a dub first is
   // converted so the right track is the one played.
-  const [audioPick, setAudioPick] = useState(() => loadAudioPick(titleKey));
   const audioIdx = audioIndexFor(mediaQ.data, audioPick, request.originalLanguage);
   const convert =
     Boolean(current && baseSrc) &&
@@ -375,15 +436,16 @@ export function Player({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once per file
     [baseSrc],
   );
-  const src = !current
-    ? undefined
-    : onDevicePlay && mediaQ.isPending
+  const src =
+    !current || away
       ? undefined
-      : convert || onDevicePlay
-        ? transcodeUrl(serverUrl, baseSrc!, audioIdx)
-        : shared && current.kind === 'direct'
-          ? watchUrl(serverUrl, baseSrc!)
-          : baseSrc;
+      : onDevicePlay && mediaQ.isPending
+        ? undefined
+        : convert || onDevicePlay
+          ? transcodeUrl(serverUrl, baseSrc!, audioIdx)
+          : shared && current.kind === 'direct'
+            ? watchUrl(serverUrl, baseSrc!)
+            : baseSrc;
 
   // ── Refs shared with media callbacks ───────────────────────────────────────
   const container = useRef<HTMLDivElement>(null);
@@ -401,9 +463,30 @@ export function Player({
   const stalls = useRef<number[]>([]);
   const hadStall = useRef(false);
   const finished = useRef(false);
-  const latest = useRef({ current, baseSrc, src, ranked, tried, chosen, slowOnes });
+  const hunting = audioHunt !== null;
+  const latest = useRef({
+    current,
+    baseSrc,
+    src,
+    ranked,
+    tried,
+    chosen,
+    slowOnes,
+    hunting,
+    wantedAudio,
+  });
   useEffect(() => {
-    latest.current = { current, baseSrc, src, ranked, tried, chosen, slowOnes };
+    latest.current = {
+      current,
+      baseSrc,
+      src,
+      ranked,
+      tried,
+      chosen,
+      slowOnes,
+      hunting,
+      wantedAudio,
+    };
   });
 
   const fail = useCallback(
@@ -473,7 +556,9 @@ export function Player({
         : raceGroup(all, first, skip).filter((s) => s.kind === 'torrent' && s.torrent);
     // With another source to fall back on, a torrent nobody answers for isn't waited on for
     // long. One picked by hand, or the only one, gets all the time the server allows.
-    const another = picked !== first.href && all?.some((s) => isPlayable(s) && !group.includes(s));
+    const another =
+      latest.current.hunting ||
+      (picked !== first.href && all?.some((s) => isPlayable(s) && !group.includes(s)));
     const signal = another
       ? AbortSignal.any([ctrl.signal, AbortSignal.timeout(TORRENT_WAIT_MS)])
       : ctrl.signal;
@@ -506,8 +591,11 @@ export function Player({
   const swapForFaster = useCallback((): boolean => {
     const { current: cur, ranked: all, tried: failed, slowOnes: slow } = latest.current;
     const skip = new Set([...failed, ...slow]);
-    if (!cur || !all || speedSwaps.current >= MAX_SPEED_SWAPS) return false;
-    const next = fasterAlternative(all, cur, skip);
+    if (!cur || !all || latest.current.hunting || speedSwaps.current >= MAX_SPEED_SWAPS)
+      return false;
+    // Never at the cost of the audio the viewer chose.
+    const { wantedAudio: audio } = latest.current;
+    const next = fasterAlternative(audio ? sourcesSpeaking(all, audio) : all, cur, skip);
     if (!next) return false;
     speedSwaps.current++;
     mark(`source slow: trying ${next.kind} ${streamLabel(next.info)}`);
@@ -697,7 +785,9 @@ export function Player({
       ? following
       : null;
   // Half way through, the next episode's subtitles are fetched, so they are there when it starts.
-  const halfway = duration > 0 && time > duration * 0.5;
+  const halfway = away
+    ? tv.duration > 0 && tv.time > tv.duration * 0.5
+    : duration > 0 && time > duration * 0.5;
   useEffect(() => {
     if (!halfway || !next) return;
     void prefetchSubtitles(queryClient, addons, request.kind, request.imdbId, next)
@@ -760,6 +850,12 @@ export function Player({
     const id = setInterval(() => saveRef.current(), 15_000);
     return () => clearInterval(id);
   }, [playing]);
+
+  useEffect(() => {
+    if (!away) return;
+    const id = setInterval(() => saveRef.current(), 15_000);
+    return () => clearInterval(id);
+  }, [away]);
 
   // Save on close; learn the connection got better after a long smooth session.
   useEffect(
@@ -905,6 +1001,12 @@ export function Player({
     [matchedQ.data, subsQ.data],
   );
 
+  /** Every list has answered: only then is it known that a language has no subtitles. */
+  const listsDone =
+    !subsQ.isPending &&
+    hashDone &&
+    !(fileMatch && matchedQ.isPending) &&
+    !(serverAvailable && baseSrc && !isHlsUrl(baseSrc) && mediaQ.isPending);
   const subtitleLangs = useMemo(() => {
     type Sub = SubtitleSource;
     const fromFile: Sub[] = baseSrc
@@ -941,10 +1043,33 @@ export function Player({
       if (code === 'und') continue;
       urls.set(code, [...(urls.get(code) ?? []), s.url]);
     }
-    const options: Option[] = [...urls.keys()].map((code) => ({
-      id: code,
-      label: languageName(code, lang),
-    }));
+    // No Portuguese or no English: translated from a language there is. Put before the files that
+    // only have the signs, when that is all there was.
+    const madeFrom = new Map<string, string>();
+    if (listsDone && current) {
+      const files = unique.map((s) => ({ ...s, lang: normalizeLang(s.lang) }));
+      const made = translationsFor(files, request.originalLanguage);
+      for (const { to, from, url } of made.reverse()) {
+        const address = translatedUrl(to, from, url);
+        meta.set(address, meta.get(url)!);
+        urls.set(to, [address, ...(urls.get(to) ?? [])]);
+        madeFrom.set(to, from);
+      }
+      // The Brazilian files as they are, for when the service that adapts them doesn't answer.
+      if (madeFrom.get('pt') === 'pt-BR')
+        urls.set('pt', [...urls.get('pt')!, ...(urls.get('pt-BR') ?? [])]);
+    }
+    const options: Option[] = [...urls.keys()]
+      .sort((a, b) => languageRank(a, lang) - languageRank(b, lang))
+      .map((code) => ({
+        id: code,
+        label: languageName(code, lang),
+        hint: madeFrom.has(code)
+          ? madeFrom.get(code) === 'pt-BR' && code === 'pt'
+            ? t('player.subtitleAdapted')
+            : t('player.subtitleTranslated', { from: languageName(madeFrom.get(code)!, lang) })
+          : undefined,
+      }));
     return { options, urls, meta };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `embedded` is derived from mediaQ.data
   }, [
@@ -955,7 +1080,10 @@ export function Player({
     baseSrc,
     serverUrl,
     lang,
+    t,
     videoFile,
+    listsDone,
+    request.originalLanguage,
   ]);
   const subtitleOptions = subtitleLangs.options;
 
@@ -986,11 +1114,25 @@ export function Player({
   const subtitleFile = useCallback(
     (url: string) => ({
       queryKey: ['subtitle-file', url],
-      queryFn: ({ signal }: { signal: AbortSignal }) => fetchSubtitles(url, subtitleServer, signal),
+      queryFn: ({ signal }: { signal: AbortSignal }) => {
+        if (!parseTranslated(url)) return fetchSubtitles(url, subtitleServer, signal);
+        return fetchTranslated(
+          url,
+          async (original) => {
+            const key = ['subtitle-file', original];
+            const have = queryClient.getQueryData<SubtitleFile>(key);
+            if (have?.complete) return have;
+            const file = await fetchSubtitles(original, subtitleServer, signal);
+            queryClient.setQueryData(key, file);
+            return file;
+          },
+          signal,
+        );
+      },
       staleTime: Infinity,
       retry: false as const,
     }),
-    [subtitleServer],
+    [subtitleServer, queryClient],
   );
   /** The file on screen: kept when the list changes (new addon results, another source). */
   const pickedSub = useRef<string | null>(null);
@@ -1043,7 +1185,8 @@ export function Player({
   }, [activeSub]);
   // Still on screen after a while: it is a good one, so next time it is tried first.
   useEffect(() => {
-    if (!activeSub || !goodKey || isEmbeddedSubtitleUrl(activeSub)) return;
+    if (!activeSub || !goodKey || isEmbeddedSubtitleUrl(activeSub) || parseTranslated(activeSub))
+      return;
     const id = setTimeout(() => setGoodSub(goodKey, activeSub), 20_000);
     return () => clearTimeout(id);
   }, [activeSub, goodKey]);
@@ -1107,7 +1250,9 @@ export function Player({
     return () => clearTimeout(id);
   }, [hasStarted]);
   // The same file (by its hash) keeps its answer, whichever link it comes from.
-  const syncKey = `${hashQ.data?.hash ?? baseSrc}|${audioIdx}|${activeSub}`;
+  // Every audio track of a file goes with the same picture, so what was measured on one holds for
+  // the others; and a translated file has the times of the one it is made from.
+  const syncKey = `${hashQ.data?.hash ?? baseSrc}|${activeSub && originalUrl(activeSub)}`;
   const timeRef = useRef(0);
   useEffect(() => {
     timeRef.current = time;
@@ -1126,14 +1271,19 @@ export function Player({
   const [syncAskedFor, setSyncAskedFor] = useState<string | null>(null);
   const syncAsked = syncBusy || syncAskedFor === `${baseSrc}|${activeSub}`;
   /** The other files in the language, with their lines (at most `max`). */
+  /** Not the times of the one on screen again, nor of one before it (a file and its translation). */
+  const otherTimes = (url: string, i: number, all: string[]) =>
+    originalUrl(url) !== (activeSub && originalUrl(activeSub)) &&
+    all.findIndex((u) => originalUrl(u) === originalUrl(url)) === i;
   const otherFiles = async (max: number): Promise<{ url: string; cues: Cue[] }[]> => {
     const urls = subtitleUrls
       .filter((u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u))
+      .filter(otherTimes)
       .slice(0, max);
     const files = await Promise.all(
       urls.map((u) =>
         queryClient
-          .fetchQuery(subtitleFile(u))
+          .fetchQuery(subtitleFile(originalUrl(u)))
           .then((f) => (f.complete && f.cues.length >= 10 ? { url: u, cues: f.cues } : null))
           .catch(() => null),
       ),
@@ -1142,7 +1292,7 @@ export function Player({
   };
   /** Another file fits the audio: it takes the place of the one on screen, already in sync. */
   const takeFittingFile = (url: string, fit: AudioSync) => {
-    queryClient.setQueryData(['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, url, convert], {
+    queryClient.setQueryData(['subtitle-sync-quick', serverUrl, baseSrc, url, convert], {
       ...fit,
       alternative: undefined,
     });
@@ -1175,7 +1325,7 @@ export function Player({
     return () => ctrl.abort();
   }, [hearFirst, serverUrl, baseSrc, audioIdx]);
   const quickQ = useQuery({
-    queryKey: ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, activeSub, convert],
+    queryKey: ['subtitle-sync-quick', serverUrl, baseSrc, activeSub, convert],
     queryFn: async ({ signal }) => {
       const saved = getSync<AudioSync>(syncKey);
       if (saved) return saved;
@@ -1222,6 +1372,9 @@ export function Player({
     staleTime: Infinity,
     gcTime: Infinity,
     retry: false,
+    // Another audio track may need converting: the lines stay in sync while it is measured again.
+    placeholderData: (prev, prevQuery) =>
+      prevQuery?.queryKey[2] === baseSrc && prevQuery?.queryKey[3] === activeSub ? prev : undefined,
   });
   // Many films carry their black bars inside the picture: filling the screen means cutting them.
   // It reads other places of the file, so the first look at the subtitles goes before it. A file that is already wide has
@@ -1563,12 +1716,15 @@ export function Player({
     Boolean(
       addonSubs?.some(
         (s) =>
-          s.url === activeSub &&
+          s.url === (activeSub && originalUrl(activeSub)) &&
           (normalizeLang(s.lang) === wantedLang ||
             normalizeLang(s.lang).startsWith(`${wantedLang}-`)),
       ),
     );
-  const subsHere = currentSynced === false && linedUpBySound ? true : currentSynced;
+  // Once the film is on screen a translated subtitle will do: no other source is opened for it.
+  const translatedHere = verified && Boolean(activeSub && parseTranslated(activeSub));
+  const subsHere =
+    currentSynced === false && (linedUpBySound || translatedHere) ? true : currentSynced;
   const explorer = useSubtitleExplorer({
     lang: wantedLang,
     kind: request.kind,
@@ -1582,7 +1738,8 @@ export function Player({
     serverAvailable,
     titleSubs: subsQ.data,
     // Switching subtitles by hand must never swap the video under the viewer.
-    locked: subtitleChoice !== undefined,
+    // Nor may a search for subtitles lose the audio the viewer chose.
+    locked: subtitleChoice !== undefined || wantedAudio !== null || hunting || casting,
     onScreen: verified,
     onSwitch: (href, url, fileName) => {
       // Carry on from the same moment on the new source.
@@ -1642,6 +1799,70 @@ export function Player({
     return () => cancelAnimationFrame(raf);
   }, [shownCues, activeSub, subtitleDelay, timing, holdSubs]);
 
+  // ── What the television gets ───────────────────────────────────────────────
+  /** What it was last asked to play: another source or audio picked here is sent again. */
+  const sentToTv = useRef<string | null>(null);
+  const tvKey = current?.kind === 'direct' ? `${current.href} ${audioIdx}` : 'other';
+  const tvReady =
+    away && Boolean(ranked) && !loadingStreams && (current?.kind !== 'direct' || mediaDone);
+  useEffect(() => {
+    if (!away) sentToTv.current = null;
+    if (!tvReady || !ranked || sentToTv.current === tvKey) return;
+    const here = verifiedRef.current ? pos.current.pos : startAtRef.current;
+    const at = sentToTv.current === null ? here : tvNow().time;
+    sentToTv.current = tvKey;
+    openOnTv({
+      title: request.title,
+      sub: ep ? episodeLabel(ep) : '',
+      sources: tvSources(ranked, currentHref, getBanned(titleKey)),
+      at,
+      audio: currentHref && mediaQ.data ? audioIdx : -1,
+      runtimeMin: request.runtimeMin,
+    });
+  }, [away, tvReady, tvKey, ranked, currentHref, audioIdx, mediaQ.data, request, ep, titleKey]);
+  useEffect(() => {
+    if (!away) return;
+    // The timing may be refined several times in a row.
+    const id = setTimeout(
+      () => cuesOnTv(activeSub && shownCues ? atVideoTimes(shownCues, timing, subtitleDelay) : []),
+      300,
+    );
+    return () => clearTimeout(id);
+  }, [away, activeSub, shownCues, timing, subtitleDelay]);
+  // Where it is there is where the viewer is: saved, and gone back to.
+  useEffect(() => {
+    if (!away || !sentToTv.current || !tv.duration) return;
+    pos.current = { pos: tv.time, dur: tv.duration };
+  }, [away, tv.time, tv.duration]);
+  const endedThere = away && tv.ended;
+  useEffect(() => {
+    if (!endedThere || !sentToTv.current) return;
+    finish();
+    const id = setTimeout(() => next && setCountdown(8), 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it ends
+  }, [endedThere]);
+  const openCast = () => {
+    video.current?.pause();
+    episodes.close();
+    setMenu(null);
+    setCasting(true);
+  };
+  const stopCast = () => {
+    if (away && sentToTv.current) {
+      saveRef.current();
+      pendingSeek.current = tv.time;
+      startAtRef.current = tv.time;
+    }
+    const wasAway = away;
+    disconnectTv();
+    setMenu(null);
+    setCountdown(null);
+    setCasting(false);
+    // Taken away and put back, the video starts by itself; only paused, it doesn't.
+    if (!wasAway) void video.current?.play().catch(() => {});
+  };
+
   // Audio tracks: the ones inside the file, or those an HLS source offers itself.
   const fileAudio = baseSrc && !isHlsUrl(baseSrc) ? (mediaQ.data?.audio ?? []) : null;
   const audioOptions: Option[] = fileAudio
@@ -1651,7 +1872,66 @@ export function Player({
         hint: `${a.codec.toUpperCase()} · ${a.channels > 2 ? `${a.channels - 1}.1` : `${a.channels}.0`}`,
       }))
     : hlsInfo.audio;
+  // The languages only other sources have.
+  const huntedLang = audioHunt?.lang ?? null;
+  const fileTracks = mediaQ.data?.audio;
+  const otherAudios: Option[] = useMemo(() => {
+    const original = request.originalLanguage;
+    const here = (fileTracks ?? []).flatMap((a) => (a.lang ? [a.lang] : []));
+    const left = (ranked ?? []).filter((s) => isPlayable(s) && !tried.has(s.href));
+    return otherAudioLangs(
+      left,
+      here.length ? here : current ? audioLangsOf(current, original) : [],
+      original,
+      [...priorityLanguages(lang), original ?? 'en'],
+    ).map((l) => {
+      // The source it would open: how good it is, and how many people share it.
+      const info = audioCandidates(left, l, original)[0]?.info;
+      return {
+        id: `${OTHER_AUDIO}${l}`,
+        label: languageName(l, lang),
+        hint:
+          huntedLang === l
+            ? t('player.audioLooking')
+            : [
+                t('player.audioOtherSource'),
+                info?.res ? (info.res === 2160 ? '4K' : `${info.res}p`) : null,
+                info?.cached ? '⚡' : info && info.seeders !== null ? `👤 ${info.seeders}` : null,
+              ]
+                .filter(Boolean)
+                .join(' · '),
+      };
+    });
+  }, [fileTracks, ranked, tried, current, request.originalLanguage, lang, huntedLang, t]);
+  /** Offered while a language other than the film's own is playing, or already preferred. */
+  const playingLang = fileAudio?.[audioIdx]?.lang ?? wantedAudio;
+  const dubLang = wantedAudioOf(
+    { lang: playingLang ?? null, index: audioIdx },
+    request.originalLanguage,
+  );
+  const preferLang = hunting ? null : (dubLang ?? (prefs.audioLang || null));
   const chooseAudio = (id: string) => {
+    if (!current) return;
+    // The order of the sources follows the audio chosen: this one stays until told otherwise.
+    setChosen(current.href);
+    if (id.startsWith(OTHER_AUDIO)) {
+      const wanted = id.slice(OTHER_AUDIO.length);
+      if (audioHunt?.lang === wanted) return;
+      const el = video.current;
+      const at = el && verifiedRef.current ? el.currentTime : startAtRef.current;
+      setAudioHunt({
+        lang: wanted,
+        href: null,
+        done: [],
+        back: audioHunt?.back.href ? audioHunt.back : { href: current.href, pick: audioPick, at },
+      });
+      setNoPreferred(false);
+      setAudioPick({ lang: wanted, index: -1 });
+      setNotice(t('player.audioLookingFor', { lang: languageName(wanted, lang) }));
+      return;
+    }
+    setAudioHunt(null);
+    setNoPreferred(false);
     const index = Number(id);
     if (!fileAudio) {
       if (hlsRef.current) hlsRef.current.audioTrack = index;
@@ -1663,7 +1943,77 @@ export function Player({
     const pick = { lang: fileAudio[index]?.lang ?? null, index };
     setAudioPick(pick);
     saveAudioPick(titleKey, pick);
+    // Subtitles the other track could not confirm are measured again on this one.
+    if (!audioTiming && index !== audioIdx) {
+      askedStretches.current.clear();
+      otherFilesFor.current = null;
+      void queryClient.resetQueries({ queryKey: ['subtitle-sync-quick', serverUrl, baseSrc] });
+      void queryClient.resetQueries({ queryKey: ['subtitle-sync', serverUrl, baseSrc] });
+    }
   };
+  // Going through the sources said to have the audio chosen, until one really has it.
+  useEffect(() => {
+    if (!audioHunt || !ranked) return;
+    const step = () => {
+      const { lang: wanted, href, done, back } = audioHunt;
+      if (href) {
+        const here = current?.href === href;
+        const found = tried.has(href)
+          ? false
+          : here && mediaQ.data
+            ? fileSpeaks(mediaQ.data, wanted)
+            : // A file nobody can look into: its description is believed once it plays.
+              here && startedFor === href && !mediaQ.isFetching
+              ? true
+              : null;
+        if (found === null) return;
+        mark(`audio ${wanted}: ${found ? 'found' : 'not in this source'}`);
+        if (found) {
+          saveAudioPick(titleKey, { lang: wanted, index: -1 });
+          setAudioHunt(null);
+          setNotice(null);
+          return;
+        }
+      }
+      const asked = back.href !== null;
+      const next =
+        done.length < (asked ? MAX_AUDIO_TRIES : MAX_PREFERRED_TRIES)
+          ? audioCandidates(ranked, wanted, request.originalLanguage).find(
+              (s) =>
+                (asked || dependable(s)) &&
+                !tried.has(s.href) &&
+                !done.includes(s.href) &&
+                s.href !== back.href,
+            )
+          : undefined;
+      const to = next ? next.href : back.href;
+      if (to && to !== current?.href) pendingSeek.current = back.at;
+      if (next) {
+        setAudioHunt({ ...audioHunt, href: next.href, done: [...done, next.href] });
+        setChosen(next.href);
+      } else {
+        setAudioHunt(null);
+        setAudioPick(back.pick);
+        setChosen(back.href);
+        if (asked) setNotice(t('player.audioNotFound', { lang: languageName(wanted, lang) }));
+        else setNoPreferred(true);
+      }
+    };
+    const id = setTimeout(step);
+    return () => clearTimeout(id);
+  }, [
+    audioHunt,
+    ranked,
+    current?.href,
+    tried,
+    mediaQ.data,
+    mediaQ.isFetching,
+    startedFor,
+    titleKey,
+    request.originalLanguage,
+    lang,
+    t,
+  ]);
 
   const chooseSubtitle = (id: string | null) => {
     setSubtitleChoice(id);
@@ -1719,15 +2069,15 @@ export function Player({
     const of = `${baseSrc}|${activeSub}`;
     if (otherFilesFor.current === of) return;
     otherFilesFor.current = of;
-    const others = subtitleUrls.filter(
-      (u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u),
-    );
+    const others = subtitleUrls
+      .filter((u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u))
+      .filter(otherTimes);
     if (!others.length) return;
     const ctrl = new AbortController();
     const at = convert ? undefined : quickAt.current;
     void (async () => {
       for (const url of others) {
-        const file = await queryClient.fetchQuery(subtitleFile(url)).catch(() => null);
+        const file = await queryClient.fetchQuery(subtitleFile(originalUrl(url))).catch(() => null);
         if (ctrl.signal.aborted) return;
         if (!file?.complete || file.cues.length < 10) continue;
         const fit = await syncToAudio(
@@ -1746,10 +2096,7 @@ export function Player({
         if (ctrl.signal.aborted) return;
         if (fit && fit.confidence >= 0.5) {
           mark('subtitle sync: the file on screen fits nowhere, another one fits the audio');
-          queryClient.setQueryData(
-            ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, url, convert],
-            fit,
-          );
+          queryClient.setQueryData(['subtitle-sync-quick', serverUrl, baseSrc, url, convert], fit);
           pickedSub.current = url;
           setSkippedSubs((prev) => new Set(prev).add(activeSub));
           return;
@@ -1782,7 +2129,7 @@ export function Player({
     setSyncBusy(true);
     setSyncAskedFor(`${baseSrc}|${activeSub}`);
     setNotice(t('player.syncing'));
-    const quickKey = ['subtitle-sync-quick', serverUrl, baseSrc, audioIdx, activeSub, convert];
+    const quickKey = ['subtitle-sync-quick', serverUrl, baseSrc, activeSub, convert];
     const fullKey = ['subtitle-sync', serverUrl, baseSrc, activeSub];
     const good = (r: AudioSync | null): r is AudioSync => Boolean(r && r.confidence >= 0.5);
     /** The app's server may be starting again: one more try after a moment. */
@@ -1971,6 +2318,7 @@ export function Player({
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.closest('input, textarea, select')) return;
+      if (casting) return; // the panel's own buttons
       const el = video.current;
       const keys: Record<string, () => void> = {
         ' ': togglePlay,
@@ -2002,6 +2350,7 @@ export function Player({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   }, [
+    casting,
     togglePlay,
     seekBy,
     toggleFullscreen,
@@ -2446,6 +2795,21 @@ export function Player({
         </button>
       )}
 
+      {casting && (
+        <CastPanel
+          tv={tv}
+          title={request.title}
+          subtitle={subtitle}
+          onStop={stopCast}
+          onSubtitles={() => setMenu(menu ? null : 'subtitles')}
+          onNext={next ? goNext : undefined}
+          countdown={countdown}
+          onlyTorrents={
+            Boolean(ranked) && !tvSources(ranked!, currentHref, getBanned(titleKey)).length
+          }
+        />
+      )}
+
       {/* Subtitles */}
       {cueText && (
         <div
@@ -2610,6 +2974,8 @@ export function Player({
             <p className="truncate text-lg font-semibold sm:text-xl">{request.title}</p>
             {subtitle && <p className="text-sm text-white/70">{subtitle}</p>}
           </div>
+          <div className="flex-1" />
+          <CtrlButton icon="tv" label={t('cast.button')} onClick={openCast} />
         </div>
       )}
 
@@ -2655,7 +3021,7 @@ export function Player({
           )}
           <PcButton
             icon="cc"
-            label={t('player.subtitles')}
+            label={t('player.tracks')}
             on={Boolean(subtitleId)}
             onClick={() => {
               episodes.close();
@@ -2676,6 +3042,7 @@ export function Player({
             on={prefs.videoFit !== 'fit'}
             onClick={nextFit}
           />
+          <PcButton icon="tv" label={t('cast.button')} onClick={openCast} />
           <PcButton
             icon="settings"
             label={t('player.settings')}
@@ -2807,7 +3174,7 @@ export function Player({
             )}
             <CtrlButton
               icon="cc"
-              label={t('player.subtitles')}
+              label={t('player.tracks')}
               onClick={() => {
                 episodes.close();
                 setMenu(menu === 'subtitles' ? null : 'subtitles');
@@ -2860,38 +3227,64 @@ export function Player({
         />
       )}
       {menu && ranked && (
-        <SettingsMenu
-          page={menu}
-          onPage={setMenu}
-          audios={audioOptions}
-          audioId={fileAudio ? String(audioIdx) : hlsInfo.audioId}
-          onAudio={chooseAudio}
-          subtitles={subtitleOptions}
-          subtitleId={subtitleId}
-          onSubtitle={chooseSubtitle}
-          subtitleStatus={subtitleStatus}
-          onSubtitleNext={activeSub && subtitleUrls.length > 1 ? nextSubtitle : undefined}
-          subtitleSize={prefs.subtitleSize}
-          onSubtitleSize={(s) => setPrefs({ subtitleSize: s })}
-          subtitleBackground={prefs.subtitleBackground}
-          onSubtitleBackground={(v) => setPrefs({ subtitleBackground: v })}
-          subtitleDelay={subtitleDelay}
-          onSubtitleDelay={setSubtitleDelay}
-          subtitleSpeed={activeSub ? subtitleSpeed : null}
-          subtitleAutoSpeed={autoSpeedLabel}
-          onSubtitleSpeed={(speed) => setSpeedPick({ url: activeSub, speed })}
-          onReport={(problem) => void fixProblem(problem)}
-          qualities={hlsInfo.levels}
-          qualityId={hlsInfo.levelId}
-          onQuality={(id) => {
-            if (!hlsRef.current) return;
-            hlsRef.current.currentLevel = id === 'auto' ? -1 : Number(id);
-            setHlsInfo((h) => ({ ...h, levelId: id }));
-          }}
-          rate={rate}
-          onRate={(r) => video.current && (video.current.playbackRate = r)}
-          // On a computer these two are here, not among the buttons: they are rarely changed.
-        />
+        // Over the panel of the television, when that is open; a press outside closes it.
+        <div
+          className={casting ? 'absolute inset-0 z-[76]' : 'contents'}
+          onClick={() => setMenu(null)}
+        >
+          <SettingsMenu
+            page={menu}
+            onPage={setMenu}
+            audios={audioOptions}
+            otherAudios={otherAudios}
+            preferAudio={
+              preferLang
+                ? {
+                    label: t('player.audioPrefer', { lang: languageName(preferLang, lang) }),
+                    on:
+                      Boolean(prefs.audioLang) &&
+                      baseLang(prefs.audioLang) === baseLang(preferLang),
+                  }
+                : null
+            }
+            onPreferAudio={(on) =>
+              setPrefs({ audioLang: on && preferLang ? baseLang(preferLang) : '' })
+            }
+            audioId={
+              audioHunt
+                ? `${OTHER_AUDIO}${audioHunt.lang}`
+                : fileAudio
+                  ? String(audioIdx)
+                  : hlsInfo.audioId
+            }
+            onAudio={chooseAudio}
+            subtitles={subtitleOptions}
+            subtitleId={subtitleId}
+            onSubtitle={chooseSubtitle}
+            subtitleStatus={subtitleStatus}
+            onSubtitleNext={activeSub && subtitleUrls.length > 1 ? nextSubtitle : undefined}
+            subtitleSize={prefs.subtitleSize}
+            onSubtitleSize={(s) => setPrefs({ subtitleSize: s })}
+            subtitleBackground={prefs.subtitleBackground}
+            onSubtitleBackground={(v) => setPrefs({ subtitleBackground: v })}
+            subtitleDelay={subtitleDelay}
+            onSubtitleDelay={setSubtitleDelay}
+            subtitleSpeed={activeSub ? subtitleSpeed : null}
+            subtitleAutoSpeed={autoSpeedLabel}
+            onSubtitleSpeed={(speed) => setSpeedPick({ url: activeSub, speed })}
+            onReport={(problem) => void fixProblem(problem)}
+            qualities={hlsInfo.levels}
+            qualityId={hlsInfo.levelId}
+            onQuality={(id) => {
+              if (!hlsRef.current) return;
+              hlsRef.current.currentLevel = id === 'auto' ? -1 : Number(id);
+              setHlsInfo((h) => ({ ...h, levelId: id }));
+            }}
+            rate={rate}
+            onRate={(r) => video.current && (video.current.playbackRate = r)}
+            // On a computer these two are here, not among the buttons: they are rarely changed.
+          />
+        </div>
       )}
       {/* Searching and reading go on silently (the settings menu says how they are doing);
           only a language picked by hand that has no working file is said over the video. */}

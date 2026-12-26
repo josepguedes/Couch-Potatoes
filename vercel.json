@@ -7,7 +7,10 @@
     { "path": "/api/refresh-addons", "schedule": "0 4 * * *" },
     { "path": "/api/refresh-addons", "schedule": "0 16 * * *" }
   ],
-  "rewrites": [{ "source": "/((?!api/|assets/|ffmpeg/|icons/).*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/tv", "destination": "/tv.html" },
+    { "source": "/((?!api/|assets/|ffmpeg/|icons/).*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/ffmpeg/(.*)",

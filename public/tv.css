@@ -1,0 +1,259 @@
+/* Plain CSS: a television's browser can be many years old. */
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+html,
+body {
+  height: 100%;
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  font-family: Arial, Helvetica, sans-serif;
+}
+.film {
+  cursor: none;
+}
+#video {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+}
+#home {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  padding-top: 14vh;
+  text-align: center;
+  background: #0b0d12;
+}
+#home h1 {
+  color: #f5b544;
+  font-size: 6vh;
+}
+#help {
+  margin: 4vh auto 0;
+  max-width: 60%;
+  font-size: 3.4vh;
+  line-height: 1.5;
+  color: #c9ccd4;
+}
+#code {
+  margin: 4vh 0;
+  font-size: 15vh;
+  font-weight: bold;
+  letter-spacing: 0.08em;
+}
+#start {
+  padding: 2vh 5vh;
+  border: 0.5vh solid #fff;
+  border-radius: 6vh;
+  background: #f5b544;
+  color: #0b0d12;
+  font-size: 3.6vh;
+  font-weight: bold;
+}
+#status {
+  margin-top: 3vh;
+  font-size: 3vh;
+  color: #c9ccd4;
+}
+#line {
+  position: fixed;
+  right: 8%;
+  bottom: 7vh;
+  left: 8%;
+  text-align: center;
+  white-space: pre-line;
+  font-size: 5.2vh;
+  font-weight: bold;
+  line-height: 1.3;
+  text-shadow:
+    0 0 6px #000,
+    0 3px 6px #000,
+    0 0 3px #000;
+}
+#bar {
+  display: none;
+  position: fixed;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: 4vh 5vw;
+  background: rgba(0, 0, 0, 0.65);
+  font-size: 3.4vh;
+}
+#bar span {
+  float: right;
+}
+#bar i {
+  display: block;
+  clear: both;
+  height: 1vh;
+  margin-top: 2vh;
+  border-radius: 1vh;
+  background: rgba(255, 255, 255, 0.25);
+}
+#bar u {
+  display: block;
+  width: 0;
+  height: 100%;
+  border-radius: 1vh;
+  background: #f5b544;
+}
+
+/* The app between films. Sizes follow the height, so every television shows the same. */
+#page {
+  display: none;
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #0b0d12;
+}
+#page-image {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 75%;
+  height: 80%;
+  background-position: center top;
+  background-size: cover;
+}
+#page-image::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: -1px;
+  left: -1px;
+  background:
+    linear-gradient(to right, #0b0d12, rgba(11, 13, 18, 0.2)),
+    linear-gradient(to top, #0b0d12, rgba(11, 13, 18, 0) 60%);
+}
+#scroll {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  padding: 5vh 5vw 12vh;
+  transition: transform 0.25s ease-out;
+}
+#page-title {
+  color: #f5b544;
+  font-size: 5vh;
+}
+.title #page-title {
+  max-width: 60%;
+  padding-top: 12vh;
+  color: #fff;
+  font-size: 8vh;
+}
+#page-meta {
+  margin-top: 1.5vh;
+  font-size: 3vh;
+  color: #c9ccd4;
+}
+#page-about {
+  max-width: 52%;
+  max-height: 20vh;
+  margin-top: 1.5vh;
+  overflow: hidden;
+  font-size: 2.8vh;
+  line-height: 1.4;
+}
+#rows section {
+  margin-top: 4vh;
+}
+#rows h2 {
+  margin-bottom: 1.5vh;
+  font-size: 3.4vh;
+}
+.line {
+  white-space: nowrap;
+  transition: transform 0.25s ease-out;
+}
+.item {
+  display: inline-block;
+  margin-right: 1.8vh;
+  vertical-align: top;
+  opacity: 0.8;
+  cursor: pointer;
+  transition: transform 0.15s ease-out;
+}
+.poster .item {
+  width: 24vh;
+}
+.wide .item {
+  width: 44vh;
+}
+.pic {
+  position: relative;
+  height: 36vh;
+  overflow: hidden;
+  border: 0.5vh solid transparent;
+  border-radius: 1.6vh;
+  background: #1c2029 center / cover no-repeat border-box;
+}
+.wide .pic {
+  height: 25vh;
+}
+.pic i {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 0.9vh;
+  background: #f5b544;
+}
+.item p {
+  margin-top: 1vh;
+  overflow: hidden;
+  font-size: 2.4vh;
+  text-overflow: ellipsis;
+}
+.item small {
+  font-size: 2.1vh;
+  color: #c9ccd4;
+}
+.button .item {
+  padding: 1.6vh 3.6vh;
+  border-radius: 6vh;
+  background: rgba(255, 255, 255, 0.16);
+}
+.button .item p {
+  margin: 0;
+  font-size: 3vh;
+  font-weight: bold;
+}
+.button .on {
+  color: #f5b544;
+}
+.lit {
+  opacity: 1;
+  transform: scale(1.05);
+}
+.lit .pic {
+  border-color: #fff;
+}
+.button .lit {
+  background: #fff;
+  color: #0b0d12;
+}
+#toast {
+  display: none;
+  position: fixed;
+  right: 5vw;
+  bottom: 5vh;
+  padding: 1.6vh 3vh;
+  border-radius: 4vh;
+  background: #f5b544;
+  color: #0b0d12;
+  font-size: 2.8vh;
+  font-weight: bold;
+}

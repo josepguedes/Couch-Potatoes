@@ -2,6 +2,7 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { NavIcon, type NavIconName } from '@/components/NavIcons';
 import { PotatoLogo } from '@/components/PotatoLogo';
 import { ProfileMenu } from '@/components/ProfileMenu';
+import { TvButton } from '@/features/cast/TvButton';
 import { ChristmasLights } from '@/features/christmas/ChristmasLights';
 import { Icon } from '@/features/player/icons';
 import type { MessageKey } from '@/i18n/en';
@@ -56,6 +57,7 @@ export function PhoneHeader() {
             </button>
           )}
           <div className="ml-auto flex items-center gap-1">
+            <TvButton className={round} />
             {pathname !== '/search' && (
               <Link to="/search" aria-label={t('nav.search')} className={round}>
                 <NavIcon name="search" className="size-6" />

@@ -5,6 +5,7 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { TvButton } from '@/features/cast/TvButton';
 import { SideIcon, SideName } from './SideIcon';
 import { useViewers } from '@/features/viewers/context';
 import { ViewerAvatar } from '@/features/viewers/ViewerAvatar';
@@ -25,7 +26,10 @@ export function PcSidebar({ items }: { items: NavEntry[] }) {
     <>
       <header className="flex h-20 items-center justify-between px-4 md:hidden">
         <Logo />
-        <ProfileMenu />
+        <div className="flex items-center gap-2">
+          <TvButton className="grid size-10 place-items-center rounded-full" />
+          <ProfileMenu />
+        </div>
       </header>
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-18 flex-col items-center justify-between py-5 md:flex">
         {/* No colour and no edge: what is behind just goes out of focus, less and less. */}
@@ -64,6 +68,7 @@ export function PcSidebar({ items }: { items: NavEntry[] }) {
       </aside>
       {/* The account, level with the search. */}
       <div className="fixed top-5 right-4 z-40 hidden h-10 items-center md:flex lg:right-10">
+        <TvButton className="hover:bg-text/10 mr-2 grid size-10 place-items-center rounded-full transition-colors" />
         <ProfileMenu corner />
       </div>
     </>

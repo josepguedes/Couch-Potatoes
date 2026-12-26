@@ -5,7 +5,7 @@
  */
 import type { AddonStream, StreamSubtitle } from '@/features/addons/stremio';
 import { parseRelease, scoreSubtitle } from './subtitleMatch';
-import { normalizeLang } from './subtitles';
+import { audioLangsOf, baseLang, sourcesSpeaking } from './audioSources';
 
 export type StreamInfo = {
   /** Vertical resolution; 0 when unknown. */
@@ -57,7 +57,12 @@ export function fingerprintOf(
     group: (group ?? provider ?? null)?.toLowerCase() ?? null,
   };
 }
-export type RankedStream = Candidate & { info: StreamInfo; score: number };
+export type RankedStream = Candidate & {
+  info: StreamInfo;
+  score: number;
+  /** The score whatever its audio language: what compares the sources of one language. */
+  plainScore: number;
+};
 
 export type RankContext = {
   /** Estimated download speed in Mbit/s. */
@@ -82,10 +87,16 @@ export type RankContext = {
   wantedLang?: string | null;
   /** Subtitles the addons listed for the title (to see which source they were made for). */
   subtitles?: StreamSubtitle[];
+  /** Audio language the viewer chose for the title, when it isn't the film's own. */
+  wantedAudio?: string | null;
   /** Movies: its release year and names, to leave out another film's release. */
   year?: number | null;
   names?: string[];
 };
+
+/** Said to have the audio the viewer chose (see audioSources.ts). */
+const speaksWanted = (s: Candidate, ctx: RankContext) =>
+  Boolean(ctx.wantedAudio) && audioLangsOf(s).includes(baseLang(ctx.wantedAudio!));
 
 const has = (re: RegExp, text: string) => re.test(text);
 
@@ -197,6 +208,9 @@ export function maxResolutionFor(mbps: number): number {
 
 const RES_POINTS: Record<number, number> = { 2160: 110, 1080: 100, 720: 60, 480: 25, 0: 45 };
 
+const audioScore = (s: Candidate, info: StreamInfo, ctx: RankContext) =>
+  speaksWanted(s, ctx) ? 500 : info.dubbed ? -450 : 0;
+
 /** Higher is better; below EXCLUDED means "don't auto-play this". */
 export const EXCLUDED = -1000;
 
@@ -246,7 +260,8 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
   // Source quality.
   if (info.lowQualitySource) score -= 500;
   // The film's own audio, not a dub: only used when nothing in the original is left.
-  if (info.dubbed) score -= 450;
+  // Unless the viewer asked for one: then those that have it lead.
+  score += audioScore(s, info, ctx);
   if (info.remux) score -= 120; // huge bitrate
 
   // Bitrate vs connection.
@@ -274,7 +289,8 @@ export function scoreStream(s: Candidate, info: StreamInfo, ctx: RankContext): n
  * only chooses among these, so a much-shared file that would play badly never wins.
  */
 export function playsWell(s: Candidate, info: StreamInfo, ctx: RankContext): boolean {
-  if (info.lowQualitySource || info.dubbed || info.remux || info.hdr || info.av1) return false;
+  if (info.dubbed && !speaksWanted(s, ctx)) return false;
+  if (info.lowQualitySource || info.remux || info.hdr || info.av1) return false;
   if (info.undecodableAudio || (info.surroundAudio && !ctx.canPlaySurround)) return false;
   if (info.hevc && !ctx.canPlayHevc) return false;
   if (s.notWebReady && !ctx.serverAvailable) return false;
@@ -288,8 +304,6 @@ export function playsWell(s: Candidate, info: StreamInfo, ctx: RankContext): boo
   }
   return true;
 }
-
-const baseLang = (code: string) => normalizeLang(code).split('-')[0];
 
 /** The name of the release a stream is (Torrentio puts it on the first line). */
 const releaseOf = (s: Candidate) => s.filename ?? (s.title ?? '').split('\n')[0] ?? '';
@@ -371,27 +385,34 @@ export function rankStreams(streams: Candidate[], ctx: RankContext): RankedStrea
       const info = parseStreamInfo(s);
       const score = scoreStream(s, info, ctx);
       const good = score > EXCLUDED && playsWell(s, info, ctx) && !wrongFilm(s, ctx);
-      return {
-        stream: { ...s, info, score },
-        order: good
-          ? [
-              1,
-              continuity(s, info, ctx),
-              s.kind === 'direct' ? 1 : 0,
-              info.cached ? 1 : 0,
-              // A torrent hardly anyone shares takes ages to start and stalls: no picture
-              // quality makes up for it.
-              s.kind === 'torrent' && info.seeders !== null && info.seeders < 5 ? 0 : 1,
-              // Popularity never costs picture quality (unnamed counts as 720p). Full HD and
-              // 4K count the same: past 1080p what people use matters more.
-              Math.min(info.res || 720, 1080),
-              // Its own subtitles in the viewer's language, in sync, before popularity.
-              fitOf(s, wantedSubs, ctx, fits),
-              info.seeders ?? -1,
-              score,
-            ]
-          : [0, score],
-      };
+      // The viewer's audio before anything else, as long as the source isn't a bad one.
+      const heard =
+        speaksWanted(s, ctx) &&
+        score > 0 &&
+        !info.lowQualitySource &&
+        !isUncachedDebrid(s, info) &&
+        !(s.kind === 'torrent' && info.seeders === 0) &&
+        !wrongFilm(s, ctx);
+      const order = good
+        ? [
+            1,
+            continuity(s, info, ctx),
+            s.kind === 'direct' ? 1 : 0,
+            info.cached ? 1 : 0,
+            // A torrent hardly anyone shares takes ages to start and stalls: no picture
+            // quality makes up for it.
+            s.kind === 'torrent' && info.seeders !== null && info.seeders < 5 ? 0 : 1,
+            // Popularity never costs picture quality (unnamed counts as 720p). Full HD and
+            // 4K count the same: past 1080p what people use matters more.
+            Math.min(info.res || 720, 1080),
+            // Its own subtitles in the viewer's language, in sync, before popularity.
+            fitOf(s, wantedSubs, ctx, fits),
+            info.seeders ?? -1,
+            score,
+          ]
+        : [0, score];
+      const plainScore = score - audioScore(s, info, ctx);
+      return { stream: { ...s, info, score, plainScore }, order: [heard ? 1 : 0, ...order] };
     })
     .sort((a, b) => {
       for (let i = 0; i < Math.max(a.order.length, b.order.length); i++) {
@@ -404,6 +425,24 @@ export function rankStreams(streams: Candidate[], ctx: RankContext): RankedStrea
 }
 
 export const isPlayable = (s: RankedStream) => s.score > EXCLUDED;
+
+/** The sources to open for audio in `lang`, best first. The same order whatever is playing. */
+export const audioCandidates = (
+  ranked: RankedStream[],
+  lang: string,
+  original?: string | null,
+): RankedStream[] =>
+  sourcesSpeaking(
+    ranked.filter(isPlayable).sort((a, b) => b.plainScore - a.plainScore),
+    lang,
+    original,
+  );
+
+/** Good enough to open without being asked to: not a cam, and with people to get it from. */
+export const dependable = (s: RankedStream) =>
+  !s.info.lowQualitySource &&
+  !isUncachedDebrid(s, s.info) &&
+  (s.info.cached || s.info.seeders === null || s.info.seeders >= 3);
 
 /** Short human label: "1080p · H.264 · 2.1 GB". */
 export function streamLabel(info: StreamInfo): string {

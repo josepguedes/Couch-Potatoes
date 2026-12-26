@@ -14,6 +14,7 @@ const API_ROUTES: [RegExp, string][] = [
   [/^\/api\/subtitles$/, '/api/subtitles.ts'],
   [/^\/api\/notify$/, '/api/notify.ts'],
   [/^\/api\/resolve$/, '/api/resolve.ts'],
+  [/^\/api\/tv$/, '/api/tv.ts'],
 ];
 
 /**
@@ -30,6 +31,7 @@ function vercelApiDev(): Plugin {
 
       server.middlewares.use(async (req: IncomingMessage, res: ServerResponse, next) => {
         const url = new URL(req.url ?? '/', 'http://localhost');
+        if (url.pathname === '/tv') req.url = '/tv.html'; // as vercel.json does
         const file = API_ROUTES.find(([re]) => re.test(url.pathname))?.[1];
         if (!file) return next();
         try {

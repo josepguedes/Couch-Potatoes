@@ -153,11 +153,11 @@ const LANGUAGES = {
   include_video_language: 'pt,en,null',
   ...(onPhone ? {} : { include_image_language: 'pt,en' }),
 };
-const MOVIE_PARAMS = {
+export const MOVIE_PARAMS = {
   append_to_response: `credits,videos,recommendations,release_dates,external_ids${LOGOS}`,
   ...LANGUAGES,
 };
-const TV_PARAMS = {
+export const TV_PARAMS = {
   append_to_response: `aggregate_credits,videos,recommendations,content_ratings,external_ids${LOGOS}`,
   ...LANGUAGES,
 };

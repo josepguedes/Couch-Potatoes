@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { PlayerContext, type PlayRequest } from './context';
 import { piece } from '@/lib/chunks';
+import { isConnected, stopOnTv, useTv } from '@/features/cast/tv';
 import { setWatching } from '@/features/online/live';
 import { pictureName } from '@/features/online/online';
 import { ReleaseGate } from './ReleaseGate';
@@ -8,6 +9,9 @@ import { StreamGate } from './StreamGate';
 
 // The player (and hls.js) only downloads the first time someone presses Play.
 const Player = lazy(piece(() => import('./Player').then((m) => ({ default: m.Player }))));
+
+/** What the television shows between films, only fetched once there is one. */
+const TvPages = lazy(piece(() => import('@/features/cast/TvPages')));
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<PlayRequest | null>(null);
@@ -23,6 +27,10 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     document.documentElement.classList.toggle('cp-playing', playing);
     return () => document.documentElement.classList.remove('cp-playing');
+  }, [playing]);
+  const onTv = isConnected(useTv());
+  useEffect(() => {
+    if (!playing) stopOnTv();
   }, [playing]);
   // The back office shows who is watching what.
   useEffect(() => {
@@ -43,6 +51,11 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   return (
     <PlayerContext.Provider value={api}>
       {children}
+      {onTv && (
+        <Suspense fallback={null}>
+          <TvPages />
+        </Suspense>
+      )}
       {request && (
         <Suspense fallback={<div className="fixed inset-0 z-[100] bg-black" />}>
           <ReleaseGate key={session} request={request} onClose={close}>

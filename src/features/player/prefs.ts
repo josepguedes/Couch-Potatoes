@@ -13,6 +13,8 @@ export const VIDEO_FIT_CLASS: Record<VideoFit, string> = {
 export type PlayerPrefs = {
   /** Preferred subtitle language (normalised, e.g. "pt"), or "" for off. */
   subtitleLang: string;
+  /** Audio language tried first in every title ("pt"), or "" for the film's own. */
+  audioLang: string;
   subtitleSize: SubtitleSize;
   subtitleBackground: boolean;
   videoFit: VideoFit;
@@ -25,6 +27,7 @@ const KEY = 'cp.player.prefs';
 export function loadPrefs(uiLang: string): PlayerPrefs {
   const defaults: PlayerPrefs = {
     subtitleLang: uiLang === 'pt' ? 'pt' : '',
+    audioLang: '',
     subtitleSize: 'm',
     subtitleBackground: false,
     videoFit: 'fit',
