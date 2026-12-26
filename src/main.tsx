@@ -2,7 +2,7 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { SetupNeeded } from '@/components/SetupNeeded';
 import { missingEnv } from '@/lib/env';
-import { inDesktopApp, inMobileApp } from '@/lib/desktop';
+import { inDesktopApp, inMobileApp, inTvApp } from '@/lib/desktop';
 import { watchIdle } from '@/lib/idle';
 import { piece, watchForUpdate } from '@/lib/chunks';
 import { markPhone } from '@/lib/phone';
@@ -14,7 +14,13 @@ markPhone();
 if (import.meta.env.PROD) watchForUpdate();
 
 // Installable as an app on the phone (the desktop app already is one).
-if ('serviceWorker' in navigator && import.meta.env.PROD && !inDesktopApp && !inMobileApp)
+if (
+  'serviceWorker' in navigator &&
+  import.meta.env.PROD &&
+  !inDesktopApp &&
+  !inMobileApp &&
+  !inTvApp
+)
   window.addEventListener(
     'load',
     () => void navigator.serviceWorker.register('/sw.js').catch(() => {}),

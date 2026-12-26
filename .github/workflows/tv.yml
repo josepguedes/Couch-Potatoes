@@ -1,0 +1,100 @@
+name: TV app
+
+# Builds the app for televisions with Google TV / Android TV (tv/) and puts it at one address that
+# never changes: the release "tv-app". couch-potatoes.vercel.app/tv-app goes there, and so do the
+# apps already installed, which look for a newer version by themselves.
+# Push a tag like `tv-v1.0.0`. One ending in -test is built and tried, not published.
+on:
+  push:
+    tags: ['tv-v*']
+
+permissions:
+  contents: write
+
+concurrency: tv-app
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ github.ref_name }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The key every version is signed with
+        env:
+          KEYSTORE: ${{ secrets.TV_KEYSTORE }}
+          PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Add the secrets TV_KEYSTORE and TV_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)"
+            exit 1
+          fi
+          echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/tv.p12"
+          version=$(echo "$TAG" | sed -E 's/^tv-v//; s/-test$//')
+          echo "$version" | grep -qE '^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$'
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.10.2
+      - name: Build
+        working-directory: tv
+        env:
+          TV_KEYSTORE: ${{ runner.temp }}/tv.p12
+          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
+        run: |
+          gradle --no-daemon assembleRelease -PappVersion="$VERSION"
+          gradle --no-daemon assembleDebug -PappVersion="$VERSION" -Psite=http://10.0.2.2:8000/
+          cp app/build/outputs/apk/release/app-release.apk ../release.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../test.apk
+          rm -f "$RUNNER_TEMP/tv.p12"
+      - name: Check what was built
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n1)
+          "$tools/apksigner" verify --print-certs release.apk
+          "$tools/aapt2" dump badging release.apk | grep -E "^package|leanback|sdkVersion|targetSdk"
+          "$tools/aapt2" dump badging release.apk | grep -q "leanback-launchable-activity"
+      - name: A film with two audio tracks, to try the player
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
+          ffmpeg -loglevel error -f lavfi -i testsrc=size=640x360:rate=24 \
+            -f lavfi -i sine=440 -f lavfi -i sine=880 -map 0 -map 1 -map 2 -t 30 \
+            -c:v libx264 -preset ultrafast -pix_fmt yuv420p -c:a aac tv/test/film.mkv
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - name: Try it on an Android TV
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: android-tv
+          arch: x86
+          profile: tv_1080p
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash tv/test/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots
+          if-no-files-found: ignore
+      - name: Publish
+        if: ${{ !endsWith(github.ref_name, '-test') }}
+        run: |
+          mkdir out && cp release.apk out/Couch-Potatoes-TV.apk
+          IFS=. read -r a b c <<< "$VERSION"
+          printf '{"code":%d,"name":"%s","sha256":"%s"}\n' "$((10#$a * 10000 + 10#$b * 100 + 10#$c))" \
+            "$VERSION" "$(sha256sum release.apk | cut -d' ' -f1)" > out/version.json
+          cat out/version.json
+          # Never the "latest" release: that one is the desktop app's.
+          gh release view tv-app > /dev/null 2>&1 || gh release create tv-app --latest=false \
+            --title "Couch Potatoes for TV" --target "$GITHUB_SHA" \
+            --notes "The app for televisions with Google TV or Android TV. It updates itself."
+          # The app first: whoever reads the new version finds the file it is about.
+          gh release upload tv-app out/Couch-Potatoes-TV.apk --clobber
+          gh release upload tv-app out/version.json --clobber

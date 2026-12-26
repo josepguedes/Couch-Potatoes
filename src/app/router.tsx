@@ -37,6 +37,7 @@ import {
   InfoPage,
   ProfilePage,
   SearchPage,
+  TvLinkPage,
 } from './pages';
 
 export const router = createBrowserRouter([
@@ -81,6 +82,8 @@ export const router = createBrowserRouter([
           },
           // Not GuestOnly: the recovery link signs the user in before they set a new password.
           { path: 'reset-password', element: <ResetPasswordPage /> },
+          // Signs a television in, whoever is signed in here.
+          { path: 'tv-link', element: <TvLinkPage /> },
         ],
       },
       // Everything else: signed in → approved member → app layout.

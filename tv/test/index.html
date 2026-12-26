@@ -1,0 +1,44 @@
+<!doctype html>
+<!-- Opened by the app on an emulator (.github/workflows/tv.yml): the player and the remote. -->
+<html style="background: transparent">
+  <meta charset="utf-8" />
+  <body style="background: transparent; color: #f5b544; font: 40px sans-serif">
+    Test page
+    <script>
+      const say = (text) => console.log('CPTEST ' + text);
+      let step = 0;
+      window.cpKey = (key) => {
+        say('key ' + key);
+        return true;
+      };
+      document.addEventListener('keydown', (e) => say('page key ' + e.key));
+      window.cpNative = (s) => {
+        if (s.event) say('event ' + s.event + ' at ' + s.time);
+        if (step === 0 && s.event === 'error') {
+          say('BROKEN FILE REPORTED');
+          step = 1;
+          // The second audio of the file, from the fifth second.
+          CouchTV.load(location.origin + '/film.mkv', 5000, 1);
+        } else if (step === 1 && s.moving && s.time > 7 && s.duration > 25) {
+          say('PLAYS');
+          step = 2;
+          CouchTV.seek(20000);
+        } else if (step === 2 && s.time > 21) {
+          say('SEEKS');
+          step = 3;
+          CouchTV.pause();
+        } else if (step === 3 && s.paused) {
+          say('PAUSES');
+          step = 4;
+          CouchTV.play();
+        } else if (step === 4 && s.ended) {
+          say('ENDS');
+          step = 5;
+        }
+      };
+      CouchTV.ready();
+      say(navigator.userAgent);
+      CouchTV.load(location.origin + '/missing.mkv', 0, -1);
+    </script>
+  </body>
+</html>

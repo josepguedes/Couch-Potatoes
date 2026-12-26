@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Couch Potatoes</string>
+    <string name="offline">No connection. Check the internet on the TV.</string>
+    <string name="old_webview">The app is taking too long to open. In the Play Store, update “Android System WebView” and try again.</string>
+    <string name="retry">Try again</string>
+</resources>

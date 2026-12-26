@@ -1,4 +1,14 @@
-/* Plain CSS: a television's browser can be many years old. */
+/*
+ * The app on a television, with the look of the app on a computer (.pc-app in index.css).
+ * Plain CSS: a television's browser can be many years old. Sizes follow the height of the
+ * screen, so every television shows the same.
+ */
+@font-face {
+  font-family: 'Instrument Sans TV';
+  src: url('/tv-font.woff2') format('woff2');
+  font-weight: 400 700;
+  font-display: swap;
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -7,12 +17,19 @@ html,
 body {
   height: 100%;
   overflow: hidden;
-  background: #000;
-  color: #fff;
-  font-family: Arial, Helvetica, sans-serif;
+  background: #0c0a09;
+  color: #f7f2ea;
+  font-family: 'Instrument Sans TV', Arial, Helvetica, sans-serif;
 }
-.film {
+html.tv-film,
+html.tv-film body {
+  background: #000;
   cursor: none;
+}
+/* In the app of the television the film is behind the page. */
+html.tv-app.tv-film,
+html.tv-app.tv-film body {
+  background: transparent;
 }
 #video {
   position: fixed;
@@ -21,6 +38,11 @@ body {
   width: 100%;
   height: 100%;
 }
+html.tv-app #video {
+  display: none;
+}
+
+/* ── The code, to connect a phone ── */
 #home {
   position: fixed;
   top: 0;
@@ -29,7 +51,7 @@ body {
   height: 100%;
   padding-top: 14vh;
   text-align: center;
-  background: #0b0d12;
+  background: #0c0a09;
 }
 #home h1 {
   color: #f5b544;
@@ -40,7 +62,7 @@ body {
   max-width: 60%;
   font-size: 3.4vh;
   line-height: 1.5;
-  color: #c9ccd4;
+  color: #a69d92;
 }
 #code {
   margin: 4vh 0;
@@ -53,15 +75,19 @@ body {
   border: 0.5vh solid #fff;
   border-radius: 6vh;
   background: #f5b544;
-  color: #0b0d12;
-  font-size: 3.6vh;
-  font-weight: bold;
+  color: #0c0a09;
+  font:
+    bold 3.6vh 'Instrument Sans TV',
+    Arial,
+    sans-serif;
 }
 #status {
   margin-top: 3vh;
   font-size: 3vh;
-  color: #c9ccd4;
+  color: #a69d92;
 }
+
+/* ── The film ── */
 #line {
   position: fixed;
   right: 8%;
@@ -77,36 +103,198 @@ body {
     0 3px 6px #000,
     0 0 3px #000;
 }
-#bar {
-  display: none;
-  position: fixed;
-  top: 0;
-  right: 0;
-  left: 0;
-  padding: 4vh 5vw;
-  background: rgba(0, 0, 0, 0.65);
-  font-size: 3.4vh;
+/* Out of the way of the bar, and of the choices: what they change is seen at once. */
+.tv-bar #line {
+  z-index: 1;
+  bottom: 30vh;
 }
-#bar span {
-  float: right;
+.tv-panel #line {
+  z-index: 4;
+  bottom: 62vh;
 }
-#bar i {
-  display: block;
-  clear: both;
-  height: 1vh;
-  margin-top: 2vh;
+#line.size-s {
+  font-size: 4.2vh;
+}
+#line.size-l {
+  font-size: 6.4vh;
+}
+#line.size-xl {
+  font-size: 7.8vh;
+}
+#line.box:not(:empty) {
+  right: auto;
+  left: 50%;
+  max-width: 84%;
+  padding: 0.6vh 2vh;
   border-radius: 1vh;
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.75);
+  transform: translateX(-50%);
 }
-#bar u {
+#bar {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 22vh 5vw 5vh;
+  background: linear-gradient(
+    to top,
+    rgba(0, 0, 0, 0.92),
+    rgba(0, 0, 0, 0.6) 45%,
+    rgba(0, 0, 0, 0)
+  );
+  opacity: 0;
+  transition: opacity 0.25s;
+}
+.tv-bar #bar {
+  opacity: 1;
+}
+.tv-panel #bar {
+  display: none;
+}
+#title {
+  font-size: 4.4vh;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+#sub {
+  margin-top: 0.4vh;
+  font-size: 2.6vh;
+  color: rgba(247, 242, 234, 0.75);
+}
+#time {
+  display: flex;
+  align-items: center;
+  margin-top: 2.4vh;
+  font-size: 2.6vh;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+#time svg {
+  flex: none;
+  width: 5vh;
+  height: 5vh;
+  margin-right: 2vh;
+  fill: #f7f2ea;
+}
+#time i {
+  flex: 1;
+  height: 0.8vh;
+  margin: 0 2.4vh;
+  border-radius: 1vh;
+  background: rgba(247, 242, 234, 0.25);
+}
+#time u {
+  position: relative;
   display: block;
   width: 0;
   height: 100%;
   border-radius: 1vh;
   background: #f5b544;
 }
+#time u::after {
+  content: '';
+  position: absolute;
+  top: -0.7vh;
+  right: -1.1vh;
+  width: 2.2vh;
+  height: 2.2vh;
+  border-radius: 50%;
+  background: #f5b544;
+}
+#keys {
+  display: flex;
+  align-items: center;
+  margin-top: 1.8vh;
+  font-size: 2.3vh;
+  color: rgba(247, 242, 234, 0.65);
+}
+#keys svg {
+  width: 3vh;
+  height: 3vh;
+  margin-right: 1vh;
+  fill: currentColor;
+}
 
-/* The app between films. Sizes follow the height, so every television shows the same. */
+/* ── A film opening ── */
+#opening {
+  position: fixed;
+  z-index: 5;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background: #0c0a09;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.4s,
+    visibility 0.4s;
+}
+#opening.on {
+  opacity: 1;
+  visibility: visible;
+}
+#opening-name {
+  position: absolute;
+  bottom: 8vh;
+  left: 5vw;
+  max-width: 60%;
+}
+#opening-logo {
+  display: none;
+  max-width: 38vw;
+  max-height: 22vh;
+}
+#opening-title {
+  font-size: 8vh;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.05;
+}
+#opening-sub {
+  margin-top: 2vh;
+  font-size: 3vh;
+  font-weight: 500;
+  color: rgba(247, 242, 234, 0.85);
+}
+#opening-name i {
+  position: relative;
+  display: block;
+  width: 46vh;
+  height: 0.5vh;
+  margin-top: 4vh;
+  overflow: hidden;
+  border-radius: 1vh;
+  background: rgba(247, 242, 234, 0.15);
+}
+#opening-name i::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 40%;
+  height: 100%;
+  border-radius: 1vh;
+  background: #f5b544;
+}
+#opening.on i::after {
+  animation: slide 1.4s ease-in-out infinite;
+}
+#opening-text {
+  margin-top: 1.8vh;
+  font-size: 2.5vh;
+  color: rgba(247, 242, 234, 0.65);
+}
+@keyframes slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(260%);
+  }
+}
+
+/* ── The app ── */
 #page {
   display: none;
   position: fixed;
@@ -115,145 +303,821 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #0b0d12;
+  background: radial-gradient(
+      90vw 50vh at 50% -14vh,
+      rgba(245, 181, 68, 0.09),
+      rgba(245, 181, 68, 0)
+    )
+    #0c0a09;
 }
-#page-image {
+#page-image,
+#opening-image {
+  position: absolute;
+  z-index: 0;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 100%;
+  transition: opacity 0.4s;
+}
+#page-image div,
+#opening-image div {
   position: absolute;
   top: 0;
   right: 0;
-  width: 75%;
-  height: 80%;
-  background-position: center top;
-  background-size: cover;
+  bottom: 0;
+  left: 0;
+  background: center 20% / cover no-repeat;
+  opacity: 0;
+  transition: opacity 0.6s;
 }
-#page-image::after {
+#page-image .on,
+#opening-image .on {
+  opacity: 1;
+}
+/* As dark as it needs to be for the words, and gone at the bottom, where the rows are. */
+#page-image::after,
+#opening-image::after {
   content: '';
   position: absolute;
+  z-index: 1;
   top: 0;
   right: 0;
   bottom: -1px;
-  left: -1px;
+  left: 0;
   background:
-    linear-gradient(to right, #0b0d12, rgba(11, 13, 18, 0.2)),
-    linear-gradient(to top, #0b0d12, rgba(11, 13, 18, 0) 60%);
+    linear-gradient(
+      to right,
+      rgba(12, 10, 9, 0.9),
+      rgba(12, 10, 9, 0.4) 45%,
+      rgba(12, 10, 9, 0) 72%
+    ),
+    linear-gradient(to top, #0c0a09 6%, rgba(12, 10, 9, 0.8) 30%, rgba(12, 10, 9, 0) 68%);
+}
+.down #page-image {
+  opacity: 0.16;
 }
 #scroll {
   position: absolute;
   top: 0;
   right: 0;
   left: 0;
-  padding: 5vh 5vw 12vh;
-  transition: transform 0.25s ease-out;
+  padding: 7vh 0 14vh 5vw;
+  transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.36, 1);
 }
-#page-title {
-  color: #f5b544;
-  font-size: 5vh;
+.still #scroll,
+.still .line,
+.still .item,
+.still section,
+.still header {
+  transition: none !important;
 }
-.title #page-title {
-  max-width: 60%;
-  padding-top: 12vh;
-  color: #fff;
-  font-size: 8vh;
+header {
+  transition: opacity 0.2s;
 }
-#page-meta {
-  margin-top: 1.5vh;
-  font-size: 3vh;
-  color: #c9ccd4;
-}
-#page-about {
-  max-width: 52%;
-  max-height: 20vh;
-  margin-top: 1.5vh;
-  overflow: hidden;
-  font-size: 2.8vh;
-  line-height: 1.4;
+#rows {
+  position: relative;
 }
 #rows section {
-  margin-top: 4vh;
+  transition: opacity 0.2s;
+}
+.down header,
+#rows .past {
+  opacity: 0;
+}
+.enter header,
+.enter #rows {
+  animation: rise 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+.enter #rows {
+  animation-delay: 0.05s;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(2.4vh);
+  }
+}
+.sided #scroll {
+  padding-left: 14vh;
+}
+#page-title {
+  font-size: 6.4vh;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+}
+#page-logo {
+  display: none;
+  max-width: 38vw;
+  max-height: 20vh;
+  transition: opacity 0.3s;
+}
+#page-logo.dark,
+#opening-logo.dark {
+  filter: brightness(0) invert(1);
+}
+/* A title that fills the screen: its name and what it is about, low on the left. */
+.hero #page-title,
+.title #page-title {
+  max-width: 55%;
+  font-size: 9vh;
+  line-height: 1.02;
+}
+.hero header {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  height: 48vh;
+}
+.title header {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  min-height: 46vh;
+}
+.hero #page-logo,
+.title #page-logo {
+  align-self: flex-start;
+}
+#page-meta {
+  margin-top: 2.4vh;
+  font-size: 2.5vh;
+  font-weight: 500;
+  color: rgba(247, 242, 234, 0.7);
+}
+#page-meta em {
+  font-style: normal;
+  color: #f5b544;
+}
+#page-meta:empty,
+#page-about:empty,
+#page-title:empty {
+  display: none;
+}
+#page-about {
+  display: -webkit-box;
+  max-width: 82vh;
+  max-height: 12.6vh;
+  margin-top: 1.2vh;
+  overflow: hidden;
+  font-size: 2.8vh;
+  line-height: 1.5;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  color: rgba(247, 242, 234, 0.85);
+}
+.hero #page-about {
+  max-height: 8.4vh;
+  -webkit-line-clamp: 2;
+}
+
+/* The bar on the side, as in the app; with the light in it, the names are read too. */
+#side {
+  position: absolute;
+  z-index: 2;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  display: none;
+  flex-direction: column;
+  width: 11vh;
+  padding: 3vh 0 2.4vh 1.6vh;
+}
+.sided #side {
+  display: flex;
+}
+.over #side {
+  display: none;
+}
+#side::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 14vh;
+  background: linear-gradient(to right, rgba(12, 10, 9, 0.85), rgba(12, 10, 9, 0));
+}
+/* Drawn once and only shown: growing it would be work for the television. */
+#side::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 75vh;
+  background: linear-gradient(to right, #0c0a09 45%, rgba(12, 10, 9, 0));
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.beside #side::after {
+  opacity: 1;
+}
+#mark {
+  width: 6.6vh;
+  height: 6.6vh;
+  margin-left: 1vh;
+}
+#tabs {
+  margin: auto 0;
+}
+.tab {
+  display: flex;
+  align-items: center;
+  height: 7.6vh;
+  margin: 0.5vh 0;
+  border-radius: 2.4vh;
+  color: rgba(247, 242, 234, 0.8);
+  cursor: pointer;
+}
+.tab .icon {
+  flex: none;
+  width: 8.6vh;
+  height: 7.6vh;
+  padding: 1.9vh 2.4vh;
+  border-radius: 2.4vh;
+}
+.tab .face {
+  width: 5vh;
+  height: 5vh;
+  margin: 0 1.8vh;
+  padding: 0;
+  border-radius: 50%;
+  background: center / cover no-repeat;
+}
+.tab svg {
+  display: block;
+  width: 3.8vh;
+  height: 3.8vh;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab span {
+  overflow: hidden;
+  width: 0;
+  font-size: 2.8vh;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0;
+}
+.beside .tab {
+  width: 36vh;
+}
+.beside .tab span {
+  width: 25vh;
+  margin-left: 0.6vh;
+  opacity: 1;
+}
+.tab.on {
+  color: #f5b544;
+}
+.tab.on .icon:not(.face) {
+  background: rgba(247, 242, 234, 0.12);
+}
+.beside .tab.on .icon {
+  background-color: transparent;
+}
+.tab.lit {
+  background: #f7f2ea;
+  color: #0c0a09;
+}
+
+/* Rows */
+#rows section {
+  margin-top: 5.6vh;
+}
+#rows .button {
+  margin-top: 3.4vh;
+}
+#rows .small {
+  margin-top: 1.2vh;
 }
 #rows h2 {
-  margin-bottom: 1.5vh;
+  margin-bottom: 2vh;
   font-size: 3.4vh;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+#rows section:not(.button):not(.seg) h2 {
+  line-height: 1.2;
+}
+.track {
+  padding-right: 5vw;
+  /* What went past isn't seen under the bar on the side. */
+  clip-path: inset(-5vh -5vw -5vh -2vh);
 }
 .line {
+  display: inline-block;
   white-space: nowrap;
-  transition: transform 0.25s ease-out;
+  transition: transform 0.28s cubic-bezier(0.22, 0.8, 0.36, 1);
 }
 .item {
+  position: relative;
   display: inline-block;
-  margin-right: 1.8vh;
+  margin-right: 2.2vh;
   vertical-align: top;
-  opacity: 0.8;
   cursor: pointer;
-  transition: transform 0.15s ease-out;
+  transition: transform 0.18s ease-out;
 }
-.poster .item {
+.poster .item,
+.rank .pic,
+.rank .says {
   width: 24vh;
 }
-.wide .item {
-  width: 44vh;
+.wide .item,
+.scene .item {
+  width: 46vh;
+  margin-right: 2.8vh;
 }
 .pic {
   position: relative;
   height: 36vh;
   overflow: hidden;
-  border: 0.5vh solid transparent;
-  border-radius: 1.6vh;
-  background: #1c2029 center / cover no-repeat border-box;
+  border-radius: 1.8vh;
+  background: #221e1b center / cover no-repeat;
 }
-.wide .pic {
-  height: 25vh;
+.wide .pic,
+.scene .pic {
+  height: 25.9vh;
 }
-.pic i {
+/* No picture: its name is there instead. */
+.pic em {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  padding: 2vh;
+  font-size: 2.6vh;
+  font-style: normal;
+  font-weight: 600;
+  text-align: center;
+  white-space: normal;
+  color: #a69d92;
+}
+.pic u {
   position: absolute;
-  bottom: 0;
-  left: 0;
-  height: 0.9vh;
+  top: 1.2vh;
+  right: 1.2vh;
+  width: 4vh;
+  height: 4vh;
+  padding: 0.7vh;
+  border-radius: 50%;
   background: #f5b544;
+}
+.pic u svg {
+  display: block;
+  fill: none;
+  stroke: #0c0a09;
+  stroke-width: 3;
+}
+.item i {
+  display: block;
+  height: 0.6vh;
+  overflow: hidden;
+  border-radius: 1vh;
+  background: rgba(247, 242, 234, 0.28);
+}
+.item s {
+  display: block;
+  height: 100%;
+  background: #f5b544;
+}
+.wide .pic i {
+  position: absolute;
+  right: 1.8vh;
+  bottom: 1.6vh;
+  left: 1.8vh;
 }
 .item p {
-  margin-top: 1vh;
   overflow: hidden;
   font-size: 2.4vh;
+  font-weight: 600;
   text-overflow: ellipsis;
+  color: #f7f2ea;
 }
 .item small {
+  display: block;
+  overflow: hidden;
   font-size: 2.1vh;
-  color: #c9ccd4;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  color: #a69d92;
 }
-.button .item {
-  padding: 1.6vh 3.6vh;
-  border-radius: 6vh;
-  background: rgba(255, 255, 255, 0.16);
+.poster p,
+.wide p,
+.rank p {
+  margin-top: 1.5vh;
 }
-.button .item p {
-  margin: 0;
-  font-size: 3vh;
-  font-weight: bold;
+.scene .says {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 9vh 2.2vh 2vh;
+  background: linear-gradient(to top, rgba(0, 0, 0, 0.9), rgba(0, 0, 0, 0));
 }
-.button .on {
-  color: #f5b544;
+.scene p {
+  font-size: 2.8vh;
 }
+.scene small {
+  color: rgba(247, 242, 234, 0.8);
+}
+.scene i {
+  margin-top: 1.3vh;
+}
+/* The number stands on the bottom edge of the poster, a little behind it. */
+.rank .item {
+  padding-left: 13vh;
+  margin-right: 3vh;
+}
+.rank .item b {
+  position: absolute;
+  top: 13.4vh;
+  right: 24.6vh;
+  font-size: 24vh;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.09em;
+  padding-right: 0.08em;
+  background: linear-gradient(rgba(247, 242, 234, 0.75) 20%, rgba(247, 242, 234, 0.08) 88%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.rank .item:last-child:nth-child(10) {
+  padding-left: 23vh;
+}
+/* The light */
 .lit {
-  opacity: 1;
-  transform: scale(1.05);
+  z-index: 1;
+}
+#rows .lit {
+  transform: scale(1.045);
+}
+#rows .rank .lit,
+#rows .rank .item {
+  transform: none;
 }
 .lit .pic {
-  border-color: #fff;
+  box-shadow:
+    0 0 0 0.4vh #0c0a09,
+    0 0 0 0.9vh #f7f2ea;
+}
+.button .item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 10vh;
+  min-height: 7.6vh;
+  padding: 0.6vh 3.8vh;
+  border-radius: 6vh;
+  background: rgba(247, 242, 234, 0.14);
+}
+.button .line,
+.seg .line {
+  display: inline-flex;
+}
+.button .item {
+  flex: none;
+  flex-direction: row;
+}
+.button .item:not(.main) small {
+  margin-left: 1.2vh;
+}
+.button svg {
+  flex: none;
+  width: 4vh;
+  height: 4vh;
+  margin-right: 1.6vh;
+  margin-left: -0.8vh;
+  fill: #f7f2ea;
+}
+.button p {
+  font-size: 2.7vh;
+}
+.button small {
+  line-height: 1.2;
+}
+.button .on p {
+  color: #f5b544;
+}
+.button .main {
+  background: #f5b544;
+}
+.button .main p,
+.button .lit p,
+.button .lit.on p {
+  color: #0c0a09;
+}
+.button .main small {
+  color: rgba(12, 10, 9, 0.7);
+}
+.button .main svg,
+.button .lit svg {
+  fill: #0c0a09;
 }
 .button .lit {
-  background: #fff;
-  color: #0b0d12;
+  box-shadow:
+    0 0 0 0.4vh #0c0a09,
+    0 0 0 0.8vh #f7f2ea;
+}
+.button .lit:not(.main) {
+  background: #f7f2ea;
+}
+.button .lit small {
+  color: rgba(12, 10, 9, 0.7);
+}
+.small .item {
+  min-width: 7.4vh;
+  min-height: 7vh;
+  margin-right: 1.2vh;
+  padding: 0 2.2vh;
+  border-radius: 1.8vh;
+}
+/* One out of a few: the seasons */
+.seg .line {
+  padding: 0.7vh;
+  border-radius: 6vh;
+  background: rgba(247, 242, 234, 0.09);
+}
+.seg .item {
+  flex: none;
+  margin-right: 0.4vh;
+  padding: 1.4vh 3vh;
+  border-radius: 5vh;
+}
+.seg .item p {
+  font-size: 2.5vh;
+  color: rgba(247, 242, 234, 0.7);
+}
+.seg .on {
+  background: rgba(247, 242, 234, 0.16);
+}
+.seg .on p {
+  color: #f5b544;
+}
+#rows .seg .lit {
+  background: #f7f2ea;
+  transform: none;
+}
+.seg .lit p {
+  color: #0c0a09;
+}
+#rows .seg + .wide {
+  margin-top: 3vh;
+}
+
+/* On its way: the shape of what is coming */
+#ghost {
+  display: none;
+  margin-top: 5.6vh;
+  animation: wait 1.6s ease-in-out infinite alternate;
+}
+.loading #ghost {
+  display: block;
+}
+#ghost div {
+  white-space: nowrap;
+}
+#ghost i,
+#ghost b {
+  display: inline-block;
+  background: rgba(247, 242, 234, 0.08);
+}
+#ghost i {
+  width: 30vh;
+  height: 3.4vh;
+  margin-bottom: 2vh;
+  border-radius: 1vh;
+}
+#ghost b {
+  width: 24vh;
+  height: 36vh;
+  margin-right: 2.2vh;
+  border-radius: 1.8vh;
+}
+@keyframes wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+/* Who is watching */
+.who header {
+  padding-top: 14vh;
+  text-align: center;
+}
+.who #page-title {
+  font-size: 8vh;
+}
+.who #scroll {
+  padding-right: 5vw;
+}
+.who .track {
+  clip-path: none;
+  padding: 0;
+}
+.who .line {
+  display: inline-block;
+}
+.who #rows {
+  margin-top: 8vh;
+  text-align: center;
+}
+.face .item {
+  width: 24vh;
+  margin: 0 2.6vh;
+  text-align: center;
+}
+.face .pic {
+  height: 24vh;
+  border-radius: 50%;
+}
+.face .item p {
+  margin-top: 2.4vh;
+  font-size: 3vh;
+}
+
+/* Choices over the film: low on the screen, each kind on its line, and the film above. */
+#page.over {
+  background: linear-gradient(
+    to top,
+    rgba(12, 10, 9, 0.98) 30%,
+    rgba(12, 10, 9, 0.88) 48%,
+    rgba(12, 10, 9, 0) 72%
+  );
+}
+.over #page-image {
+  display: none;
+}
+.over #scroll {
+  top: auto;
+  bottom: 0;
+  padding: 0 5vw 5vh;
+  transform: none !important;
+}
+.over #page-title {
+  font-size: 4.4vh;
+}
+.over header {
+  opacity: 1;
+}
+.over #rows section {
+  display: flex;
+  align-items: center;
+  margin-top: 0.6vh;
+}
+.over #rows h2 {
+  flex: none;
+  width: 30vh;
+  margin: 0;
+  font-size: 2.6vh;
+  color: rgba(247, 242, 234, 0.7);
+}
+.over .track {
+  clip-path: none;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 1.2vh 1.6vh;
+}
+.over .item {
+  min-height: 6.2vh;
+  margin-right: 1.6vh;
+  padding: 0.4vh 3vh;
+}
+.over .item p {
+  font-size: 2.5vh;
 }
 #toast {
-  display: none;
   position: fixed;
-  right: 5vw;
+  z-index: 6;
   bottom: 5vh;
-  padding: 1.6vh 3vh;
+  left: 50%;
+  max-width: 70%;
+  padding: 1.9vh 3.6vh;
   border-radius: 4vh;
-  background: #f5b544;
-  color: #0b0d12;
-  font-size: 2.8vh;
-  font-weight: bold;
+  background: rgba(34, 30, 27, 0.97);
+  box-shadow:
+    inset 0 0 0 1px rgba(247, 242, 234, 0.12),
+    0 2vh 6vh rgba(0, 0, 0, 0.6);
+  color: #f7f2ea;
+  font-size: 2.7vh;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0;
+  transform: translate(-50%, 2vh);
+  transition:
+    opacity 0.2s,
+    transform 0.2s;
+}
+#toast.on {
+  opacity: 1;
+  transform: translate(-50%, 0);
+}
+
+/* ── Signing in, in the app of the television ── */
+#tv-login {
+  position: fixed;
+  top: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: radial-gradient(80vw 60vh at 50% 0, rgba(245, 181, 68, 0.12), transparent) #0c0a09;
+  text-align: center;
+}
+#tv-login svg {
+  width: 14vh;
+  height: 14vh;
+}
+#tv-login h1 {
+  margin: 2vh 0 4vh;
+  font-size: 5.4vh;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+#tv-login p {
+  max-width: 70vh;
+  margin-bottom: 2.4vh;
+  font-size: 2.6vh;
+  line-height: 1.5;
+  color: #a69d92;
+}
+#tv-login p[role='alert'] {
+  color: #f26d6d;
+}
+#tv-login form {
+  display: flex;
+  flex-direction: column;
+  width: 70vh;
+}
+#tv-login input,
+#tv-login button {
+  height: 8vh;
+  margin-bottom: 2vh;
+  padding: 0 3vh;
+  border: 0.4vh solid transparent;
+  border-radius: 2.4vh;
+  outline: none;
+  font:
+    500 2.8vh 'Instrument Sans TV',
+    Arial,
+    sans-serif;
+}
+#tv-login input {
+  background: rgba(247, 242, 234, 0.08);
+  color: #f7f2ea;
+}
+#tv-login button {
+  border-radius: 5vh;
+  background: rgba(247, 242, 234, 0.14);
+  color: #f7f2ea;
+}
+#tv-login input:focus {
+  border-color: #f5b544;
+}
+#tv-login button.lit,
+#tv-login button:focus {
+  background: #f7f2ea;
+  color: #0c0a09;
+}
+#root {
+  height: 100%;
+}
+/* The pages are drawn: what makes them (the app itself) is behind, unseen. */
+html.tv-on #root {
+  display: none;
+}
+#tv-login .tv-pair {
+  display: flex;
+  align-items: center;
+  text-align: left;
+}
+#tv-login .tv-qr {
+  flex: none;
+  width: 44vh;
+  height: 44vh;
+  margin-right: 7vh;
+  border-radius: 3vh;
+  background: #fff;
+}
+#tv-login b {
+  color: #f7f2ea;
+}
+#tv-login strong {
+  display: block;
+  margin: 1vh 0 4vh;
+  font-size: 8vh;
+  font-weight: 700;
+  letter-spacing: 0.06em;
 }

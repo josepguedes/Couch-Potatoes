@@ -88,7 +88,7 @@ self.addEventListener('fetch', (event) => {
   }
   if (url.pathname.startsWith('/api/')) return;
   // The television's page is not the app: it must never become its saved shell.
-  if (/^\/tv(\.\w+)?$/.test(url.pathname)) return;
+  if (/^\/tv(-\w+)?(\.\w+)?$/.test(url.pathname)) return;
 
   // Pages: the network first (always the latest), the saved shell when offline.
   if (req.mode === 'navigate') {

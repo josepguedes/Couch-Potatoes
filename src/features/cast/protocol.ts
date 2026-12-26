@@ -7,13 +7,15 @@
 import type { Cue, Timing } from '@/features/player/subtitles';
 
 /** No letters or numbers that look alike on a screen across the room. */
-const ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
+export const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTVWXYZ23456789';
 export const CODE_LENGTH = 8;
 
 /** The code as typed (spaces, dash, small letters) → as made; null when it can't be one. */
 export function readCode(typed: string): string | null {
   const code = typed.toUpperCase().replace(/[\s-]/g, '');
-  return code.length === CODE_LENGTH && [...code].every((c) => ALPHABET.includes(c)) ? code : null;
+  return code.length === CODE_LENGTH && [...code].every((c) => CODE_ALPHABET.includes(c))
+    ? code
+    : null;
 }
 
 export type Secret = { topic: string; key: CryptoKey };
@@ -106,15 +108,67 @@ export type TvItem = {
   text: string;
   sub?: string;
   image?: string;
+  /** A button's drawing, 24 by 24, filled. */
+  icon?: string;
+  /** The button most people want: in the colour of the app. */
+  main?: boolean;
   /** How much was watched, 0 to 1. */
   done?: number;
+  /** Watched to the end. */
+  seen?: boolean;
   on?: boolean;
   act: string;
 };
-export type TvRow = { name: string; shape: 'poster' | 'wide' | 'button'; items: TvItem[] };
-export type TvPage = {
+export type TvRow = {
+  /** Also what tells the rows of a page apart, without a `key`: the light stays on the same one. */
+  name: string;
+  key?: string;
+  /** `rank`: posters with their number; `scene`: wide with the words over the picture; `seg`:
+   *  one thing at a time out of a few. */
+  shape: 'poster' | 'rank' | 'wide' | 'scene' | 'button' | 'seg' | 'face';
+  /** Where the light begins in it. */
+  from?: number;
+  /** Shown together with the row above. */
+  join?: boolean;
+  /** The lines of a keyboard: small, and one right under the other. */
+  small?: boolean;
+  items: TvItem[];
+};
+export type TvTab = {
+  icon?: string;
+  image?: string;
+  text: string;
+  on: boolean;
+  home?: boolean;
+  /** At the bottom, away from the others. */
+  foot?: boolean;
+  act: string;
+};
+/** What is on the screen while a film opens. */
+export type TvOpening = {
   id: string;
   title: string;
+  sub?: string;
+  logo?: string;
+  dark?: boolean;
+  image?: string;
+};
+export type TvPage = {
+  id: string;
+  /** A title over its picture, the same with the bar on the side, or who is watching. */
+  look?: 'title' | 'hero' | 'who';
+  title: string;
+  /** The title in its own lettering, in its place; `dark` lettering is turned white. */
+  logo?: string;
+  dark?: boolean;
+  /** Whether it has its own lettering isn't known yet: no name is better than one that changes. */
+  naming?: boolean;
+  /** The sections of the app, on the left: a drawing or a face each. */
+  side?: TvTab[];
+  /** The mascot over them, when it isn't the usual one. */
+  mark?: string;
+  /** The rest is on its way. */
+  loading?: boolean;
   meta?: string;
   about?: string;
   image?: string;
@@ -127,12 +181,20 @@ export type ToTv =
   /** The app is leaving: back to the code. */
   | { t: 'bye' }
   | { t: 'page'; page: TvPage }
+  /** Choices over the film (null: put away), with their own acts. */
+  | { t: 'panel'; page: TvPage | null }
+  | { t: 'opening'; film: TvOpening | null }
+  /** Something to say for a moment. */
+  | { t: 'say'; text: string }
   | { t: 'key'; key: TvKey }
   /** `audio`: the place of the track in the file; -1 when it isn't known. */
   | { t: 'load'; id: number; url: string; at: number; title: string; sub: string; audio: number }
-  | { t: 'cues'; cues: [number, number, string][] }
+  | { t: 'cues'; cues: [number, number, string][]; look: CueLook }
   | { t: 'play' | 'pause' | 'stop' }
   | { t: 'seek'; to: number };
+
+/** How the subtitles are written, as chosen in the player. */
+export type CueLook = { size: 's' | 'm' | 'l' | 'xl'; box: boolean };
 
 export type FromTv = TvState | { t: 'choice'; act: string };
 

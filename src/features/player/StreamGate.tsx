@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/Button';
 import { useI18n } from '@/i18n/i18n';
+import { sayOnTv } from '@/features/cast/tv';
+import { inTvApp } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 
 const BEAT_MS = 30_000;
@@ -50,6 +52,14 @@ export function StreamGate({ children, onClose }: { children: ReactNode; onClose
       void supabase.rpc('release_stream', { device });
     };
   }, [attempt]);
+
+  // On a television this page is behind: it is said there, and the film is given up on.
+  const refused = inTvApp && state === 'busy';
+  useEffect(() => {
+    if (!refused) return;
+    sayOnTv(t('stream.busy'));
+    onClose();
+  }, [refused, t, onClose]);
 
   if (state === 'ok') return <>{children}</>;
   if (state === 'checking') return <div className="fixed inset-0 z-[100] bg-black" />;

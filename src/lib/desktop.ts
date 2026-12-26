@@ -6,6 +6,10 @@ export const inDesktopApp =
 export const inMobileApp =
   typeof navigator !== 'undefined' && /CouchPotatoesMobile/.test(navigator.userAgent);
 
+/** The app installed on a television (tv/): the site inside a native shell, laid out by TvApp. */
+export const inTvApp =
+  typeof navigator !== 'undefined' && /CouchPotatoesTV/.test(navigator.userAgent);
+
 /**
  * The site added to the home screen of a phone or tablet (it opens as an app, not a tab), or the
  * phone app. On a computer this is never true, even if the site is installed from the browser:

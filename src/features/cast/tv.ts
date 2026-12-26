@@ -13,11 +13,13 @@ import {
   secretOf,
   split,
   unseal,
+  type CueLook,
   type FromTv,
   type Part,
   type Secret,
   type ToTv,
   type TvKey,
+  type TvOpening,
   type TvPage,
 } from './protocol';
 
@@ -43,6 +45,8 @@ export type TvView = {
   ended: boolean;
   /** Not heard from for a while. */
   quiet: boolean;
+  /** The source it is playing: not always the first it was given. */
+  href: string | null;
 };
 
 export type TvFilm = {
@@ -63,6 +67,7 @@ const OFF: TvView = {
   paused: false,
   ended: false,
   quiet: false,
+  href: null,
 };
 const CODE = 'cp.tv.code';
 const ANSWER_MS = 12_000;
@@ -73,6 +78,8 @@ const QUIET_MS = 12_000;
 let view = OFF;
 let channel: RealtimeChannel | null = null;
 let secret: Secret | null = null;
+/** In the app of the television itself: what is said goes straight to the page (public/tv.js). */
+let here: ((message: ToTv) => void) | null = null;
 /** The channel is open both ways. */
 let joined = false;
 let film: TvFilm | null = null;
@@ -82,7 +89,9 @@ let now: string | null = null;
 // From the clock, so a film sent before the app was closed isn't taken for this one.
 let loadId = Date.now();
 let cues: [number, number, string][] = [];
+let look: CueLook = { size: 'm', box: false };
 let page: TvPage | null = null;
+let opening: TvOpening | null = null;
 let heardAt = 0;
 let startBy = 0;
 let clock: ReturnType<typeof setInterval> | undefined;
@@ -105,6 +114,8 @@ export const lastCode = (): string => {
 };
 
 async function tell(message: ToTv): Promise<void> {
+  // Later, as over the network: neither side is in the middle of something when it hears.
+  if (here) return void setTimeout(here, 0, message);
   // Kept here: the goodbye is sent after they are let go.
   const line = channel;
   if (!secret || !line || !joined) return;
@@ -138,7 +149,7 @@ async function loadNext(): Promise<void> {
     sub: film.sub,
     audio: href === film.sources[0] ? film.audio : -1,
   });
-  await tell({ t: 'cues', cues });
+  await tell({ t: 'cues', cues, look });
 }
 
 function hear(s: FromTv) {
@@ -149,7 +160,10 @@ function hear(s: FromTv) {
     void stayAwake();
   }
   if (s.t === 'choice') return choices.forEach((cb) => cb(s.act));
-  if (page && !s.page) void tell({ t: 'page', page });
+  if (page && !s.page) {
+    void tell({ t: 'page', page });
+    if (opening) void tell({ t: 'opening', film: opening });
+  }
   // Its page was opened again: it has forgotten the film.
   if (film && now && s.id === 0 && view.phase === 'playing') {
     left.unshift(now);
@@ -165,6 +179,7 @@ function hear(s: FromTv) {
   if (now && looksLikeErrorClip(s.duration, film.runtimeMin, now)) return void loadNext();
   show({
     phase: 'playing',
+    href: now,
     time: s.time,
     duration: s.duration,
     paused: s.paused,
@@ -226,6 +241,16 @@ export async function connectTv(code: string): Promise<void> {
   }, 2000);
 }
 
+/** The app is on the television itself: one connection, for as long as it is open. */
+export function connectHere(obey: (message: ToTv) => void): (said: FromTv) => void {
+  here = obey;
+  show({ phase: 'ready' });
+  clock ??= setInterval(() => {
+    if (view.phase === 'opening' && startBy && Date.now() > startBy) void loadNext();
+  }, 2000);
+  return (said) => void setTimeout(hear, 0, said);
+}
+
 /** Leaves the television, which goes back to its code. */
 export function disconnectTv(): void {
   if (view.phase === 'off') return;
@@ -241,7 +266,7 @@ export function disconnectTv(): void {
   now = null;
   cues = [];
   left = [];
-  page = null;
+  page = opening = null;
   show(OFF);
   void awake?.release();
   awake = null;
@@ -250,13 +275,14 @@ export function disconnectTv(): void {
 export function openOnTv(next: TvFilm): void {
   film = next;
   left = [...next.sources];
-  show({ time: next.at, duration: 0, paused: false, ended: false });
+  show({ time: next.at, duration: 0, paused: false, ended: false, href: null });
   void loadNext();
 }
 
-export function cuesOnTv(next: [number, number, string][]): void {
+export function cuesOnTv(next: [number, number, string][], how: CueLook): void {
   cues = next;
-  if (film) void tell({ t: 'cues', cues });
+  look = how;
+  if (film) void tell({ t: 'cues', cues, look });
 }
 
 /** The film is over with: the television goes back to the page it had. */
@@ -269,13 +295,23 @@ export function stopOnTv(): void {
   loadId++;
   startBy = 0;
   void tell({ t: 'stop' });
-  show({ phase: 'ready', time: 0, duration: 0, paused: false, ended: false });
+  show({ phase: 'ready', time: 0, duration: 0, paused: false, ended: false, href: null });
 }
 
 export function showPage(next: TvPage): void {
   page = next;
   void tell({ t: 'page', page });
 }
+
+/** What was asked for, shown until it plays; null once it is over with. */
+export function openingOnTv(next: TvOpening | null): void {
+  opening = next;
+  void tell({ t: 'opening', film: next });
+}
+
+export const panelOnTv = (panel: TvPage | null) => void tell({ t: 'panel', page: panel });
+/** After the film is over with: that takes what is on the screen away. */
+export const sayOnTv = (text: string) => void setTimeout(() => void tell({ t: 'say', text }), 400);
 
 export const pressOnTv = (key: TvKey) => void tell({ t: 'key', key });
 
@@ -289,7 +325,7 @@ export function onTvChoice(cb: (act: string) => void): () => void {
 /** A locked phone stops: it could not send the next episode, nor open what is chosen there. */
 let awake: WakeLockSentinel | null = null;
 async function stayAwake(): Promise<void> {
-  if (document.visibilityState !== 'visible' || !isConnected(view)) return;
+  if (here || document.visibilityState !== 'visible' || !isConnected(view)) return;
   const lock = await navigator.wakeLock?.request('screen').catch(() => null);
   if (!lock) return;
   if (isConnected(view) && (!awake || awake.released)) awake = lock;

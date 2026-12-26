@@ -58,6 +58,9 @@ export const LibraryPage = lazy(
 export const ProfilePage = lazy(
   piece(() => import('@/features/profiles/ProfilePage').then((m) => ({ default: m.ProfilePage }))),
 );
+export const TvLinkPage = lazy(
+  piece(() => import('@/features/cast/TvLinkPage').then((m) => ({ default: m.TvLinkPage }))),
+);
 export const ImdbRedirect = lazy(
   piece(() => import('@/features/addons/ImdbRedirect').then((m) => ({ default: m.ImdbRedirect }))),
 );

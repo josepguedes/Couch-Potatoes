@@ -53,7 +53,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       {children}
       {onTv && (
         <Suspense fallback={null}>
-          <TvPages />
+          <TvPages request={request} />
         </Suspense>
       )}
       {request && (

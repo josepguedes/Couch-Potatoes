@@ -18,3 +18,11 @@ public/ffmpeg/
 
 # Phone apps: made by `cap sync` on the machine that builds them
 ios/App/CapApp-SPM/symlinks/
+
+# TV app
+tv/.gradle
+tv/**/build/
+tv/test/film.mkv
+*.p12
+*.jks
+*.keystore

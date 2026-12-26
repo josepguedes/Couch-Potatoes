@@ -232,6 +232,16 @@ export const en = {
   'landing.dl.phone.hero.sub':
     'Install it from this page in a few seconds: no store, no files. You still need an approved account to sign in.',
   'landing.dl.phone.text': 'iPhone and Android: installed from this page, no store needed.',
+  'landing.dl.tv.title': 'TV',
+  'landing.dl.tv.text': 'Google TV and Android TV',
+  'landing.dl.tv.1':
+    'In the TV browser open {address}. No browser: install the “Downloader” app from the Play Store and open that address there.',
+  'landing.dl.tv.2':
+    'Open the downloaded file. If the TV asks, allow installing apps from this source.',
+  'landing.dl.tv.3':
+    'Open Couch Potatoes from the TV menu and scan the QR code with your phone to sign in.',
+  'landing.dl.tv.4':
+    'A Samsung or LG cannot install it: open {tv} in its browser and use your phone as the remote.',
   'landing.dl.phone.btn': 'Install on this phone',
   'landing.dl.phone.ios.title': 'iPhone and iPad',
   'landing.dl.phone.ios.1': 'Open this page in Safari (not inside another app).',
@@ -851,8 +861,32 @@ export const en = {
   'cast.playing': 'Playing on the TV',
   'cast.quiet': 'The TV stopped answering. Check that the page is still open.',
   'cast.failed': 'The TV could not open any source of this title.',
-  'cast.onlyTorrents': 'This title only has torrents, which the TV cannot open. It needs a source with a direct link.',
+  'cast.onlyTorrents':
+    'This title only has torrents, which the TV cannot open. It needs a source with a direct link.',
   'cast.another': 'No sound? Another source',
+  'tvlink.title': 'Sign in on the TV',
+  'tvlink.subtitle': 'Sign in here with your account and the TV opens by itself.',
+  'tvlink.submit': 'Sign in on the TV',
+  'tvlink.warning':
+    'Check that this code is the one on your TV. Whoever has it gets into your account.',
+  'tvlink.notFound': 'No TV answered. Check the code, and that the app is still open on the TV.',
+  'tvlink.failed': 'The TV could not sign in. Try again.',
+  'tvlink.done': 'All done! 🎉',
+  'tvlink.doneHint': 'The TV is signed in to your account. You can close this page.',
+  'tvlink.tvTitle': 'Sign in with your phone',
+  'tvlink.tvScan': 'Point your phone camera at the QR code.',
+  'tvlink.tvOr': 'Or open on your phone',
+  'tvlink.tvByHand': 'Type the password here',
+  'cast.leave': 'Sign out',
+  'cast.leaveHint': 'You will need your email and password to sign in on this TV again.',
+  'cast.nothingKept':
+    'Nothing saved yet. Choose “Watch later” on a film or series and it will be waiting here.',
+  'cast.more': 'More',
+  'cast.space': 'space',
+  'cast.clear': 'clear',
+  'cast.results': 'Results',
+  'cast.waitApproval': 'Your account is still waiting for approval.',
+  'cast.noAccess': 'This account has no access.',
   'cast.stop': 'Watch here again',
   'update.downloading': 'Downloading version {version}…',
   'update.progress': '{percent}%, you can keep watching',

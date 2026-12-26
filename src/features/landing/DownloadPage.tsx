@@ -1,7 +1,7 @@
 import { JoinButton } from '@/features/access/JoinButton';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { AppleIcon, PhoneIcon, WindowsIcon } from '@/components/PlatformIcons';
+import { AppleIcon, PhoneIcon, TvIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
 import { detectOs, detectPhone, DOWNLOAD_URLS, MAC_INSTALL_COMMAND } from '@/lib/desktop';
 import { loginPath } from '@/features/auth/redirect';
@@ -40,7 +40,7 @@ const WHY = [
   { n: '3', icon: '🎞️' },
 ] as const;
 
-type Tab = 'mac' | 'win' | 'phone';
+type Tab = 'mac' | 'win' | 'phone' | 'tv';
 
 export function DownloadPage() {
   const { t } = useI18n();
@@ -56,6 +56,10 @@ export function DownloadPage() {
     (kind === 'mac' ? (['1', '2', '3', '4'] as const) : (['1', '2', '3'] as const)).map((n) =>
       t(lk(`dl.install.${kind}.${n}`)),
     );
+  const site = window.location.host;
+  const tvSteps = (['1', '2', '3', '4'] as const).map((n) =>
+    t(lk(`dl.tv.${n}`), { address: `${site}/tv-app`, tv: `${site}/tv` }),
+  );
   const installHere = () =>
     document.getElementById('install')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 
@@ -153,6 +157,7 @@ export function DownloadPage() {
                   ['mac', AppleIcon, 'dl.mac.title'],
                   ['win', WindowsIcon, 'dl.win.title'],
                   ['phone', PhoneIcon, 'dl.phone.title'],
+                  ['tv', TvIcon, 'dl.tv.title'],
                 ] as const
               ).map(([id, Icon, label]) => (
                 <button
@@ -182,12 +187,18 @@ export function DownloadPage() {
                         ? 'dl.mac.text'
                         : tab === 'win'
                           ? 'dl.win.text'
-                          : 'dl.phone.text',
+                          : tab === 'tv'
+                            ? 'dl.tv.text'
+                            : 'dl.phone.text',
                     ),
                   )}
                 </Chip>
               </div>
-              {tab === 'phone' ? <PhoneDownloads phone={phone} /> : <Steps items={steps(tab)} />}
+              {tab === 'phone' ? (
+                <PhoneDownloads phone={phone} />
+              ) : (
+                <Steps items={tab === 'tv' ? tvSteps : steps(tab)} />
+              )}
 
               {tab === 'mac' && (
                 <details className="border-border group mt-2 rounded-2xl border">
@@ -214,7 +225,7 @@ export function DownloadPage() {
               )}
 
               <div className="flex flex-wrap gap-3 pt-1">
-                {tab === 'phone' ? null : tab === 'mac' ? (
+                {tab === 'phone' || tab === 'tv' ? null : tab === 'mac' ? (
                   <>
                     <DownloadLink href={DOWNLOAD_URLS.macArm} className={primaryBtn}>
                       <AppleIcon /> {t(lk('dl.mac.arm'))}

@@ -1,8 +1,9 @@
-import { detectPhone, inDesktopApp, inMobileApp } from './desktop';
+import { detectPhone, inDesktopApp, inMobileApp, inTvApp } from './desktop';
 
 /** Open on a phone or tablet (in the browser or from the home screen); never in the desktop app. */
 export const onPhone =
   !inDesktopApp &&
+  !inTvApp &&
   typeof navigator !== 'undefined' &&
   (inMobileApp || detectPhone(navigator.userAgent, navigator.maxTouchPoints) !== null);
 

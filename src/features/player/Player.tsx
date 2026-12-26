@@ -25,7 +25,16 @@ import { attachDevice, isDeviceServer, parseDeviceSrc } from './ondevice';
 import { CastPanel } from '@/features/cast/CastPanel';
 import { atVideoTimes } from '@/features/cast/protocol';
 import { tvSources } from '@/features/cast/sources';
-import { cuesOnTv, disconnectTv, isConnected, openOnTv, tvNow, useTv } from '@/features/cast/tv';
+import {
+  cuesOnTv,
+  disconnectTv,
+  isConnected,
+  openOnTv,
+  sayOnTv,
+  tvNow,
+  useTv,
+} from '@/features/cast/tv';
+import { TvFilmMenu } from '@/features/cast/TvFilmMenu';
 import { useProgressWriter } from '@/features/library/hooks';
 import {
   episodeLabel,
@@ -113,7 +122,7 @@ import {
 import { useHeldSound } from './heldSound';
 import { CopyDiagnostics } from './CopyDiagnostics';
 import { mark, seconds } from './diagnostics';
-import { inDesktopApp } from '@/lib/desktop';
+import { inDesktopApp, inTvApp } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { useBarZoom } from './barCrop';
 import { useLineFree } from './lineFree';
@@ -1805,9 +1814,27 @@ export function Player({
   const tvKey = current?.kind === 'direct' ? `${current.href} ${audioIdx}` : 'other';
   const tvReady =
     away && Boolean(ranked) && !loadingStreams && (current?.kind !== 'direct' || mediaDone);
+  /** It could not open the source chosen here and went on to this one: the same is used here. */
+  const adopted = useRef<string | null>(null);
+  const hrefThere = away && tv.phase === 'playing' ? tv.href : null;
+  useEffect(() => {
+    if (!hrefThere || !sentToTv.current || hrefThere === currentHref) return;
+    adopted.current = hrefThere;
+    const id = setTimeout(() => setChosen(hrefThere), 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- when it changes there, not here
+  }, [hrefThere]);
   useEffect(() => {
     if (!away) sentToTv.current = null;
     if (!tvReady || !ranked || sentToTv.current === tvKey) return;
+    if (currentHref && adopted.current === currentHref) {
+      adopted.current = null;
+      // Playing already, with the file's first audio: sent again only for another one.
+      if (audioIdx <= 0) {
+        sentToTv.current = tvKey;
+        return;
+      }
+    }
     const here = verifiedRef.current ? pos.current.pos : startAtRef.current;
     const at = sentToTv.current === null ? here : tvNow().time;
     sentToTv.current = tvKey;
@@ -1824,11 +1851,23 @@ export function Player({
     if (!away) return;
     // The timing may be refined several times in a row.
     const id = setTimeout(
-      () => cuesOnTv(activeSub && shownCues ? atVideoTimes(shownCues, timing, subtitleDelay) : []),
+      () =>
+        cuesOnTv(activeSub && shownCues ? atVideoTimes(shownCues, timing, subtitleDelay) : [], {
+          size: prefs.subtitleSize,
+          box: prefs.subtitleBackground,
+        }),
       300,
     );
     return () => clearTimeout(id);
-  }, [away, activeSub, shownCues, timing, subtitleDelay]);
+  }, [
+    away,
+    activeSub,
+    shownCues,
+    timing,
+    subtitleDelay,
+    prefs.subtitleSize,
+    prefs.subtitleBackground,
+  ]);
   // Where it is there is where the viewer is: saved, and gone back to.
   useEffect(() => {
     if (!away || !sentToTv.current || !tv.duration) return;
@@ -1838,10 +1877,23 @@ export function Player({
   useEffect(() => {
     if (!endedThere || !sentToTv.current) return;
     finish();
-    const id = setTimeout(() => next && setCountdown(8), 0);
+    // Nothing comes next: the television goes back to its pages.
+    const id = setTimeout(() => (next ? setCountdown(8) : close()), 0);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it ends
   }, [endedThere]);
+  // In the app of the television there is no other screen to say it on.
+  const failedThere = inTvApp && away && (tv.phase === 'failed' || noStreams);
+  useEffect(() => {
+    if (!failedThere) return;
+    const links = ranked ? tvSources(ranked, currentHref, getBanned(titleKey)) : [];
+    sayOnTv(t(ranked?.length && !links.length ? 'cast.onlyTorrents' : 'cast.failed'));
+    close();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it fails
+  }, [failedThere]);
+  useEffect(() => {
+    if (inTvApp && notice) sayOnTv(notice);
+  }, [notice]);
   const openCast = () => {
     video.current?.pause();
     episodes.close();
@@ -1963,7 +2015,7 @@ export function Player({
           : here && mediaQ.data
             ? fileSpeaks(mediaQ.data, wanted)
             : // A file nobody can look into: its description is believed once it plays.
-              here && startedFor === href && !mediaQ.isFetching
+              here && !mediaQ.isFetching && (startedFor === href || (away && Boolean(baseSrc)))
               ? true
               : null;
         if (found === null) return;
@@ -2009,6 +2061,8 @@ export function Player({
     mediaQ.data,
     mediaQ.isFetching,
     startedFor,
+    away,
+    baseSrc,
     titleKey,
     request.originalLanguage,
     lang,
@@ -2810,6 +2864,24 @@ export function Player({
         />
       )}
 
+      {away && (
+        <TvFilmMenu
+          audios={[...audioOptions, ...otherAudios]}
+          audioId={audioHunt ? `${OTHER_AUDIO}${audioHunt.lang}` : String(audioIdx)}
+          onAudio={chooseAudio}
+          subtitles={subtitleOptions}
+          subtitleId={subtitleId}
+          onSubtitle={chooseSubtitle}
+          delay={subtitleDelay}
+          onDelay={setSubtitleDelay}
+          size={prefs.subtitleSize}
+          onSize={(s) => setPrefs({ subtitleSize: s })}
+          onNext={next ? goNext : undefined}
+          countdown={countdown}
+          onEnough={close}
+        />
+      )}
+
       {/* Subtitles */}
       {cueText && (
         <div
@@ -3042,7 +3114,6 @@ export function Player({
             on={prefs.videoFit !== 'fit'}
             onClick={nextFit}
           />
-          <PcButton icon="tv" label={t('cast.button')} onClick={openCast} />
           <PcButton
             icon="settings"
             label={t('player.settings')}

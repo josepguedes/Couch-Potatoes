@@ -1,4 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { lazy, Suspense } from 'react';
 import { RouterProvider } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth/AuthProvider';
 import { EmailVerifiedModal } from '@/features/auth/EmailVerifiedModal';
@@ -10,7 +11,12 @@ import { ChristmasFavicon } from '@/features/christmas/ChristmasFavicon';
 import { DesktopIconSync } from '@/features/themes/DesktopIconSync';
 import { ThemeSync } from '@/features/themes/ThemeSync';
 import { OnlineShare } from '@/features/online/live';
+import { piece } from '@/lib/chunks';
+import { inTvApp } from '@/lib/desktop';
 import { router } from './router';
+
+/** The app installed on a television has its own pages, made for a remote. */
+const TvApp = lazy(piece(() => import('@/features/cast/TvApp')));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -29,14 +35,25 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <I18nProvider>
         <AuthProvider>
-          <ThemeSync />
-          <OnlineShare />
-          <EmailVerifiedModal />
-          <DesktopIconSync />
-          <ChristmasFavicon />
-          <RouterProvider router={router} />
-          <ConfirmHost />
-          <ToastViewport go={(href) => void router.navigate(href)} />
+          {inTvApp ? (
+            <>
+              <OnlineShare />
+              <Suspense fallback={null}>
+                <TvApp />
+              </Suspense>
+            </>
+          ) : (
+            <>
+              <ThemeSync />
+              <OnlineShare />
+              <EmailVerifiedModal />
+              <DesktopIconSync />
+              <ChristmasFavicon />
+              <RouterProvider router={router} />
+              <ConfirmHost />
+              <ToastViewport go={(href) => void router.navigate(href)} />
+            </>
+          )}
         </AuthProvider>
       </I18nProvider>
     </QueryClientProvider>

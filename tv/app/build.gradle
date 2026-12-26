@@ -1,0 +1,64 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Given by .github/workflows/tv.yml, from the tag (tv-v1.2.3).
+def version = (findProperty('appVersion') ?: '0.0.1').toString()
+def parts = version.tokenize('.').collect { it as int }
+
+android {
+    namespace 'com.couchpotatoes.tv'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.couchpotatoes.tv'
+        minSdk 23
+        // 35 and later take the Back key away from the app.
+        targetSdk 34
+        versionCode parts[0] * 10000 + parts[1] * 100 + parts[2]
+        versionName version
+        buildConfigField 'String', 'SITE',
+                "\"${findProperty('site') ?: 'https://couch-potatoes.vercel.app/'}\""
+        buildConfigField 'String', 'UPDATES',
+                '"https://github.com/josepguedes/Couch-Potatoes/releases/download/tv-app/"'
+    }
+
+    // An update only installs over the app when both are signed with the same key.
+    signingConfigs {
+        release {
+            if (System.getenv('TV_KEYSTORE')) {
+                storeFile file(System.getenv('TV_KEYSTORE'))
+                storeType 'pkcs12'
+                storePassword System.getenv('TV_KEYSTORE_PASSWORD')
+                keyAlias 'couchtv'
+                keyPassword System.getenv('TV_KEYSTORE_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv('TV_KEYSTORE')) signingConfig signingConfigs.release
+        }
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    lint {
+        checkReleaseBuilds false
+        abortOnError false
+    }
+}
+
+dependencies {
+    def media3 = '1.5.1'
+    implementation "androidx.media3:media3-exoplayer:$media3"
+    implementation "androidx.media3:media3-exoplayer-hls:$media3"
+    implementation "androidx.media3:media3-ui:$media3"
+    implementation 'androidx.annotation:annotation:1.9.1'
+    implementation 'androidx.annotation:annotation-experimental:1.4.1'
+}

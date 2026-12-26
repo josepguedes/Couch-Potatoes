@@ -243,6 +243,16 @@ export const pt: Record<MessageKey, string> = {
   'landing.dl.phone.hero.sub':
     'Instala-o a partir desta página em poucos segundos: sem loja e sem ficheiros. Continuas a precisar de uma conta aprovada para entrar.',
   'landing.dl.phone.text': 'iPhone e Android: instala-se a partir desta página, sem loja.',
+  'landing.dl.tv.title': 'TV',
+  'landing.dl.tv.text': 'Google TV e Android TV',
+  'landing.dl.tv.1':
+    'No browser da televisão abre {address}. Sem browser: instala a app “Downloader” da Play Store e abre lá esse endereço.',
+  'landing.dl.tv.2':
+    'Abre o ficheiro descarregado. Se a televisão perguntar, permite instalar apps desta origem.',
+  'landing.dl.tv.3':
+    'Abre o Couch Potatoes no menu da televisão e lê o QR code com o telemóvel para entrares.',
+  'landing.dl.tv.4':
+    'Numa Samsung ou LG não se instala: abre {tv} no browser e usa o telemóvel como comando.',
   'landing.dl.phone.btn': 'Instalar neste telemóvel',
   'landing.dl.phone.ios.title': 'iPhone e iPad',
   'landing.dl.phone.ios.1': 'Abre esta página no Safari (não dentro de outra app).',
@@ -861,14 +871,41 @@ export const pt: Record<MessageKey, string> = {
   'cast.cancel': 'Cancelar',
   'cast.connect': 'Ligar',
   'cast.connecting': 'A ligar…',
-  'cast.notFound': 'Nenhuma televisão respondeu. Confirma o código e que a página continua aberta na televisão.',
+  'cast.notFound':
+    'Nenhuma televisão respondeu. Confirma o código e que a página continua aberta na televisão.',
   'cast.opening': 'A abrir na televisão…',
   'cast.press': 'Carrega em OK no comando da televisão para começar',
   'cast.playing': 'A dar na televisão',
   'cast.quiet': 'A televisão deixou de responder. Vê se a página continua aberta.',
   'cast.failed': 'A televisão não conseguiu abrir nenhuma fonte deste título.',
-  'cast.onlyTorrents': 'Este título só tem torrents, que a televisão não consegue abrir. É preciso uma fonte com link direto.',
+  'cast.onlyTorrents':
+    'Este título só tem torrents, que a televisão não consegue abrir. É preciso uma fonte com link direto.',
   'cast.another': 'Sem som? Outra fonte',
+  'tvlink.title': 'Entrar na televisão',
+  'tvlink.subtitle': 'Entra aqui com a tua conta e a televisão abre sozinha.',
+  'tvlink.submit': 'Entrar na televisão',
+  'tvlink.warning':
+    'Confirma que este código é o que está na tua televisão. Quem o tiver entra na tua conta.',
+  'tvlink.notFound':
+    'Nenhuma televisão respondeu. Confirma o código e que a app continua aberta na televisão.',
+  'tvlink.failed': 'A televisão não conseguiu entrar. Tenta outra vez.',
+  'tvlink.done': 'Já está! 🎉',
+  'tvlink.doneHint': 'A televisão entrou na tua conta. Podes fechar esta página.',
+  'tvlink.tvTitle': 'Entra com o telemóvel',
+  'tvlink.tvScan': 'Aponta a câmara do telemóvel ao QR code.',
+  'tvlink.tvOr': 'Ou abre no telemóvel',
+  'tvlink.tvByHand': 'Escrever a palavra-passe aqui',
+  'cast.leave': 'Sair',
+  'cast.leaveHint':
+    'Para voltar a entrar nesta televisão vais precisar do email e da palavra-passe.',
+  'cast.nothingKept':
+    'Ainda não guardaste nada. Escolhe “Ver mais tarde” num filme ou série e fica aqui à tua espera.',
+  'cast.more': 'Mais',
+  'cast.space': 'espaço',
+  'cast.clear': 'limpar',
+  'cast.results': 'Resultados',
+  'cast.waitApproval': 'A tua conta ainda está à espera de aprovação.',
+  'cast.noAccess': 'Esta conta não tem acesso.',
   'cast.stop': 'Voltar a ver aqui',
   'update.downloading': 'A descarregar a versão {version}…',
   'update.progress': '{percent}%, podes continuar a ver',

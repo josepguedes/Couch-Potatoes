@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="offline">Sem ligação. Verifica a internet da televisão.</string>
+    <string name="old_webview">A app está a demorar demasiado a abrir. Na Play Store, atualiza a “Android System WebView” e tenta outra vez.</string>
+    <string name="retry">Tentar outra vez</string>
+</resources>

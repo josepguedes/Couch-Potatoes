@@ -7,6 +7,13 @@
     { "path": "/api/refresh-addons", "schedule": "0 4 * * *" },
     { "path": "/api/refresh-addons", "schedule": "0 16 * * *" }
   ],
+  "redirects": [
+    {
+      "source": "/tv-app",
+      "destination": "https://github.com/josepguedes/Couch-Potatoes/releases/download/tv-app/Couch-Potatoes-TV.apk",
+      "permanent": false
+    }
+  ],
   "rewrites": [
     { "source": "/tv", "destination": "/tv.html" },
     { "source": "/((?!api/|assets/|ffmpeg/|icons/).*)", "destination": "/index.html" }
