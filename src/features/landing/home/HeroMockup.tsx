@@ -25,7 +25,7 @@ export function HeroMockup() {
     <div className="@container relative mx-auto w-full max-w-xl lg:max-w-none">
       <div
         aria-hidden
-        className="bg-accent/20 absolute -inset-x-[4%] -inset-y-[6%] -z-10 rounded-[4rem] blur-3xl"
+        className="absolute -inset-x-[14%] -inset-y-[16%] -z-10 bg-[radial-gradient(closest-side,rgb(245_181_68/0.2),rgb(245_181_68/0.12)_55%,transparent)]"
       />
       <div
         aria-hidden
@@ -60,7 +60,7 @@ export function HeroMockup() {
         </div>
 
         {/* Search */}
-        <div className="absolute top-[calc(2*var(--u))] left-1/2 flex h-[calc(3.4*var(--u))] w-[calc(24*var(--u))] -translate-x-1/2 items-center gap-[calc(0.9*var(--u))] rounded-full bg-black/35 px-[calc(1.4*var(--u))] text-[calc(1.25*var(--u))] text-white/65 ring-1 ring-white/12 backdrop-blur-md">
+        <div className="absolute top-[calc(2*var(--u))] left-1/2 flex h-[calc(3.4*var(--u))] w-[calc(24*var(--u))] -translate-x-1/2 items-center gap-[calc(0.9*var(--u))] rounded-full bg-black/35 px-[calc(1.4*var(--u))] text-[calc(1.25*var(--u))] text-white/65 ring-1 ring-white/12">
           <NavIcon name="search" className="size-[calc(1.5*var(--u))]" />
           {t('nav.search')}
         </div>
@@ -79,7 +79,7 @@ export function HeroMockup() {
               {(['plus', 'clapper', 'eye'] as const).map((name) => (
                 <span
                   key={name}
-                  className="grid size-[calc(4.2*var(--u))] place-items-center rounded-full bg-white/14 ring-1 ring-white/12 backdrop-blur-md"
+                  className="grid size-[calc(4.2*var(--u))] place-items-center rounded-full bg-white/14 ring-1 ring-white/12"
                 >
                   <Icon name={name} className="size-[calc(1.9*var(--u))]" />
                 </span>
@@ -122,7 +122,7 @@ export function HeroMockup() {
       {/* Floating notes */}
       <div
         aria-hidden
-        className="cp-float cp-glass absolute -top-4 right-2 flex items-center gap-2 rounded-full py-2 pr-4 pl-2.5 text-xs font-semibold sm:right-0 sm:text-sm"
+        className="cp-float cp-glass cp-glass-still absolute -top-4 right-2 flex items-center gap-2 rounded-full py-2 pr-4 pl-2.5 text-xs font-semibold sm:right-0 sm:text-sm"
       >
         <span className="bg-accent text-bg cp-pulse grid size-6 place-items-center rounded-full">
           <Icon name="check" className="size-4" />
@@ -132,7 +132,7 @@ export function HeroMockup() {
       <div
         aria-hidden
         style={{ '--d': '-2.5s' } as React.CSSProperties}
-        className="cp-float cp-glass absolute -bottom-5 left-4 flex items-center gap-2 rounded-full py-2 pr-4 pl-3 text-xs font-semibold sm:-left-6 sm:text-sm"
+        className="cp-float cp-glass cp-glass-still absolute -bottom-5 left-4 flex items-center gap-2 rounded-full py-2 pr-4 pl-3 text-xs font-semibold sm:-left-6 sm:text-sm"
       >
         <Icon name="cc" className="text-accent size-5" />
         {t(lk('mock.sync'))}

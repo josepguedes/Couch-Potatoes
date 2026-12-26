@@ -288,6 +288,13 @@ html.pc-app body {
     inset 0 0 0 1px rgb(247 242 234 / 0.09),
     0 24px 64px -12px rgb(0 0 0 / 0.7);
 }
+/* The same panel where things move behind or over it all the time: the blur would be worked out
+   again at every frame. */
+.cp-glass-still {
+  background: rgb(30 26 23 / 0.96);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* Moving parts inside a drawing make the whole page be worked out again at every frame: the
    mascot at the top of the app only plays when it is pointed at. */
 html.pc-app .cp-still :is(.cp-shades, .cp-glint, .cp-hat, .cp-sprout) {
@@ -345,6 +352,12 @@ html.pc-app :is(.cp-notice, .cp-dialog) {
     inset 0 0 0 1px rgb(247 242 234 / 0.1),
     0 24px 64px -12px rgb(0 0 0 / 0.75);
 }
+/* A window over everything is nearly solid already: without the blur it stays light. */
+html.pc-app dialog.cp-dialog {
+  background: rgb(32 28 25 / 0.98);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 /* The new version's bar is at the bottom: notices go above it. */
 html.pc-app:has(.cp-update) .cp-toasts {
   bottom: 5.5rem;
@@ -359,9 +372,8 @@ html.pc-app .cp-dialog {
   animation: cp-drop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
 }
 html.pc-app .cp-dialog::backdrop {
-  background: rgb(12 10 9 / 0.72);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  /* No blur: it would cover the whole screen, again at every frame of what moves behind. */
+  background: rgb(12 10 9 / 0.8);
   animation: cp-glow-in 0.25s ease-out;
 }
 /* A picture in a row: lifted by a thin line of light on its edge. */
