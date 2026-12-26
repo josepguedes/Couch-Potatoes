@@ -8,6 +8,11 @@ finish() {
   code=$?
   [ -n "$server" ] && kill "$server" 2>/dev/null
   log=$(timeout 20 adb logcat -d -s CouchTV:* AndroidRuntime:E | tail -25 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+  # Why the app is gone, when it is: a crash of native code or too little memory are said elsewhere.
+  if [ "$code" != 0 ]; then
+    why=$(timeout 20 adb logcat -d -b all | grep -iE "lowmemorykiller|lmkd.*kill|has died|am_proc_died|am_kill|Fatal signal|FATAL EXCEPTION|ANR in|couchpotatoes.*(crash|kill)" | tail -25 | cut -c1-300 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+    echo "::error::Why it may have gone:%0A$why"
+  fi
   if [ "$code" = 0 ]; then echo "::notice::TV test passed:$passed"
   else echo "::error::TV test stopped after:$passed%0A$log"; fi
 }
