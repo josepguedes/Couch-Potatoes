@@ -27,11 +27,19 @@ jobs:
           KEYSTORE: ${{ secrets.TV_KEYSTORE }}
           PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
         run: |
-          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+          if [ -z "$KEYSTORE$PASSWORD" ] && [[ "$TAG" == *-test ]]; then
+            # Only tried, never installed by anyone: any key will do.
+            PASSWORD=$(openssl rand -hex 16)
+            echo "::add-mask::$PASSWORD"
+            keytool -genkeypair -alias couchtv -keyalg RSA -keysize 2048 -validity 2 -dname "CN=Test" \
+              -storetype PKCS12 -keystore "$RUNNER_TEMP/tv.p12" -storepass "$PASSWORD"
+            KEYSTORE=$(base64 -w0 "$RUNNER_TEMP/tv.p12")
+          elif [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
             echo "::error::Add the secrets TV_KEYSTORE and TV_KEYSTORE_PASSWORD (Settings > Secrets and variables > Actions)"
             exit 1
           fi
           echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/tv.p12"
+          echo "TV_KEYSTORE_PASSWORD=$PASSWORD" >> "$GITHUB_ENV"
           version=$(echo "$TAG" | sed -E 's/^tv-v//; s/-test$//')
           echo "$version" | grep -qE '^[0-9]+\.[0-9]{1,2}\.[0-9]{1,2}$'
           echo "VERSION=$version" >> "$GITHUB_ENV"
@@ -46,7 +54,6 @@ jobs:
         working-directory: tv
         env:
           TV_KEYSTORE: ${{ runner.temp }}/tv.p12
-          TV_KEYSTORE_PASSWORD: ${{ secrets.TV_KEYSTORE_PASSWORD }}
         run: |
           gradle --no-daemon assembleRelease -PappVersion="$VERSION"
           gradle --no-daemon assembleDebug -PappVersion="$VERSION" -Psite=http://10.0.2.2:8000/
