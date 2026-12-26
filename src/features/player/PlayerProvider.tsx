@@ -3,6 +3,7 @@ import { PlayerContext, type PlayRequest } from './context';
 import { piece } from '@/lib/chunks';
 import { isConnected, stopOnTv, useTv } from '@/features/cast/tv';
 import { setWatching } from '@/features/online/live';
+import { inTvApp } from '@/lib/desktop';
 import { pictureName } from '@/features/online/online';
 import { ReleaseGate } from './ReleaseGate';
 import { StreamGate } from './StreamGate';
@@ -16,10 +17,13 @@ const TvPages = lazy(piece(() => import('@/features/cast/TvPages')));
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [request, setRequest] = useState<PlayRequest | null>(null);
   const [session, setSession] = useState(0);
+  // Counted from when it was chosen, also after going to a television.
+  const [since, setSince] = useState(0);
 
   const play = useCallback((req: PlayRequest) => {
     setRequest(req);
     setSession((n) => n + 1);
+    setSince(Date.now());
   }, []);
   const close = useCallback(() => setRequest(null), []);
   // The player covers everything: the decorations behind it stop while it is open.
@@ -42,10 +46,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       season: request.season,
       episode: request.episode,
       picture: pictureName(request.backdrop),
-      since: Date.now(),
+      // In the app of the television it is where one is already.
+      onTv: onTv && !inTvApp,
+      since,
     });
     return () => setWatching(null);
-  }, [request]);
+  }, [request, onTv, since]);
   const api = useMemo(() => ({ play, close }), [play, close]);
 
   return (

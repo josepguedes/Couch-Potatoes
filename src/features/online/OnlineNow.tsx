@@ -19,9 +19,11 @@ export function OnlineNow({ users }: { users: AdminUser[] }) {
     return () => clearInterval(id);
   }, []);
 
+  // One card for each device a person is on.
   const here = users
-    .flatMap((user) => (online?.[user.id] ? [{ user, at: online[user.id]! }] : []))
+    .flatMap((user) => (online?.[user.id] ?? []).map((at) => ({ user, at })))
     .sort((a, b) => Number(!!b.at.watching) - Number(!!a.at.watching) || b.at.since - a.at.since);
+  const count = new Set(here.map((h) => h.user.id)).size;
 
   return (
     <section>
@@ -32,7 +34,7 @@ export function OnlineNow({ users }: { users: AdminUser[] }) {
             <span className="relative size-2.5 rounded-full bg-emerald-400" />
           </span>
           {t('admin.online.title')}
-          <span className="text-muted text-base font-normal">({here.length})</span>
+          <span className="text-muted text-base font-normal">({count})</span>
         </h2>
         <p className="text-muted text-sm">{t('admin.online.sub')}</p>
       </div>
@@ -43,7 +45,7 @@ export function OnlineNow({ users }: { users: AdminUser[] }) {
       ) : (
         <ul className="grid items-start gap-3 md:grid-cols-2 xl:grid-cols-3">
           {here.map(({ user, at }) => (
-            <Person key={user.id} user={user} at={at} now={now} />
+            <Person key={`${user.id} ${at.place}`} user={user} at={at} now={now} />
           ))}
         </ul>
       )}
@@ -86,7 +88,9 @@ function Person({ user, at, now }: { user: AdminUser; at: Here; now: number }) {
           )}
           <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/50 to-black/10" />
           <div className="relative min-w-0 text-white">
-            <p className="text-accent text-xs font-semibold">{t('admin.online.watching')}</p>
+            <p className="text-accent text-xs font-semibold">
+              {t(w.onTv ? 'admin.online.watchingTv' : 'admin.online.watching')}
+            </p>
             <p className="truncate font-semibold">{w.title}</p>
             <p className="truncate text-xs text-white/70">
               {w.episode !== undefined &&

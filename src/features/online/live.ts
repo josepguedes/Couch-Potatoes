@@ -1,7 +1,7 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import { isMemberRole } from '@/features/admin/permissions';
 import { useMyProfile } from '@/features/profiles/hooks';
-import { inDesktopApp } from '@/lib/desktop';
+import { inDesktopApp, inTvApp } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 import { peopleOnline, type Here, type Watching } from './online';
@@ -12,7 +12,7 @@ import { peopleOnline, type Here, type Watching } from './online';
  * goes out, never the name or email: the back office is what knows whose it is.
  */
 let watching: Watching | null = null;
-let people: Record<string, Here> | null = null;
+let people: Record<string, Here[]> | null = null;
 let send: (() => void) | null = null;
 const listeners = new Set<() => void>();
 const show = (next: typeof people) => {
@@ -38,7 +38,7 @@ function goOnline(userId: string): () => void {
     const tell = () =>
       void channel
         .track({
-          place: inDesktopApp ? 'app' : onPhone ? 'phone' : 'web',
+          place: inTvApp ? 'tv' : inDesktopApp ? 'app' : onPhone ? 'phone' : 'web',
           since,
           watching,
         } satisfies Here)
@@ -52,7 +52,11 @@ function goOnline(userId: string): () => void {
         if (send) send();
         else show(null);
       });
+    // A phone or a tab that was asleep says again where it is.
+    const back = () => document.visibilityState === 'visible' && send?.();
+    document.addEventListener('visibilitychange', back);
     leave = async () => {
+      document.removeEventListener('visibilitychange', back);
       send = null;
       show(null);
       await supabase.removeChannel(channel);
@@ -73,7 +77,7 @@ export function OnlineShare() {
 }
 
 /** Everyone online, by account; null while there is no connection. */
-export function useOnline(): Record<string, Here> | null {
+export function useOnline(): Record<string, Here[]> | null {
   return useSyncExternalStore(
     (cb) => {
       listeners.add(cb);

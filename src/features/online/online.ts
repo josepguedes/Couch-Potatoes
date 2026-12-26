@@ -8,17 +8,23 @@ export type Watching = {
   episode?: number;
   /** TMDB's name of the picture ("/abc.jpg"). */
   picture?: string;
+  /** Sent from this device to a television. */
+  onTv?: boolean;
   since: number;
 };
-export type Place = 'app' | 'phone' | 'web';
+export type Place = 'app' | 'phone' | 'web' | 'tv';
 export type Here = { place: Place; since: number; watching: Watching | null };
 
-const PLACES: Place[] = ['app', 'phone', 'web'];
+const PLACES: Place[] = ['app', 'phone', 'web', 'tv'];
 const number = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 
 /** The picture's name out of its address. */
 export const pictureName = (url: string | null | undefined) =>
   url?.match(/\/[\w-]+\.(?:jpg|png|webp)$/)?.[0];
+
+/** Watching goes before looking around, and then the latest to arrive. */
+const before = (a: Here, b: Here) =>
+  Number(!!b.watching) - Number(!!a.watching) || b.since - a.since;
 
 // What arrives was sent by other people's apps: only what has the right shape is shown.
 function readWatching(v: unknown): Watching | null {
@@ -33,13 +39,17 @@ function readWatching(v: unknown): Watching | null {
     season: number(w.season),
     episode: number(w.episode),
     picture: typeof w.picture === 'string' ? pictureName(w.picture) : undefined,
+    onTv: w.onTv === true,
     since: number(w.since) ?? 0,
   };
 }
 
-/** Each person online, by account. Someone in two places shows where they are watching. */
-export function peopleOnline(state: Record<string, unknown[]>): Record<string, Here> {
-  const people: Record<string, Here> = {};
+/**
+ * Where each person online is, by account: one entry for each kind of device, those watching
+ * first.
+ */
+export function peopleOnline(state: Record<string, unknown[]>): Record<string, Here[]> {
+  const people: Record<string, Here[]> = {};
   for (const [user, places] of Object.entries(state)) {
     for (const p of places) {
       const v = p as Record<string, unknown>;
@@ -50,13 +60,12 @@ export function peopleOnline(state: Record<string, unknown[]>): Record<string, H
         since: number(v.since) ?? 0,
         watching: readWatching(v.watching),
       };
-      const other = people[user];
-      const better =
-        !other ||
-        (!!here.watching && !other.watching) ||
-        (!!here.watching === !!other.watching && here.since > other.since);
-      if (better) people[user] = here;
+      const all = (people[user] ??= []);
+      const same = all.findIndex((x) => x.place === place);
+      if (same < 0) all.push(here);
+      else if (before(here, all[same]!) < 0) all[same] = here;
     }
+    people[user]?.sort(before);
   }
   return people;
 }
