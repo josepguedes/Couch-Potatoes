@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
 # On an Android TV emulator: the player and the remote with the test page, then the real app.
 set -u
+passed=
+server=
+# Said where it can be read without opening the log, and nothing is left running behind.
+finish() {
+  code=$?
+  [ -n "$server" ] && kill "$server" 2>/dev/null
+  log=$(timeout 20 adb logcat -d -s CouchTV:* AndroidRuntime:E | tail -25 | sed 's/%/%25/g' | sed ':a;N;$!ba;s/\n/%0A/g')
+  if [ "$code" = 0 ]; then echo "::notice::TV test passed:$passed"
+  else echo "::error::TV test stopped after:$passed%0A$log"; fi
+}
+trap finish EXIT
 want() { # text, seconds
   for _ in $(seq 1 "$2"); do
-    adb logcat -d -s CouchTV:* | grep -q -- "$1" && { echo "ok: $1"; return 0; }
+    adb logcat -d -s CouchTV:* | grep -q -- "$1" && { echo "ok: $1"; passed="$passed [$1]"; return 0; }
     sleep 1
   done
   echo "MISSING: $1"
@@ -12,7 +23,8 @@ want() { # text, seconds
 }
 app=com.couchpotatoes.tv
 mkdir -p shots
-(cd tv/test && python3 -m http.server 8000 >/dev/null 2>&1) &
+python3 -m http.server 8000 --directory tv/test >/dev/null 2>&1 </dev/null &
+server=$!
 
 adb install -r test.apk || exit 1
 adb logcat -c
@@ -33,6 +45,7 @@ adb uninstall $app
 
 # The app itself, signed: it opens, and shows the way to sign in.
 adb install release.apk || exit 1
+passed="$passed [signed app installed]"
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 sleep 45
