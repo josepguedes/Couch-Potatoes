@@ -55,7 +55,7 @@ export function PosterCard({ item, kind, className = '', eager = false, dateBadg
         title={title}
         {...prefetch}
       >
-        <div className="bg-surface-2 group-hover:ring-accent/40 phone:transform-none phone:rounded-xl pc:rounded-xl pc:shadow-none pc:duration-300 pc:ease-[cubic-bezier(.22,1,.36,1)] pc:group-hover:translate-y-0 pc:group-hover:ring-2 pc:group-hover:ring-white/80 app:rounded-2xl app:duration-500 app:group-hover:-translate-y-1.5 app:group-hover:scale-[1.025] app:group-hover:ring-1 app:group-hover:ring-text/50 app:group-hover:shadow-2xl relative aspect-[2/3] overflow-hidden rounded-2xl shadow-lg ring-1 shadow-black/40 ring-white/5 transition-[translate,scale,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:scale-[1.04] group-hover:shadow-2xl group-hover:shadow-black/70 group-focus-visible:scale-[1.05]">
+        <div className="bg-surface-2 group-hover:ring-accent/40 phone:transform-none phone:rounded-xl app:rounded-xl app:shadow-none app:duration-300 app:ease-[cubic-bezier(.22,1,.36,1)] pc:group-hover:translate-y-0 pc:group-hover:ring-2 pc:group-hover:ring-white/80 app:rounded-2xl app:duration-500 app:group-hover:-translate-y-1.5 app:group-hover:scale-[1.025] app:group-hover:ring-1 app:group-hover:ring-text/50 app:group-hover:shadow-2xl relative aspect-[2/3] overflow-hidden rounded-2xl shadow-lg ring-1 shadow-black/40 ring-white/5 transition-[translate,scale,box-shadow] duration-300 group-hover:-translate-y-1 group-hover:scale-[1.04] group-hover:shadow-2xl group-hover:shadow-black/70 group-focus-visible:scale-[1.05]">
           {src ? (
             <LoadingImage
               src={src}

@@ -26,9 +26,9 @@ export function PcTitleHero({
   const scene = heroImage(pictures ?? undefined);
   const poster = scene ? undefined : tmdbImage(pictures?.poster_path, 'w500');
   return (
-    <header className="relative -mx-4 -mt-30 md:-mt-24 lg:-mx-10">
+    <header className="phone:mt-[calc(var(--under-bar)-var(--bar))] pc:-mt-30 pc:md:-mt-24 pc:lg:-mx-10 relative -mx-4 lg:-mx-8">
       <Ambient path={pictures?.backdrop_path ?? pictures?.poster_path} />
-      <div className="cp-melt absolute inset-0 overflow-hidden md:-left-18">
+      <div className="cp-melt phone:max-md:portrait:bottom-[30%] pc:md:-left-18 absolute inset-0 overflow-hidden">
         {scene && (
           <LoadingImage
             {...scene}
@@ -38,7 +38,7 @@ export function PcTitleHero({
             className="absolute inset-0 size-full object-cover object-[center_20%]"
           />
         )}
-        <div className="from-bg/90 via-bg/45 absolute inset-0 bg-gradient-to-r to-transparent to-70%" />
+        <div className="from-bg/90 via-bg/45 phone:max-md:hidden absolute inset-0 bg-gradient-to-r to-transparent to-70%" />
       </div>
       {/* No scene from it: its poster takes the place. */}
       {poster && (
@@ -46,7 +46,7 @@ export function PcTitleHero({
           <LoadingImage src={poster} alt="" className="size-full object-cover" />
         </div>
       )}
-      <div className="relative flex min-h-[max(30rem,74svh)] max-w-2xl flex-col items-start justify-end gap-5 px-4 pt-36 pb-4 lg:px-10">
+      <div className="phone:max-md:items-center phone:max-md:text-center phone:max-md:portrait:min-h-[74svh] phone:max-md:[&>div]:justify-center relative flex min-h-[max(30rem,74svh)] max-w-2xl flex-col items-start justify-end gap-5 px-4 pt-36 pb-4 lg:px-10">
         <TitleArt kind={kind} id={id} name={name} />
         {children}
       </div>

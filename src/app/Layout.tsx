@@ -31,12 +31,13 @@ const MAIN: Item[] = [
   { to: '/movies', key: 'nav.movies', icon: 'movies' },
   { to: '/series', key: 'nav.series', icon: 'series' },
   { to: '/anime', key: 'nav.anime', icon: 'anime' },
+  { to: '/sports', key: 'nav.sports', icon: 'sports' },
   ...(newsEnabled ? [{ to: '/news', key: 'nav.news', icon: 'news' } as Item] : []),
 ];
 /** A computer's side bar: that, plus what is yours. */
 const SECTIONS: NavEntry[] = [...MAIN, { to: '/library', key: 'nav.libraryShort', icon: 'later' }];
 const MOBILE: Item[] = [
-  ...MAIN.slice(0, 4),
+  ...MAIN.slice(0, 5),
   { to: '/library', key: 'nav.library', icon: 'later' },
   { to: '/search', key: 'nav.search', icon: 'search' },
 ];

@@ -115,16 +115,20 @@ export function ScrollRow({
 
   return (
     <section
-      className="group/row cp-row app:gap-5 app:-mx-4 app:px-4 app:lg:-mx-10 app:lg:px-10 flex flex-col gap-3"
+      className="group/row cp-row app:gap-5 app:-mx-4 app:px-4 pc:lg:-mx-10 pc:lg:px-10 flex flex-col gap-3"
       aria-label={title}
     >
-      <div className="flex items-center justify-between">
+      <div className="phone:max-sm:flex-wrap phone:max-sm:gap-y-2.5 flex items-center justify-between">
         <Heading className="app:text-2xl app:font-semibold app:tracking-[-0.02em] flex items-center gap-2.5 text-lg font-bold tracking-tight sm:text-xl">
-          <span aria-hidden className="bg-accent pc:hidden h-5 w-1 rounded-full" />
+          <span aria-hidden className="bg-accent app:hidden h-5 w-1 rounded-full" />
           {title}
           {subtitle && <span className="text-muted ml-2 text-sm font-normal">{subtitle}</span>}
         </Heading>
-        {aside && <div className="mr-auto ml-5">{aside}</div>}
+        {aside && (
+          <div className="phone:max-sm:order-last phone:max-sm:ml-0 phone:max-sm:w-full mr-auto ml-5 flex">
+            {aside}
+          </div>
+        )}
         <div className="flex items-center gap-3">
           {href && (
             <Link
@@ -152,7 +156,7 @@ export function ScrollRow({
       <div className="pc:relative pc:block contents">
         <ul
           ref={scroller}
-          className="phone:snap-none phone:gap-2.5 phone:pt-3 pc:gap-4 app:lg:gap-5 app:lg:-mx-10 app:lg:px-10 app:lg:scroll-px-10 -mx-4 -my-3 flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 pt-4 pb-4 lg:-mx-8 lg:scroll-px-8 lg:px-8 [&::-webkit-scrollbar]:hidden"
+          className="phone:snap-none phone:gap-2.5 phone:pt-3 pc:gap-4 app:lg:gap-5 pc:lg:-mx-10 pc:lg:px-10 pc:lg:scroll-px-10 -mx-4 -my-3 flex snap-x snap-mandatory scroll-px-4 [scrollbar-width:none] gap-3 overflow-x-auto px-4 pt-4 pb-4 lg:-mx-8 lg:scroll-px-8 lg:px-8 [&::-webkit-scrollbar]:hidden"
         >
           {children}
         </ul>

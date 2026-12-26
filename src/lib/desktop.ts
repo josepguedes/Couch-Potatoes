@@ -22,8 +22,8 @@ export const inInstalledApp =
     (window.matchMedia?.('(display-mode: standalone)').matches === true ||
       (navigator as Navigator & { standalone?: boolean }).standalone === true));
 
-/** The news page is for the website only: the desktop app doesn't show it. */
-export const newsEnabled = !inDesktopApp;
+/** The news are switched off for now. When they return: the website only, `!inDesktopApp`. */
+export const newsEnabled: boolean = false;
 
 /**
  * Watching on the website is for phones and tablets (the video plays on the phone itself) and

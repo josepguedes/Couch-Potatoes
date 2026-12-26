@@ -1,5 +1,5 @@
 import type { MessageKey } from '@/i18n/en';
-import { webPlayerEnabled } from '@/lib/desktop';
+import { useWebPlayer } from '@/features/access/useWebPlayer';
 
 export const primaryBtn =
   'bg-accent text-bg hover:bg-accent-strong app:rounded-full app:px-6 inline-flex min-h-11 items-center justify-center gap-2.5 rounded-xl px-5 py-2.5 text-sm font-bold transition-[color,background-color,scale] active:scale-[0.97]';
@@ -10,9 +10,11 @@ export const sectionTitle =
 export const wrap = 'mx-auto w-full max-w-7xl px-4 sm:px-8';
 
 /** The main call to action: the web player while it is on, the app download while it is paused. */
-export const webCta = webPlayerEnabled
-  ? { to: '/home', key: 'landing.nav.web' as MessageKey }
-  : { to: '/download', key: 'landing.nav.getApp' as MessageKey };
+export function useWebCta() {
+  return useWebPlayer()
+    ? { to: '/home', key: 'landing.nav.web' as MessageKey }
+    : { to: '/download', key: 'landing.nav.getApp' as MessageKey };
+}
 
 /** Keys are `landing.<id>…`; the t() calls need the full literal type. */
 export const lk = (key: string) => `landing.${key}` as MessageKey;

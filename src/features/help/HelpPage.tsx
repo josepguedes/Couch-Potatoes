@@ -40,7 +40,7 @@ export function HelpPage() {
           {t('help.faq')}
         </h2>
         <div className="flex flex-col gap-2">
-          {FAQ.map((f) => (
+          {FAQ.filter((f) => newsEnabled || f.q !== 'help.q.news').map((f) => (
             <details
               key={f.q}
               className="bg-surface border-border open:border-accent/50 group rounded-xl border"

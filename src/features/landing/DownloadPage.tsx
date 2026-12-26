@@ -51,6 +51,9 @@ export function DownloadPage() {
     typeof navigator === 'undefined' ? '' : navigator.userAgent,
     typeof navigator === 'undefined' ? 0 : navigator.maxTouchPoints,
   );
+  /** Approved: the web version is offered first, the installers only when asked for. */
+  const [wantsApp, setWantsApp] = useState(false);
+  const webFirst = access === 'member' && !wantsApp;
   const [tab, setTab] = useState<Tab>(phone ? 'phone' : os === 'windows' ? 'win' : 'mac');
   const steps = (kind: 'mac' | 'win') =>
     (kind === 'mac' ? (['1', '2', '3', '4'] as const) : (['1', '2', '3'] as const)).map((n) =>
@@ -103,7 +106,20 @@ export function DownloadPage() {
             <p className="text-muted max-w-lg text-lg leading-relaxed">
               {t(lk(phone ? 'dl.phone.hero.sub' : 'dl.sub'))}
             </p>
-            {phone ? (
+            {webFirst ? (
+              <div className="flex flex-col items-start gap-3">
+                <Link to="/home" className={primaryBtn}>
+                  {t(lk('dl.web.use'))}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setWantsApp(true)}
+                  className="text-muted hover:text-text text-sm underline underline-offset-4"
+                >
+                  {t(lk('dl.web.app'))}
+                </button>
+              </div>
+            ) : phone ? (
               <button type="button" onClick={installHere} className={primaryBtn}>
                 <PhoneIcon /> {t(lk('dl.phone.btn'))}
               </button>

@@ -1,0 +1,110 @@
+/*
+ * Sports in the app of the television: the page is drawn by the television's screen (as every
+ * other one there), and what is picked plays over it.
+ */
+import { useQuery } from '@tanstack/react-query';
+import { useEffect, useEffectEvent, useState } from 'react';
+import { useEnabledAddons } from '@/features/addons/hooks';
+import type { TvPage, TvRow } from '@/features/cast/protocol';
+import { onTvChoice } from '@/features/cast/tv';
+import { mediaSupport } from '@/features/player/device';
+import { useI18n } from '@/i18n/i18n';
+import { fetchFixtures, COMPETITIONS } from './schedule';
+import { bySport, groupChannels, sportsAddon } from './sports';
+import { SPORT_NAMES } from './names';
+import { useLive } from './useLive';
+import { useMySports } from './useMySports';
+import { Watch, type Picked } from './Watch';
+
+/** How many coming matches fit a row that is crossed one press at a time. */
+const COMING = 20;
+
+export function TvSports({
+  usePageOf,
+}: {
+  usePageOf: (page: Omit<TvPage, 'id' | 'back' | 'side'> | null) => void;
+}) {
+  const { t, lang } = useI18n();
+  const addons = useEnabledAddons();
+  const addon = sportsAddon(addons.data ?? []);
+  const onNow = useLive(addon);
+  const [mine] = useMySports();
+  const [picked, setPicked] = useState<Picked | null>(null);
+  // Chosen on a computer or a phone; here everything, while nothing was chosen on this set.
+  const followed = mine ?? Object.keys(COMPETITIONS);
+  const calendar = useQuery({
+    queryKey: ['sports', 'calendar', [...followed].sort()],
+    queryFn: ({ signal }) => fetchFixtures(followed, signal),
+    staleTime: 10 * 60_000,
+    retry: 1,
+  });
+
+  const nameOf = (sport: string) => {
+    const key = SPORT_NAMES[sport];
+    return key ? t(key) : sport;
+  };
+  const choices = new Map<string, Picked>();
+  const canPlayHevc = mediaSupport().canPlayHevc;
+  const rows: TvRow[] = bySport(onNow.data ?? [])
+    .filter((s) => !mine || s.sport === 'Sports' || mine.includes(s.sport))
+    .flatMap((s) => {
+      const matches = s.matches.map((m) => {
+        choices.set(m.id, { title: m.name, poster: m.poster, ids: [m.id], match: true });
+        return {
+          text: m.name,
+          sub: t('sports.live'),
+          image: m.poster ?? undefined,
+          act: `live:${m.id}`,
+        };
+      });
+      const channels = groupChannels(s.channels, canPlayHevc).map((c) => {
+        const id = c.ids[0]!;
+        choices.set(id, { title: c.name, poster: c.poster, ids: c.ids.slice(0, 4) });
+        return {
+          text: c.name,
+          sub: t('sports.channel'),
+          image: c.poster ?? undefined,
+          act: `live:${id}`,
+        };
+      });
+      const items = [...matches, ...channels];
+      return items.length ? [{ name: nameOf(s.sport), shape: 'scene' as const, items }] : [];
+    });
+  const when = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB', {
+    weekday: 'short',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const coming = (calendar.data ?? []).slice(0, COMING);
+  if (coming.length)
+    rows.push({
+      name: t('sports.upcoming'),
+      shape: 'scene',
+      items: coming.map((f) => ({
+        text: f.name,
+        sub: `${when.format(f.start)} · ${f.league}`,
+        image: f.teams[0]?.logo ?? undefined,
+        act: 'soon',
+      })),
+    });
+
+  usePageOf(
+    addons.isPending || (addon && onNow.isPending)
+      ? null
+      : {
+          title: t('nav.sports'),
+          about: rows.length ? undefined : t(addon ? 'sports.empty' : 'sports.noAddon'),
+          rows: rows.length
+            ? rows
+            : [{ name: '', shape: 'button', items: [{ text: t('nav.home'), act: 'side:home' }] }],
+        },
+  );
+  const hear = useEffectEvent((act: string) => {
+    if (act.startsWith('live:')) setPicked(choices.get(act.slice('live:'.length)) ?? null);
+  });
+  useEffect(() => onTvChoice((act) => hear(act)), []);
+
+  return picked && addon ? (
+    <Watch addon={addon} picked={picked} onNow={onNow.data} tv onClose={() => setPicked(null)} />
+  ) : null;
+}

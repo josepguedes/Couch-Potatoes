@@ -13,7 +13,7 @@ const TABS: { to: string; key: MessageKey; icon: NavIconName }[] = [
   { to: '/home', key: 'nav.home', icon: 'home' },
   { to: '/movies', key: 'nav.movies', icon: 'movies' },
   { to: '/series', key: 'nav.series', icon: 'series' },
-  { to: '/anime', key: 'nav.anime', icon: 'anime' },
+  { to: '/sports', key: 'nav.sports', icon: 'sports' },
   { to: '/library', key: 'nav.libraryShort', icon: 'later' },
 ];
 
@@ -35,7 +35,7 @@ export function PhoneHeader() {
   return (
     <>
       <div aria-hidden className="h-(--bar)" />
-      <header className="bg-bg fixed inset-x-0 top-0 z-30 flex h-(--bar) flex-col justify-end">
+      <header className="cp-top fixed inset-x-0 top-0 z-30 flex h-(--bar) flex-col justify-end">
         {onTab && <ChristmasLights />}
         <div className="flex h-(--row) items-center gap-2 px-4">
           {onTab ? (
@@ -78,7 +78,7 @@ export function PhoneTabs() {
   return (
     <nav
       aria-label={t('nav.main')}
-      className="bg-bg fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-white/10 pb-[env(safe-area-inset-bottom)]"
+      className="cp-tabs fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]"
     >
       {TABS.map((tab) => (
         <NavLink

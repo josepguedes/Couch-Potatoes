@@ -209,7 +209,6 @@ const SECTIONS: [MessageKey, NavIconName][] = [
   ['nav.series', 'series'],
   ['nav.anime', 'anime'],
   ['nav.comingSoon', 'soon'],
-  ['nav.news', 'news'],
   ['nav.search', 'search'],
 ];
 

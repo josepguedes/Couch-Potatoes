@@ -52,6 +52,9 @@ export const ComingSoonPage = lazy(
     import('@/features/upcoming/ComingSoonPage').then((m) => ({ default: m.ComingSoonPage })),
   ),
 );
+export const SportsPage = lazy(
+  piece(() => import('@/features/sports/SportsPage').then((m) => ({ default: m.SportsPage }))),
+);
 export const LibraryPage = lazy(
   piece(() => import('@/features/library/LibraryPage').then((m) => ({ default: m.LibraryPage }))),
 );

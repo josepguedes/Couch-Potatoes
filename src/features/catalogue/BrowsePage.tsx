@@ -51,7 +51,7 @@ export function BrowsePage({ section }: Props) {
         {section === 'anime' && (
           <div
             role="tablist"
-            className="bg-surface pc:rounded-full pc:bg-white/[0.06] flex gap-1 rounded-lg p-1"
+            className="bg-surface app:rounded-full app:bg-white/[0.06] flex gap-1 rounded-lg p-1"
           >
             {(['tv', 'movie'] as const).map((k) => (
               <button
@@ -59,9 +59,9 @@ export function BrowsePage({ section }: Props) {
                 role="tab"
                 aria-selected={kind === k}
                 onClick={() => switchType(k)}
-                className={`pc:rounded-full pc:px-5 pc:font-semibold pc:transition-colors min-h-10 rounded-md px-4 text-sm font-medium ${
+                className={`app:rounded-full app:px-5 app:font-semibold app:transition-colors min-h-10 rounded-md px-4 text-sm font-medium ${
                   kind === k
-                    ? 'bg-surface-2 text-text pc:bg-text pc:text-bg'
+                    ? 'bg-surface-2 text-text app:bg-text app:text-bg'
                     : 'text-muted hover:text-text'
                 }`}
               >

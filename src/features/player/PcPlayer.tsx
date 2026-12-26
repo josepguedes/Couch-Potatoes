@@ -237,6 +237,7 @@ export function PcControls({
   onVolume,
   onMute,
   onNext,
+  live,
   children,
 }: {
   show: boolean;
@@ -251,6 +252,8 @@ export function PcControls({
   onVolume: (v: number) => void;
   onMute: () => void;
   onNext?: () => void;
+  /** Something live: no line to move along, only the way back to what is happening now. */
+  live?: { label: string; onClick: () => void };
   /** Episodes, subtitles, settings… on the right. */
   children: ReactNode;
 }) {
@@ -258,11 +261,23 @@ export function PcControls({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent px-10 pt-24 pb-6 transition-[opacity,visibility] duration-300 ${
-        show ? 'opacity-100' : 'invisible opacity-0'
-      }`}
+      className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent transition-[opacity,visibility] duration-300 ${
+        // A live video may sit in a small box on a phone: less room around the buttons there.
+        live ? 'px-4 pt-6 pb-2 sm:px-10 sm:pt-24 sm:pb-6' : 'px-10 pt-24 pb-6'
+      } ${show ? 'opacity-100' : 'invisible opacity-0'}`}
     >
-      <Timeline time={time} duration={duration} buffered={buffered} onSeek={onSeek} />
+      {live ? (
+        <button
+          type="button"
+          onClick={live.onClick}
+          className="flex items-center gap-2 self-start rounded-full py-1 text-sm font-semibold hover:text-white/80"
+        >
+          <span aria-hidden className="size-2 animate-pulse rounded-full bg-red-500" />
+          {live.label}
+        </button>
+      ) : (
+        <Timeline time={time} duration={duration} buffered={buffered} onSeek={onSeek} />
+      )}
       <div className="flex items-center justify-between gap-4">
         <div className="-ml-2.5 flex items-center gap-1">
           <PcButton
@@ -271,7 +286,10 @@ export function PcControls({
             onClick={onPlay}
             main
           />
-          <Volume volume={volume} muted={muted} onVolume={onVolume} onMute={onMute} />
+          {/* A phone has its own volume buttons. */}
+          <div className={live ? 'pointer-coarse:hidden' : 'contents'}>
+            <Volume volume={volume} muted={muted} onVolume={onVolume} onMute={onMute} />
+          </div>
         </div>
         <div className="-mr-2.5 flex items-center gap-1">
           {onNext && <PcButton icon="next" label={t('player.nextEpisode')} onClick={onNext} />}

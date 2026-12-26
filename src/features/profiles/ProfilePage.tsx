@@ -19,7 +19,8 @@ import { field, MIN_PASSWORD_LENGTH, useFormStatus } from '@/features/auth/useFo
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import type { AppRole, Language } from '@/lib/database.types';
-import { inDesktopApp, webPlayerEnabled } from '@/lib/desktop';
+import { useWebPlayer } from '@/features/access/useWebPlayer';
+import { inDesktopApp } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import {
@@ -58,6 +59,7 @@ function errorDetail(err: unknown): string | null {
 }
 
 export function ProfilePage() {
+  const webPlayer = useWebPlayer();
   const { t } = useI18n();
   const { data: profile, isPending, isError, refetch } = useMyProfile();
 
@@ -109,7 +111,7 @@ export function ProfilePage() {
             displayName={profile.display_name}
             language={profile.preferred_language}
           />
-          {webPlayerEnabled && (
+          {webPlayer && (
             <>
               <StatsRow />
               <PlaybackCard />

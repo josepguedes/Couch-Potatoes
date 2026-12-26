@@ -64,11 +64,13 @@ import {
   type Paged,
   type TvDetails,
 } from '@/lib/tmdb/types';
+import { TvSports } from '@/features/sports/TvSports';
 import { episodeItem, partOf } from './episodes';
 import type { TvItem, TvOpening, TvPage, TvRow, TvTab } from './protocol';
 import { onTvChoice, openingOnTv, sayOnTv, showPage } from './tv';
 
-type Section = 'search' | 'home' | 'movies' | 'series' | 'anime' | 'later' | 'who' | 'out';
+type Section =
+  'search' | 'home' | 'movies' | 'series' | 'anime' | 'sports' | 'later' | 'who' | 'out';
 type Title = { kind: MediaKind; id: number; play: boolean };
 type Place = Section | Title;
 
@@ -78,6 +80,8 @@ const SIDE: { at: Section; icon: NavIconName; key: MessageKey }[] = [
   { at: 'movies', icon: 'movies', key: 'nav.movies' },
   { at: 'series', icon: 'series', key: 'nav.series' },
   { at: 'anime', icon: 'anime', key: 'nav.anime' },
+  // Live video plays in the app itself: not on a television a phone is mirroring to.
+  ...(inTvApp ? ([{ at: 'sports', icon: 'sports', key: 'nav.sports' }] as const) : []),
   { at: 'later', icon: 'later', key: 'nav.library' },
   // On a phone's television the account is the phone's.
   ...(inTvApp
@@ -160,6 +164,7 @@ function Pages({ playing }: { playing: boolean }) {
   if (typeof at === 'object') return <TitleAt key={`${at.kind}${at.id}`} place={at} />;
   if (at === 'search') return <Search typed={typed} onType={setTyped} />;
   if (at === 'later') return <Later />;
+  if (at === 'sports') return <TvSports usePageOf={useSportsPage} />;
   if (at === 'out') return <Out />;
   if (at === 'home' || at === 'who') return <Home />;
   return <Browse key={at} section={at} />;
@@ -220,6 +225,8 @@ function useSection(at: Section, page: Omit<TvPage, 'id' | 'back' | 'side'> | nu
     () => {},
   );
 }
+
+const useSportsPage = (page: Parameters<typeof useSection>[1]) => useSection('sports', page);
 
 /** A section whose lists are still on their way. */
 function Coming({ at }: { at: Section }) {

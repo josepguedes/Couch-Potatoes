@@ -87,7 +87,7 @@ export function Dropdown({
           ref={list}
           role="listbox"
           aria-label={label}
-          className={`cp-glass absolute top-full z-30 mt-2 max-h-80 w-max max-w-80 min-w-52 animate-[cp-appear_.18s_ease-out] overflow-y-auto rounded-2xl p-1.5 ${
+          className={`cp-glass phone:max-sm:fixed phone:max-sm:inset-x-3 phone:max-sm:top-auto phone:max-sm:bottom-[calc(4.5rem+env(safe-area-inset-bottom))] phone:max-sm:z-50 phone:max-sm:w-auto phone:max-sm:max-w-none absolute top-full z-30 mt-2 max-h-80 w-max max-w-80 min-w-52 animate-[cp-appear_.18s_ease-out] overflow-y-auto rounded-2xl p-1.5 ${
             align === 'left' ? 'left-0' : 'right-0'
           }`}
         >

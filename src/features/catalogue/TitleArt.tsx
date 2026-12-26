@@ -31,7 +31,7 @@ export function TitleArt({ kind, id, name }: { kind: MediaKind; id: number; name
   if (logo && src && loaded && dark !== undefined) {
     const width = Math.min(460, Math.sqrt(AREA * logo.aspect_ratio));
     return (
-      <h1 className="flex min-h-28 items-end lg:min-h-36">
+      <h1 className="phone:max-md:justify-center flex min-h-28 items-end lg:min-h-36">
         <img
           src={src}
           alt={name}
@@ -48,7 +48,7 @@ export function TitleArt({ kind, id, name }: { kind: MediaKind; id: number; name
       </h1>
     );
   return (
-    <h1 className="flex min-h-28 items-end text-5xl leading-[1.02] font-semibold tracking-[-0.035em] text-balance lg:min-h-36 lg:text-7xl">
+    <h1 className="phone:max-md:justify-center phone:max-md:text-4xl flex min-h-28 items-end text-5xl leading-[1.02] font-semibold tracking-[-0.035em] text-balance lg:min-h-36 lg:text-7xl">
       <span className="line-clamp-3 animate-[cp-appear_.5s_ease-out] pb-1">{name}</span>
     </h1>
   );

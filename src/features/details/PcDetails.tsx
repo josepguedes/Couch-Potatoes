@@ -107,7 +107,11 @@ function Sections({ tv, similar }: { tv: TvDetails; similar: ReactNode }) {
   ];
   return (
     <div className="flex min-h-[70svh] flex-col gap-8">
-      <div role="tablist" aria-label={titleOf(tv)} className="border-text/10 flex gap-9 border-b">
+      <div
+        role="tablist"
+        aria-label={titleOf(tv)}
+        className="border-text/10 phone:max-sm:gap-6 flex [scrollbar-width:none] gap-9 overflow-x-auto border-b"
+      >
         {sections.map(([id, label]) => (
           <button
             key={id}

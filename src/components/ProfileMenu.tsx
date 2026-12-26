@@ -10,7 +10,7 @@ import { readViewerAvatars } from '@/features/viewers/avatars';
 import { ViewerContext } from '@/features/viewers/context';
 import { ViewerAvatar } from '@/features/viewers/ViewerAvatar';
 import { useI18n } from '@/i18n/i18n';
-import { inDesktopApp } from '@/lib/desktop';
+import { inDesktopApp, newsEnabled } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { supabase } from '@/lib/supabase';
 
@@ -53,7 +53,7 @@ export function ProfileMenu({
     ...(onPhone && variant === 'app'
       ? [
           { to: '/coming-soon', label: t('nav.comingSoon'), icon: 'soon' as const },
-          { to: '/news', label: t('nav.news'), icon: 'news' as const },
+          ...(newsEnabled ? [{ to: '/news', label: t('nav.news'), icon: 'news' as const }] : []),
           { to: '/help', label: t('nav.help'), icon: 'help' as const },
         ]
       : []),

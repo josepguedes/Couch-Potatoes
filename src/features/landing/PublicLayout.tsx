@@ -12,7 +12,7 @@ import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { BarLight, SiteLight } from './SiteLight';
-import { lk, primaryBtn, webCta, wrap } from './shared';
+import { lk, primaryBtn, useWebCta, wrap } from './shared';
 
 const NAV = [
   { to: '/about', key: 'nav.about' },
@@ -32,6 +32,7 @@ export function PublicLayout() {
   const { pathname } = useLocation();
   const { session } = useAuth();
   usePcLook();
+  const webCta = useWebCta();
   // On a phone's front page the bar floats over the hero until the page moves.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {

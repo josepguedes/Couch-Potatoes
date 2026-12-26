@@ -8,7 +8,7 @@ import { MediaRow } from './MediaRow';
 import { PcSpotlight } from './PcSpotlight';
 
 const CHIP =
-  'inline-flex h-10 items-center rounded-full px-4.5 text-sm font-semibold transition-colors duration-200';
+  'inline-flex h-10 shrink-0 items-center rounded-full px-4.5 text-sm font-semibold transition-colors duration-200';
 
 function Row({
   title,
@@ -47,7 +47,10 @@ export function PcAnime({
   return (
     <div className="flex flex-col gap-14">
       <PcSpotlight items={heroes} kind="tv" />
-      <nav aria-label={t('home.byGenre')} className="flex flex-wrap gap-2">
+      <nav
+        aria-label={t('home.byGenre')}
+        className="phone:max-md:-mx-4 phone:max-md:flex-nowrap phone:max-md:overflow-x-auto phone:max-md:px-4 phone:max-md:[scrollbar-width:none] flex flex-wrap gap-2"
+      >
         <Link to="/anime?browse=1" className={`${CHIP} bg-text text-bg hover:bg-white`}>
           {t('anime.browseAll')}
         </Link>

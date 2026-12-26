@@ -7,7 +7,7 @@ import { tmdbImage } from '@/lib/tmdb/images';
 import { lk } from '../shared';
 import { useShowcase } from './useShowcase';
 
-const SIDE: NavIconName[] = ['home', 'movies', 'series', 'anime', 'news', 'later'];
+const SIDE: NavIconName[] = ['home', 'movies', 'series', 'anime', 'later'];
 
 /**
  * A drawing of the app as it is: sections on the left edge, search on top, a film across the

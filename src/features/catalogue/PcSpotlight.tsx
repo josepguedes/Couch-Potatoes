@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Ambient } from '@/components/Ambient';
 import { heroButton } from '@/components/ui/heroButton';
@@ -18,7 +18,7 @@ import {
 import { TitleArt } from './TitleArt';
 
 const SLIDE_MS = 9000;
-const HEIGHT = 'min-h-[max(34rem,86svh)]';
+const HEIGHT = 'min-h-[max(34rem,86svh)] phone:max-md:portrait:min-h-[74svh]';
 
 function Watch({ id, kind }: { id: number; kind: MediaKind }) {
   const movie = useMovie(kind === 'movie' ? id : null);
@@ -40,6 +40,7 @@ export function PcSpotlight({ items, kind }: { items: MediaSummary[]; kind: Medi
   const [index, setIndex] = useState(0);
   const [held, setHeld] = useState(false);
   const count = items.length;
+  const touchX = useRef<number | null>(null);
 
   useEffect(() => {
     if (count < 2 || held || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -49,7 +50,7 @@ export function PcSpotlight({ items, kind }: { items: MediaSummary[]; kind: Medi
     return () => clearInterval(id);
   }, [count, held]);
 
-  if (count === 0) return <div className={`-mt-30 md:-mt-24 ${HEIGHT}`} />;
+  if (count === 0) return <div className={`pc:-mt-30 pc:md:-mt-24 ${HEIGHT}`} />;
   const at = index % count;
   const item = items[at]!;
   const k = kindOf(item, kind);
@@ -64,10 +65,18 @@ export function PcSpotlight({ items, kind }: { items: MediaSummary[]; kind: Medi
     <section
       aria-roledescription="carousel"
       aria-label={t('home.heroLabel')}
-      className="relative -mx-4 -mt-30 md:-mt-24 lg:-mx-10"
+      className="phone:mt-[calc(var(--under-bar)-var(--bar))] pc:-mt-30 pc:md:-mt-24 pc:lg:-mx-10 relative -mx-4 lg:-mx-8"
+      // A finger goes to the next or the one before.
+      onTouchStart={(e) => (touchX.current = e.touches[0]?.clientX ?? null)}
+      onTouchEnd={(e) => {
+        const from = touchX.current;
+        const dx = (e.changedTouches[0]?.clientX ?? 0) - (from ?? 0);
+        if (from !== null && count > 1 && Math.abs(dx) > 50)
+          setIndex((at + (dx < 0 ? 1 : count - 1)) % count);
+      }}
     >
       <Ambient path={item.backdrop_path} />
-      <div className="cp-melt absolute inset-0 overflow-hidden md:-left-18">
+      <div className="cp-melt phone:max-md:portrait:bottom-[30%] pc:md:-left-18 absolute inset-0 overflow-hidden">
         {items.map((m, i) => {
           const image = heroImage(m);
           return (
@@ -89,13 +98,17 @@ export function PcSpotlight({ items, kind }: { items: MediaSummary[]; kind: Medi
             )
           );
         })}
-        <div className="from-bg/85 via-bg/35 absolute inset-0 bg-gradient-to-r to-transparent to-65%" />
+        <div className="from-bg/85 via-bg/35 phone:max-md:hidden absolute inset-0 bg-gradient-to-r to-transparent to-65%" />
       </div>
 
       <div
-        className={`relative flex flex-col justify-end gap-8 px-4 pt-32 pb-10 lg:px-10 ${HEIGHT}`}
+        className={`phone:max-md:items-center phone:max-md:text-center relative flex flex-col justify-end gap-8 px-4 pt-32 pb-10 lg:px-10 ${HEIGHT}`}
       >
-        <div key={item.id} {...hold} className="flex max-w-xl flex-col items-start gap-5">
+        <div
+          key={item.id}
+          {...hold}
+          className="phone:max-md:items-center flex max-w-xl flex-col items-start gap-5"
+        >
           <TitleArt kind={k} id={item.id} name={titleOf(item)} />
           <div className="animate-[cp-rise_.7s_.1s_cubic-bezier(.22,1,.36,1)_both]">
             <p className="text-text/70 text-sm font-medium tabular-nums">

@@ -784,3 +784,44 @@ html.on-phone :is(a, button, img, nav, header) {
 html.cp-playing :is(.cp-snowfall, .cp-lights) {
   display: none;
 }
+
+/* The app's look on a phone: solid panels (no blur to redraw) and smaller Top 10 numbers. */
+html.on-phone .cp-glass,
+html.on-phone .cp-notice {
+  background: rgb(32 28 25 / 0.98);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+@media (width < 40rem) {
+  html.on-phone .cp-rank {
+    font-size: 8rem;
+  }
+}
+
+/* The phone's tabs: no bar to be seen, only what is behind going out of focus towards the edge. */
+.cp-tabs::before {
+  content: '';
+  position: absolute;
+  inset: -1.75rem 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(transparent, rgb(12 10 9 / 0.72) 45%, rgb(12 10 9 / 0.88));
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-mask-image: linear-gradient(transparent, #000 45%);
+  mask-image: linear-gradient(transparent, #000 45%);
+}
+
+/* The same at the top. */
+.cp-top::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -1.5rem;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(rgb(12 10 9 / 0.88), rgb(12 10 9 / 0.62) 70%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  backdrop-filter: blur(18px) saturate(1.5);
+  -webkit-mask-image: linear-gradient(#000 65%, transparent);
+  mask-image: linear-gradient(#000 65%, transparent);
+}

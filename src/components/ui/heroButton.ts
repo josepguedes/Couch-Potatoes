@@ -7,9 +7,9 @@ const BASE =
 
 export const heroButton = {
   /** The main action: solid accent. */
-  primary: `${BASE} app:pl-5 app:pr-7 bg-accent text-bg shadow-lg shadow-accent/25 pc:shadow-none hover:bg-accent-strong hover:shadow-accent/45`,
+  primary: `${BASE} app:pl-5 app:pr-7 bg-accent text-bg shadow-lg shadow-accent/25 app:shadow-none hover:bg-accent-strong hover:shadow-accent/45`,
   /** Everything else: frosted glass that stays readable on any picture. */
-  glass: `${BASE} border border-white/25 bg-black/35 text-white backdrop-blur-md pc:border-transparent pc:bg-white/15 pc:hover:border-transparent pc:hover:bg-white/25 app:backdrop-blur-xl hover:border-white/45 hover:bg-white/20`,
+  glass: `${BASE} border border-white/25 bg-black/35 text-white backdrop-blur-md app:border-transparent app:bg-white/15 app:hover:border-transparent app:hover:bg-white/25 app:backdrop-blur-xl hover:border-white/45 hover:bg-white/20`,
   /** A glass button whose state is on (e.g. already in the list). */
   glassOn: `${BASE} border border-accent bg-accent/20 text-accent backdrop-blur-md hover:bg-accent/30`,
   /** Just an icon, for what is used less (computers). */

@@ -1,63 +1,14 @@
 import { useMemo } from 'react';
 import { PageLoader } from '@/components/ui/LogoLoader';
-import { LazyMount } from '@/components/LazyMount';
-import { AddonCatalogRows } from '@/features/addons/AddonCatalogRows';
-import { useEnabledAddons } from '@/features/addons/hooks';
-import { listableCatalogs } from '@/features/addons/stremio';
-import { ContinueWatchingRow, WatchlistRow } from '@/features/library/HomeRows';
 import { isoDay } from '@/features/upcoming/release';
-import { TMDB_REGION, useI18n } from '@/i18n/i18n';
+import { TMDB_REGION } from '@/i18n/i18n';
 import { useNow } from '@/lib/clock';
-import { onPhone } from '@/lib/phone';
 import { usePageReady } from '@/lib/preload';
-import { HOME_ROWS, LIVE_MS, useTmdb, type RowDef } from '@/lib/tmdb/hooks';
-import { isAnime, type MediaSummary, type Paged } from '@/lib/tmdb/types';
-import { ChristmasBanner } from '@/features/christmas/ChristmasBanner';
-import { Hero } from './Hero';
-import { HomeSection } from './HomeSection';
-import { MediaRow } from './MediaRow';
+import { LIVE_MS, useTmdb } from '@/lib/tmdb/hooks';
+import { type MediaSummary, type Paged } from '@/lib/tmdb/types';
 import { PcHome } from './PcHome';
-import { TopTenRow } from './TopTenRow';
-
-/** Where a row's own "See all" goes, when that differs from its section's. */
-const ROW_LINK: Record<string, string> = {
-  upcoming: '/coming-soon',
-  anime: '/anime',
-  animeNew: '/anime',
-  animeFilms: '/anime?type=movie',
-};
-
-function Row({ row }: { row: RowDef }) {
-  const { t } = useI18n();
-  const { data, isPending, isError } = useTmdb<Paged<MediaSummary>>(
-    row.path,
-    row.params,
-    undefined,
-    LIVE_MS,
-  );
-  return (
-    <MediaRow
-      title={t(row.titleKey)}
-      items={data?.results.filter(
-        (m) => m.media_type !== 'person' && (row.id.startsWith('anime') || !isAnime(m)),
-      )}
-      kind={row.kind}
-      loading={isPending}
-      error={isError}
-      dateBadge={row.dateBadge}
-      href={ROW_LINK[row.id]}
-      headingLevel={3}
-    />
-  );
-}
-
-const rowsOf = (ids: string[]) => ids.flatMap((id) => HOME_ROWS.filter((r) => r.id === id));
-const MOVIE_ROWS = rowsOf(['now', 'upcoming', 'top']);
-const SERIES_ROWS = rowsOf(['series', 'onair']);
-const ANIME_ROWS = rowsOf(['anime', 'animeNew', 'animeFilms']);
 
 export function HomePage() {
-  const { t } = useI18n();
   const trending = useTmdb<Paged<MediaSummary>>('trending/all/week', {}, undefined, LIVE_MS);
   // The carousel: movies from the last few months that people rate well, most popular first.
   // The window moves with the calendar, so a page left open overnight picks up new releases.
@@ -93,85 +44,9 @@ export function HomePage() {
     recentHeroes.length >= 3
       ? recentHeroes
       : [...recentHeroes, ...withBackdrop(trending.data?.results)].slice(0, 6);
-  const { data: addons } = useEnabledAddons();
-  const hasAddonRows = (addons ?? []).some((a) => listableCatalogs(a).length > 0);
-
   // Potato only until the lists are in; pictures fade in by themselves.
   const settled = (q: { isError: boolean; data: unknown }) => q.isError || Boolean(q.data);
   const ready = usePageReady(settled(trending) && settled(recent), 'home', 5000);
 
-  if (!onPhone) return ready ? <PcHome heroes={heroes} /> : <PageLoader />;
-
-  return (
-    <>
-      {!ready && <PageLoader />}
-      <div
-        className={`phone:max-md:gap-9 flex flex-col gap-12 ${ready ? 'phone:animate-none animate-[cp-appear_.4s_ease-out]' : 'hidden'}`}
-      >
-        <Hero items={heroes} />
-        <ChristmasBanner />
-
-        {/* Yours: where you left off, and what you saved. */}
-        <div className="phone:max-md:gap-8 phone:-order-1 phone:empty:hidden flex flex-col gap-10">
-          <ContinueWatchingRow />
-          <WatchlistRow />
-        </div>
-
-        <TopTenRow kind="movie" />
-        <TopTenRow kind="tv" />
-
-        <HomeSection
-          title={t('nav.movies')}
-          hint={t('home.section.moviesHint')}
-          href="/movies"
-          icon="movies"
-          seeAll={t('home.seeAll')}
-        >
-          {MOVIE_ROWS.map((row) => (
-            <LazyMount key={row.id}>
-              <Row row={row} />
-            </LazyMount>
-          ))}
-        </HomeSection>
-
-        <HomeSection
-          title={t('home.section.series')}
-          hint={t('home.section.seriesHint')}
-          href="/series"
-          icon="series"
-          seeAll={t('home.seeAll')}
-        >
-          {SERIES_ROWS.map((row) => (
-            <LazyMount key={row.id}>
-              <Row row={row} />
-            </LazyMount>
-          ))}
-        </HomeSection>
-
-        <HomeSection
-          title={t('nav.anime')}
-          hint={t('home.section.animeHint')}
-          href="/anime"
-          icon="anime"
-          seeAll={t('home.seeAll')}
-        >
-          {ANIME_ROWS.map((row) => (
-            <LazyMount key={row.id}>
-              <Row row={row} />
-            </LazyMount>
-          ))}
-        </HomeSection>
-
-        {hasAddonRows && (
-          <HomeSection title={t('home.section.addons')} hint={t('home.section.addonsHint')}>
-            <LazyMount minHeight="22rem">
-              <div className="flex flex-col gap-10">
-                <AddonCatalogRows headingLevel={3} />
-              </div>
-            </LazyMount>
-          </HomeSection>
-        )}
-      </div>
-    </>
-  );
+  return ready ? <PcHome heroes={heroes} /> : <PageLoader />;
 }

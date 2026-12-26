@@ -20,9 +20,9 @@ import { WIDE_ITEM, WideCard } from './WideCard';
 export function PcHome({ heroes }: { heroes: MediaSummary[] }) {
   const christmas = useChristmas();
   return (
-    <div className="flex flex-col gap-10">
+    <div className="phone:max-md:gap-6 flex flex-col gap-10">
       <PcSpotlight items={heroes} kind="movie" />
-      <div className="flex flex-col gap-16 empty:hidden">
+      <div className="phone:max-md:gap-10 flex flex-col gap-16 empty:hidden">
         <ContinueWatchingRow />
         <TopTen />
         <LazyMount>

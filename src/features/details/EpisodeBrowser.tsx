@@ -291,7 +291,7 @@ function EpisodeCard({
           className={`absolute top-2.5 right-2.5 grid size-8 place-items-center rounded-full transition-[opacity,background-color,scale] duration-200 hover:scale-110 focus-visible:opacity-100 active:scale-95 ${
             seen
               ? 'bg-accent text-bg'
-              : 'bg-black/65 text-white opacity-0 group-hover:opacity-100 hover:bg-black/90'
+              : 'phone:opacity-100 bg-black/65 text-white opacity-0 group-hover:opacity-100 hover:bg-black/90'
           }`}
         >
           <Icon name="check" className="size-4.5" />

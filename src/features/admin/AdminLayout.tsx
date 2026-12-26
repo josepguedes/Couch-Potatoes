@@ -8,6 +8,7 @@ import { BarLight, SiteLight } from '@/features/landing/SiteLight';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
+import { useWebPlayer } from '@/features/access/useWebPlayer';
 import { homePath } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { useAdminStats } from './hooks';
@@ -24,6 +25,7 @@ const NAV: { to: string; key: MessageKey; icon: NavIconName; end?: boolean }[] =
 export function AdminLayout() {
   const { t } = useI18n();
   usePcLook();
+  const webPlayer = useWebPlayer();
   useProfileLanguageSync();
   useAddonAutoRefresh();
   const { data: stats } = useAdminStats();
@@ -52,7 +54,7 @@ export function AdminLayout() {
           </Link>
           <div className="ml-auto flex items-center gap-1 sm:gap-3">
             <Link
-              to={homePath}
+              to={webPlayer ? '/home' : homePath}
               className="text-muted hover:text-text rounded-full px-3 py-2 text-sm font-medium transition-colors"
             >
               ← {t('admin.backToSite')}

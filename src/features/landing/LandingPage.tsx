@@ -6,9 +6,9 @@ import { Bento } from './home/Bento';
 import { Comparison } from './home/Comparison';
 import { HeroMockup } from './home/HeroMockup';
 import { Reveal } from './home/Reveal';
-import { webPlayerEnabled } from '@/lib/desktop';
+import { useWebPlayer } from '@/features/access/useWebPlayer';
 import { NavIcon } from '@/components/NavIcons';
-import { lk, primaryBtn, secondaryBtn, sectionTitle, webCta, wrap } from './shared';
+import { lk, primaryBtn, secondaryBtn, sectionTitle, useWebCta, wrap } from './shared';
 
 const BADGES = ['badge.beta', 'badge.private', 'badge.free', 'badge.approval'] as const;
 const STEPS = ['1', '2', '3', '4'] as const;
@@ -20,6 +20,8 @@ function Eyebrow({ children }: { children: string }) {
 
 /** The front door: what it is, a look at it, how it works, where to get it. */
 export function LandingPage() {
+  const webPlayer = useWebPlayer();
+  const webCta = useWebCta();
   const { t } = useI18n();
 
   return (
@@ -59,7 +61,7 @@ export function LandingPage() {
                 <AppleIcon className="size-4" />
                 <WindowsIcon className="size-4" />
               </span>
-              {t(lk(webPlayerEnabled ? 'hero.note' : 'hero.noteBeta'))}
+              {t(lk(webPlayer ? 'hero.note' : 'hero.noteBeta'))}
             </div>
           </div>
           <HeroMockup />
@@ -154,7 +156,7 @@ export function LandingPage() {
               </span>
               <h3 className="text-xl font-bold">{t(lk('web.title'))}</h3>
               <p className="text-muted flex-1 text-sm leading-relaxed">
-                {t(lk(webPlayerEnabled ? 'web.text' : 'web.paused'))}
+                {t(lk(webPlayer ? 'web.text' : 'web.paused'))}
               </p>
               <div>
                 <Link to={webCta.to} className={primaryBtn}>
