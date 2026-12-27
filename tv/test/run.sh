@@ -54,6 +54,13 @@ passed="$passed [signed app installed]"
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 sleep 45
+# The emulator updates the Google services by itself, and Android then closes whoever was using
+# them (for the fonts): not the app's doing, so it is opened once more.
+if ! adb shell pidof $app && adb logcat -d -b all | grep -q "$app.*depends on provider com.google.android.gms"; then
+  adb logcat -c
+  adb shell am start -W -n $app/.MainActivity
+  sleep 45
+fi
 adb exec-out screencap -p > shots/app.png
 adb shell pidof $app || { adb logcat -d -s AndroidRuntime:E | tail -40; exit 1; }
 if ! adb logcat -d -s CouchTV:* | grep -q 'ready'; then
