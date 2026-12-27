@@ -31,7 +31,7 @@ export function PcSidebar({ items }: { items: NavEntry[] }) {
         {/* No colour and no edge: what is behind just goes out of focus, less and less. */}
         <div
           aria-hidden
-          className="pointer-events-none absolute inset-y-0 left-0 -z-10 w-24 [mask-image:linear-gradient(to_right,#000_55%,transparent)] backdrop-blur-xl"
+          className="cp-side pointer-events-none absolute inset-y-0 left-0 -z-10 w-24 [mask-image:linear-gradient(to_right,#000_55%,transparent)] backdrop-blur-xl"
         />
         <Logo />
         <nav aria-label={t('nav.main')} className="flex flex-col items-center gap-1">

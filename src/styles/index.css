@@ -571,6 +571,7 @@ html.pc-app .cp-rank {
 .cp-lights {
   background-repeat: repeat-x;
   background-size: 120px 26px;
+  will-change: opacity;
 }
 .cp-lights-a {
   animation: cp-twinkle-a 2.4s ease-in-out infinite;
@@ -762,10 +763,32 @@ html.on-phone {
   touch-action: pan-x pan-y;
   -webkit-text-size-adjust: 100%;
 }
-/* Blurring what is behind is redrawn on every move of the finger: costly on a phone. */
-html.on-phone [class*='backdrop-blur'] {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+/* Blurring what is behind is worked out again on every move of the finger, and of anything that
+   moves underneath: far too costly on a phone, so nothing does it there. */
+html.on-phone *,
+html.on-phone *::before,
+html.on-phone *::after,
+html.on-phone *::backdrop {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* Without the blur behind them, these need more colour of their own. */
+html.on-phone .cp-glass-light {
+  background: rgb(20 17 15 / 0.8);
+}
+html.on-phone .cp-tabs::before {
+  background: linear-gradient(transparent, rgb(12 10 9 / 0.9) 45%, rgb(12 10 9 / 0.98));
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+html.on-phone .cp-top::before {
+  background: linear-gradient(rgb(12 10 9 / 0.97), rgb(12 10 9 / 0.86) 70%, transparent);
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+/* A ring drawn again at every frame. */
+html.on-phone .cp-pulse {
+  animation: none;
 }
 /* Safari zooms into a text box with smaller letters than this. */
 html.on-phone :is(input, textarea) {
@@ -789,8 +812,6 @@ html.cp-playing :is(.cp-snowfall, .cp-lights) {
 html.on-phone .cp-glass,
 html.on-phone .cp-notice {
   background: rgb(32 28 25 / 0.98);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 @media (width < 40rem) {
   html.on-phone .cp-rank {
@@ -824,4 +845,24 @@ html.on-phone .cp-notice {
   backdrop-filter: blur(18px) saturate(1.5);
   -webkit-mask-image: linear-gradient(#000 65%, transparent);
   mask-image: linear-gradient(#000 65%, transparent);
+}
+
+/* In a computer's browser the strip beside the side bar is shaded instead of blurred: the blur is
+   worked out again at every frame of a scroll (the desktop app keeps it). */
+html:not(.in-app) .cp-side {
+  background: linear-gradient(to right, rgb(12 10 9 / 0.85), transparent);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Live sport in the app of the television: Android's player draws the picture behind the page,
+   so only the player's own controls stay over it (src/features/sports/LivePlayer.tsx). */
+html.tv-live,
+html.tv-live body {
+  background: transparent !important;
+}
+html.tv-live body > :not([role='dialog']) {
+  visibility: hidden !important;
 }

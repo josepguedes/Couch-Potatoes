@@ -30,6 +30,14 @@ const STUCK_MS = 25_000;
 /** How long a source has to show a picture before the next one is tried. */
 const START_MS = 15_000;
 
+/** How Android's player says it is going. */
+type NativeState = {
+  event?: string;
+  time: number;
+  duration: number;
+  moving: boolean;
+};
+
 type Props = {
   title: string;
   poster: string | null;
@@ -94,6 +102,10 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
   /** The video itself said there is no more. */
   const [finished, setFinished] = useState(false);
   const current = loading || finished ? undefined : sources[at];
+  // In the app of the television Android's own player draws it: in the page it stutters there.
+  // Should none of the sources open in it, the page's player has its turn.
+  const [inPage, setInPage] = useState(false);
+  const native = tv && !inPage ? window.CouchTV : undefined;
   const stuck = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stalls = useRef<number[]>([]);
   const onStall = () => {
@@ -114,9 +126,82 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
   const nothing = !loading && !current && !over;
   const showControls = visible || !playing || menu;
 
+  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const poke = useCallback(() => {
+    setVisible(true);
+    clearTimeout(hideTimer.current);
+    hideTimer.current = setTimeout(() => setVisible(false), 3000);
+  }, []);
+  useEffect(() => () => clearTimeout(hideTimer.current), []);
+
+  /** What Android's player says (MainActivity.say). */
+  const onNative = useEffectEvent((s: NativeState, player: { begun: boolean; again: boolean }) => {
+    if (s.event === 'ended') return setFinished(true);
+    if (s.event === 'waiting') return onStall();
+    if (s.event === 'pause') {
+      clearTimeout(stuck.current);
+      return setPlaying(false);
+    }
+    if (!s.moving) return;
+    if (s.event === 'playing') {
+      clearTimeout(stuck.current);
+      setPlaying(true);
+      poke();
+    }
+    if (player.begun || !current) return;
+    player.begun = true;
+    setStartedFor(current.href);
+    setPlaying(true);
+    poke();
+    // It starts at the oldest the stream still has: go near what is happening now.
+    if (s.duration - s.time > 30) native?.seek((s.duration - 15) * 1000);
+  });
+
+  useEffect(() => {
+    if (!native || !current) return;
+    stalls.current = [];
+    const player = { begun: false, again: false };
+    const next = () => {
+      // None opened at all: the page's player tries them.
+      if (at + 1 >= sources.length && startedFor === null && !player.again) {
+        setInPage(true);
+        setAt(0);
+      } else setAt(at + 1);
+    };
+    let timer = setTimeout(next, START_MS);
+    const before = window.cpNative;
+    window.cpNative = (s) => {
+      if (s.event === 'error') {
+        // After a long pause or stall the stream has moved on: once more from where it is now.
+        if (player.begun && !player.again) {
+          player.again = true;
+          player.begun = false;
+          clearTimeout(timer);
+          timer = setTimeout(next, START_MS);
+          return native.load(current.href, 0, -1);
+        }
+        clearTimeout(timer);
+        return next();
+      }
+      if (s.moving) clearTimeout(timer);
+      onNative(s, player);
+    };
+    document.documentElement.classList.add('tv-live');
+    native.load(current.href, 0, -1);
+    return () => {
+      clearTimeout(timer);
+      clearTimeout(stuck.current);
+      window.cpNative = before;
+      native.stop();
+      document.documentElement.classList.remove('tv-live');
+    };
+    // Only for another source: a new measure or render must not load it again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, native]);
+
   useEffect(() => {
     const el = video.current;
-    if (!el || !current) return;
+    if (!el || !current || native) return;
     let cancelled = false;
     const next = () => {
       if (!cancelled) setAt((i) => i + 1);
@@ -132,16 +217,16 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
     el.muted = prefs.muted;
     el.addEventListener('loadeddata', ready);
     el.addEventListener('error', next);
-    const native = () => {
+    const byItself = () => {
       el.src = current.href;
       void el.play().catch(() => {});
     };
-    if (/\.(mp4|webm)(\?|$)/i.test(current.href)) native();
+    if (/\.(mp4|webm)(\?|$)/i.test(current.href)) byItself();
     else
       void import('hls.js').then(({ default: Hls }) => {
         if (cancelled) return;
         // Safari without Media Source plays HLS by itself.
-        if (!Hls.isSupported()) return native();
+        if (!Hls.isSupported()) return byItself();
         const hls = new Hls({ liveSyncDurationCount: 3, backBufferLength: 30 });
         hlsRef.current = hls;
         const sync = () =>
@@ -170,22 +255,15 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
       el.removeAttribute('src');
       el.load();
     };
-  }, [current, lang]);
-
-  const hideTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const poke = useCallback(() => {
-    setVisible(true);
-    clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setVisible(false), 3000);
-  }, []);
-  useEffect(() => () => clearTimeout(hideTimer.current), []);
+  }, [current, lang, native]);
 
   const togglePlay = useCallback(() => {
+    if (native) return playing ? native.pause() : native.play();
     const el = video.current;
     if (!el) return;
     if (el.paused) void el.play().catch(() => {});
     else el.pause();
-  }, []);
+  }, [native, playing]);
   const toggleMute = useCallback(() => {
     if (video.current) video.current.muted = !video.current.muted;
   }, []);
@@ -267,6 +345,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
   };
 
   const retry = () => {
+    setInPage(false);
     setAt(0);
     setFinished(false);
     setStartedFor(null);
@@ -278,7 +357,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="bg-bg fixed inset-0 z-[100] overflow-y-auto"
+      className={`fixed inset-0 z-[100] overflow-y-auto ${native && current ? '' : 'bg-bg'}`}
     >
       <div
         className={
@@ -312,7 +391,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
             ref={container}
             onMouseMove={poke}
             onTouchStart={poke}
-            className={`relative touch-manipulation overflow-hidden bg-black text-white select-none ${
+            className={`relative touch-manipulation overflow-hidden text-white select-none ${native && current ? '' : 'bg-black'} ${
               fullscreen || tv
                 ? 'size-full'
                 : 'aspect-video max-h-[calc(100dvh-6rem)] w-full rounded-3xl'

@@ -5,6 +5,7 @@ import { heroButton } from '@/components/ui/heroButton';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import { PlayButton } from '@/features/player/PlayButton';
 import { useI18n } from '@/i18n/i18n';
+import { inDesktopApp } from '@/lib/desktop';
 import { useMovie, useTv } from '@/lib/tmdb/hooks';
 import { heroImage } from '@/lib/tmdb/images';
 import {
@@ -78,13 +79,15 @@ export function PcSpotlight({ items, kind }: { items: MediaSummary[]; kind: Medi
       <Ambient path={item.backdrop_path} />
       <div className="cp-melt phone:max-md:portrait:bottom-[30%] pc:md:-left-18 absolute inset-0 overflow-hidden">
         {items.map((m, i) => {
-          const image = heroImage(m);
+          // Only the one showing and its neighbours: a dozen big pictures weigh on a phone.
+          const near = [0, 1, count - 1].includes((i - at + count) % count);
+          const image = near ? heroImage(m) : undefined;
           return (
             image && (
               <div
                 key={m.id}
                 aria-hidden
-                className={`absolute inset-0 transition-opacity duration-[1400ms] ease-out ${i === at ? 'animate-[cp-drift_12s_steps(240)_both] opacity-100' : 'opacity-0'}`}
+                className={`absolute inset-0 transition-opacity duration-[1400ms] ease-out ${i === at ? `opacity-100 ${inDesktopApp ? 'animate-[cp-drift_12s_steps(240)_both]' : ''}` : 'opacity-0'}`}
               >
                 <LoadingImage
                   {...image}

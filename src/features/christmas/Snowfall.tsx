@@ -37,7 +37,7 @@ export function Snowfall() {
       {list.map((f, i) => (
         <span
           key={i}
-          className="cp-flake max-sm:[&:nth-child(n+25)]:hidden"
+          className="cp-flake phone:[&:nth-child(n+9)]:hidden"
           style={
             {
               left: `${f.left}%`,
