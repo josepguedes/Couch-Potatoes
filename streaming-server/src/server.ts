@@ -9,6 +9,9 @@
  *   GET  /torrents/:hash/files/:idx/media  its codecs (waits for the probe)
  *   GET  /hls/master.m3u8?src=…            HLS (H.264/AAC) conversion of a stream or URL
  *   GET  /hls/:key/seg-:n.ts               its segments, converted on demand
+ *   GET  /live/master.m3u8?src=…           live TV channel as a live HLS playlist
+ *   GET  /live/:key/seg-:n.ts              its segments
+ *   POST /live/check                       { channels: [{ src, ua?, referer? }] } → which are on air
  *   GET  /probe?src=…                      codecs and subtitle tracks of a stream or URL
  *   POST /subtitles/sync                   { src, cues: [[start, end]…] } → speed + delay that fit the film's speech
  *   GET  /watch?src=…                      the file as it is, for the player: shares what it reads with the sync
@@ -31,6 +34,7 @@ import { StreamError } from './errors.ts';
 import { hashUrl } from './hash.ts';
 import { HlsManager, QUICK_MAX_SEGMENTS } from './hls.ts';
 import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
+import { checkChannels, LiveManager } from './live.ts';
 import { log } from './log.ts';
 import { assertPublicUrl } from './netguard.ts';
 import { ffmpegPath, mimeOf, probe, timingTrack, type MediaInfo } from './media.ts';
@@ -57,6 +61,7 @@ const REF_BEFORE_SEC = 10;
 const VERSION = '1.0.0';
 const engine = new TorrentEngine();
 const hls = new HlsManager();
+const live = new LiveManager();
 const subs = new SubtitleExtractor();
 // A dropped torrent takes its background subtitle extraction with it.
 engine.onRemove = (hash) => void subs.stopTorrent(hash);
@@ -329,6 +334,57 @@ async function hlsSegment(res: ServerResponse, key: string, n: number): Promise<
   } finally {
     release();
   }
+}
+
+/** A header value from the query: one short line, nothing that could add another header. */
+const headerValue = (v: string | null): string | undefined =>
+  v && v.length <= 300 && /^[\x20-\x7e]+$/.test(v) ? v : undefined;
+
+async function livePlaylist(
+  res: ServerResponse,
+  src: string | null,
+  ua: string | null,
+  referer: string | null,
+): Promise<void> {
+  const ctrl = new AbortController();
+  res.once('close', () => ctrl.abort());
+  const session = await live.open(await hlsInput(src), {
+    userAgent: headerValue(ua),
+    referer: headerValue(referer),
+  });
+  const body = await session.playlist(ctrl.signal);
+  session.lastAccess = Date.now();
+  res.writeHead(200, {
+    'Content-Type': 'application/vnd.apple.mpegurl',
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+  });
+  res.end(body);
+}
+
+/** { channels: [{ src, ua?, referer? }] } → which ones are on air (up to 24 per request). */
+async function liveCheck(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const body = (await readJson(req)) as { channels?: unknown };
+  const list = Array.isArray(body.channels) ? body.channels.slice(0, 24) : [];
+  const channels = list.flatMap((c: { src?: unknown; ua?: unknown; referer?: unknown }) => {
+    if (!c || typeof c.src !== 'string' || !/^https?:\/\//i.test(c.src)) return [];
+    return [
+      {
+        src: c.src,
+        headers: {
+          userAgent: headerValue(typeof c.ua === 'string' ? c.ua : null),
+          referer: headerValue(typeof c.referer === 'string' ? c.referer : null),
+        },
+      },
+    ];
+  });
+  sendJson(res, 200, { results: await checkChannels(channels) });
+}
+
+async function liveSegment(res: ServerResponse, key: string, n: number): Promise<void> {
+  const file = live.segment(key, n);
+  res.writeHead(200, { 'Content-Type': 'video/mp2t', 'Cache-Control': 'no-store' });
+  await pipeline(createReadStream(file), res);
 }
 
 async function probeSource(res: ServerResponse, src: string | null): Promise<void> {
@@ -682,6 +738,16 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
     return hlsPlaylist(res, url.searchParams.get('src'), url.searchParams.get('audio'));
   if ((m = /^\/hls\/([a-f0-9]{16})\/seg-(\d+)\.ts$/.exec(p)) && method === 'GET')
     return hlsSegment(res, m[1]!, Number(m[2]));
+  if (p === '/live/check' && method === 'POST') return liveCheck(req, res);
+  if (p === '/live/master.m3u8' && method === 'GET')
+    return livePlaylist(
+      res,
+      url.searchParams.get('src'),
+      url.searchParams.get('ua'),
+      url.searchParams.get('referer'),
+    );
+  if ((m = /^\/live\/([a-f0-9]{16})\/seg-(\d+)\.ts$/.exec(p)) && method === 'GET')
+    return liveSegment(res, m[1]!, Number(m[2]));
   if (p === '/subtitles' && method === 'GET') return subtitles(res, url.searchParams.get('url'));
   if ((m = /^\/remote\/([a-f0-9]{32})$/.exec(p)) && (method === 'GET' || method === 'HEAD'))
     return serveRemote(req, res, m[1]!);
@@ -719,7 +785,7 @@ const server = createServer((req, res) => {
 // can't be deleted. Folders are moved aside at once and deleted afterwards.
 await mkdir(config.dataDir, { recursive: true });
 for (const name of await readdir(config.dataDir)) {
-  if (!/^(trash-.+|hls|subs|[a-f0-9]{40})$/.test(name)) continue;
+  if (!/^(trash-.+|hls|live|subs|[a-f0-9]{40})$/.test(name)) continue;
   let target = path.join(config.dataDir, name);
   if (!name.startsWith('trash-')) {
     const aside = path.join(config.dataDir, `trash-${Date.now()}-${name}`);
@@ -755,7 +821,7 @@ async function shutdown(signal: string): Promise<void> {
   log(`${signal}: stopping streams and deleting downloaded data…`);
   server.close();
   server.closeAllConnections();
-  await Promise.allSettled([hls.closeAll(), subs.closeAll(), engine.close()]);
+  await Promise.allSettled([hls.closeAll(), live.closeAll(), subs.closeAll(), engine.close()]);
   process.exit(0);
 }
 process.on('SIGINT', () => void shutdown('SIGINT'));

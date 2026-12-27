@@ -32,6 +32,7 @@ const MAIN: Item[] = [
   { to: '/series', key: 'nav.series', icon: 'series' },
   { to: '/anime', key: 'nav.anime', icon: 'anime' },
   { to: '/sports', key: 'nav.sports', icon: 'sports' },
+  { to: '/channels', key: 'nav.channels', icon: 'tv' },
   ...(newsEnabled ? [{ to: '/news', key: 'nav.news', icon: 'news' } as Item] : []),
 ];
 /** A computer's side bar: that, plus what is yours. */

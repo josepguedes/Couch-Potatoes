@@ -65,6 +65,21 @@ describe('listableCatalogs', () => {
     expect(listableCatalogs({ ...addon, resources: ['stream'] })).toEqual([]);
   });
 
+  it('lists tv catalogs only when asked for', () => {
+    const addon = {
+      resources: ['catalog'],
+      catalogs: [
+        { type: 'movie', id: 'a', name: null },
+        { type: 'tv', id: 'live', name: 'Live TV' },
+        { type: 'tv', id: 'search', name: null, extraRequired: true },
+      ],
+    } as unknown as Addon;
+    expect(listableCatalogs(addon).map((c) => c.id)).toEqual(['a']);
+    expect(listableCatalogs(addon, ['tv']).map((c) => c.id)).toEqual(['live']);
+    const mf = { ...addon, types: ['tv'], catalogs: [] } as unknown as Addon;
+    expect(listableCatalogs(mf, ['tv']).map((c) => c.id)).toEqual(['live_tv']);
+  });
+
   it('leaves out catalogs that list the contents of a debrid account', () => {
     const addon = {
       resources: ['catalog'],

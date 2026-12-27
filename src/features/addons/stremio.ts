@@ -7,6 +7,8 @@ import type { Addon, AddonCatalog } from '@/lib/database.types';
 import type { MediaKind } from '@/lib/tmdb/types';
 
 export type StremioType = 'movie' | 'series';
+/** Catalog types we can list. `tv` (live channels) is only shown in the TV shows section. */
+export type CatalogType = StremioType | 'tv';
 export const stremioType = (kind: MediaKind): StremioType => (kind === 'tv' ? 'series' : 'movie');
 
 /** `https://x.com/cfg/manifest.json` → `https://x.com/cfg` */
@@ -78,12 +80,28 @@ export const isAccountCatalog = (c: Pick<AddonCatalog, 'id' | 'name'>): boolean 
  * Catalogs that can be shown as a plain row: movie/series, no required input, and not
  * the contents of a debrid account.
  */
-export function listableCatalogs(addon: Addon): AddonCatalog[] {
+export function listableCatalogs(
+  addon: Addon,
+  types: readonly CatalogType[] = ['movie', 'series'],
+): AddonCatalog[] {
   if (!addon.resources.includes('catalog')) return [];
-  return addon.catalogs.filter(
-    (c) => (c.type === 'movie' || c.type === 'series') && !c.extraRequired && !isAccountCatalog(c),
+  const found = addon.catalogs.filter(
+    (c) =>
+      (types as readonly string[]).includes(c.type) && !c.extraRequired && !isAccountCatalog(c),
   );
+  // An addon that serves live TV (MediaFusion) may not list its channels in the manifest.
+  if (types.includes('tv') && !found.length && addon.types?.includes('tv')) {
+    return [{ type: 'tv', id: LIVE_TV_CATALOG, name: null }];
+  }
+  return found;
 }
+
+/** The catalog id MediaFusion answers live TV with, even when its manifest doesn't list it. */
+export const LIVE_TV_CATALOG = 'live_tv';
+
+/** Live TV is shown for Portugal only: "PT: RTP 1", "Pt: Sport TV", or RTP's own channels. */
+export const isPortugueseChannel = (name: string) =>
+  /^\s*pt\s*:/i.test(name) || /^\s*rtp\b/i.test(name);
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 const httpUrl = (v: unknown): string | null => (isStr(v) && /^https?:\/\//i.test(v) ? v : null);

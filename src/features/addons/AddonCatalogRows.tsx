@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { LoadingImage } from '@/components/ui/LoadingImage';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
@@ -5,15 +6,19 @@ import { PosterSkeleton, Rating } from '@/features/catalogue/PosterCard';
 import { EmptyRow, ROW_ITEM, ScrollRow } from '@/features/catalogue/MediaRow';
 import { useI18n } from '@/i18n/i18n';
 import type { Addon, AddonCatalog } from '@/lib/database.types';
+import { LiveChannelDialog } from './LiveChannelDialog';
 import { useAddonCatalog, useEnabledAddons } from './hooks';
-import { imdbIdOf, listableCatalogs, type MetaPreview, type StremioType } from './stremio';
+import { imdbIdOf, listableCatalogs, type CatalogType, type MetaPreview } from './stremio';
 
-/** One row per catalog of every enabled addon, shown to the whole family. */
+/**
+ * One row per catalog of every enabled addon, shown to the whole family. Without `type`
+ * it lists movie and series catalogs; `tv` (live channels) only when asked for.
+ */
 export function AddonCatalogRows({
   type,
   headingLevel,
 }: {
-  type?: StremioType;
+  type?: CatalogType;
   headingLevel?: 2 | 3;
 }) {
   const { data: addons } = useEnabledAddons();
@@ -22,16 +27,14 @@ export function AddonCatalogRows({
   return (
     <>
       {addons.flatMap((addon) =>
-        listableCatalogs(addon)
-          .filter((c) => !type || c.type === type)
-          .map((catalog) => (
-            <AddonCatalogRow
-              key={`${addon.id}:${catalog.type}:${catalog.id}`}
-              addon={addon}
-              catalog={catalog}
-              headingLevel={headingLevel}
-            />
-          )),
+        listableCatalogs(addon, type ? [type] : undefined).map((catalog) => (
+          <AddonCatalogRow
+            key={`${addon.id}:${catalog.type}:${catalog.id}`}
+            addon={addon}
+            catalog={catalog}
+            headingLevel={headingLevel}
+          />
+        )),
       )}
     </>
   );
@@ -54,10 +57,11 @@ export function AddonCatalogRow({
 }) {
   const { t } = useI18n();
   const { data, isPending, isError } = useAddonCatalog(addon, catalog.type, catalog.id);
+  const [channel, setChannel] = useState<MetaPreview | null>(null);
 
   if (!aside && (isError || (!isPending && data.length === 0))) return null; // a broken addon hides quietly
 
-  const kindLabel = t(catalog.type === 'series' ? 'catalogue.series' : 'catalogue.movie');
+  const kindLabel = t(catalog.type === 'movie' ? 'catalogue.movie' : 'catalogue.series');
   return (
     <ScrollRow
       title={title ?? catalog.name ?? kindLabel}
@@ -74,14 +78,29 @@ export function AddonCatalogRow({
           ))
         : (data ?? []).map((meta, i) => (
             <li key={meta.id} className={ROW_ITEM}>
-              <MetaCard meta={meta} eager={i < 6} />
+              <MetaCard
+                meta={meta}
+                eager={i < 6}
+                onOpen={catalog.type === 'tv' ? () => setChannel(meta) : undefined}
+              />
             </li>
           ))}
+      {channel && (
+        <LiveChannelDialog addon={addon} channel={channel} onClose={() => setChannel(null)} />
+      )}
     </ScrollRow>
   );
 }
 
-function MetaCard({ meta, eager }: { meta: MetaPreview; eager: boolean }) {
+function MetaCard({
+  meta,
+  eager,
+  onOpen,
+}: {
+  meta: MetaPreview;
+  eager: boolean;
+  onOpen?: () => void;
+}) {
   const imdbId = imdbIdOf(meta.id);
   const body = (
     <>
@@ -111,7 +130,19 @@ function MetaCard({ meta, eager }: { meta: MetaPreview; eager: boolean }) {
     </>
   );
 
-  // IMDb ids open our normal details page; other id schemes have nowhere to go yet.
+  // A live channel opens its player; IMDb ids open our details page; other ids have nowhere to go.
+  if (onOpen) {
+    return (
+      <button
+        type="button"
+        onClick={onOpen}
+        title={meta.name}
+        className="group block w-full rounded-xl text-left focus-visible:outline-offset-4"
+      >
+        {body}
+      </button>
+    );
+  }
   return imdbId ? (
     <Link
       to={`/imdb/${imdbId}`}

@@ -2,15 +2,9 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/toast/toast';
 import { useI18n } from '@/i18n/i18n';
 import type { Addon } from '@/lib/database.types';
-import {
-  fetchAddons,
-  installAddon,
-  removeAddon,
-  reorderAddons,
-  setAddonEnabled,
-} from './api';
+import { fetchAddons, installAddon, removeAddon, reorderAddons, setAddonEnabled } from './api';
 import { fetchManifest, normalizeManifestUrl, type ParsedManifest } from './manifest';
-import { addonGet, parseMetas, resourceUrl } from './stremio';
+import { addonGet, isPortugueseChannel, parseMetas, resourceUrl } from './stremio';
 
 export const addonKeys = {
   all: ['addons'] as const,
@@ -35,10 +29,30 @@ const ADDON_STALE = 10 * 60 * 1000;
 export function useAddonCatalog(addon: Addon, type: string, catalogId: string) {
   return useQuery({
     queryKey: ['addon', addon.id, addon.updated_at, 'catalog', type, catalogId],
-    queryFn: async ({ signal }) =>
-      parseMetas(
+    queryFn: async ({ signal }) => {
+      // Live TV: ask for the Portuguese channels (the whole list is thousands of channels).
+      if (type === 'tv') {
+        const lists = await Promise.allSettled(
+          ['PT:', 'RTP'].map(async (search) =>
+            parseMetas(
+              await addonGet(
+                resourceUrl(addon.manifest_url, 'catalog', type, catalogId, { search }),
+                signal,
+              ),
+              100,
+            ),
+          ),
+        );
+        if (lists.every((l) => l.status === 'rejected')) throw new Error('catalog failed');
+        const seen = new Set<string>();
+        return lists
+          .flatMap((l) => (l.status === 'fulfilled' ? l.value : []))
+          .filter((m) => isPortugueseChannel(m.name) && !seen.has(m.id) && seen.add(m.id));
+      }
+      return parseMetas(
         await addonGet(resourceUrl(addon.manifest_url, 'catalog', type, catalogId), signal),
-      ),
+      );
+    },
     staleTime: ADDON_STALE,
     retry: 1,
   });
