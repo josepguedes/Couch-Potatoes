@@ -6,6 +6,9 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { usePcLook } from '@/app/pcLook';
+import { ChatNotice } from '@/features/access/chat/ChatNotice';
+import { useMyAccessChat, useUnread } from '@/features/access/chat/hooks';
+import { UnreadBadge } from '@/features/access/chat/UnreadBadge';
 import { useAuth } from '@/features/auth/auth-context';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { useI18n } from '@/i18n/i18n';
@@ -33,6 +36,15 @@ export function PublicLayout() {
   const { session } = useAuth();
   usePcLook();
   const webCta = useWebCta();
+  // Only there while an admin's chat with this account is open.
+  const chat = useMyAccessChat();
+  const unread = useUnread(chat.userId ?? '', chat.messages, false);
+  const chatTab = chat.messages.length > 0 && (
+    <NavLink to="/chat" className={navClass}>
+      {t('chat.title')}
+      <UnreadBadge count={unread} />
+    </NavLink>
+  );
   // On a phone's front page the bar floats over the hero until the page moves.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
@@ -76,6 +88,7 @@ export function PublicLayout() {
                 {t(lk(n.key))}
               </NavLink>
             ))}
+            {chatTab}
           </nav>
           <div className="ml-auto flex items-center gap-3">
             <LanguageToggle />
@@ -96,6 +109,7 @@ export function PublicLayout() {
         </div>
         {/* On a phone the links sit in a row of their own. */}
         <nav className="border-border/60 flex gap-5 overflow-x-auto border-t px-4 py-2 lg:hidden">
+          {chatTab}
           {NAV.map((n) => (
             <NavLink key={n.to} to={n.to} className={navClass}>
               {t(lk(n.key))}
@@ -168,6 +182,8 @@ export function PublicLayout() {
           </p>
         </div>
       </footer>
+
+      {unread > 0 && pathname !== '/chat' && <ChatNotice />}
     </div>
   );
 }

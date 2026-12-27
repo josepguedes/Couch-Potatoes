@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { Avatar } from '@/components/Avatar';
 import { NavIcon, type NavIconName } from '@/components/NavIcons';
 import { RoleBadge } from '@/components/RoleBadge';
+import { useMyUnread } from '@/features/access/chat/hooks';
+import { UnreadBadge } from '@/features/access/chat/UnreadBadge';
 import { isAdminRole } from '@/features/admin/permissions';
 import { useAuth } from '@/features/auth/auth-context';
 import { useMyProfile } from '@/features/profiles/hooks';
@@ -28,6 +30,7 @@ export function ProfileMenu({
   const { data: profile } = useMyProfile();
   const viewer = useContext(ViewerContext); // not there on the public pages
   const [open, setOpen] = useState(false);
+  const chat = useMyUnread();
   const root = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -49,6 +52,7 @@ export function ProfileMenu({
   const name = profile?.display_name ?? meta?.display_name ?? user?.email ?? '';
   const items: { to: string; label: string; icon: NavIconName }[] = [
     { to: '/profile', label: t('profile.edit'), icon: 'user' },
+    ...(chat.hasChat ? [{ to: '/chat', label: t('chat.title'), icon: 'mail' as const }] : []),
     // On a phone the tabs hold only the main pages: the others are here.
     ...(onPhone && variant === 'app'
       ? [
@@ -83,7 +87,7 @@ export function ProfileMenu({
         aria-expanded={open}
         aria-label={t('nav.profile')}
         onClick={() => setOpen((v) => !v)}
-        className="group app:size-11 grid size-10 place-items-center rounded-full transition-colors hover:bg-white/10 active:scale-95"
+        className="group app:size-11 relative grid size-10 place-items-center rounded-full transition-colors hover:bg-white/10 active:scale-95"
       >
         {watching && hasPicture && !corner ? (
           <ViewerAvatar viewer={watching} className={`size-8 ${ring}`} />
@@ -95,6 +99,9 @@ export function ProfileMenu({
             letters={variant === 'public' ? 1 : 2}
             className={ring}
           />
+        )}
+        {chat.unread > 0 && (
+          <span aria-hidden className="bg-accent absolute top-1 right-1 size-2.5 rounded-full" />
         )}
       </button>
 
@@ -121,6 +128,7 @@ export function ProfileMenu({
               >
                 <NavIcon name={item.icon} className="text-muted app:text-text/70 size-5" />
                 {item.label}
+                {item.to === '/chat' && <UnreadBadge count={chat.unread} />}
               </Link>
             ))}
             {variant === 'app' && !corner && viewer?.active && (

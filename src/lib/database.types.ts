@@ -147,6 +147,14 @@ export type SupportRequest = {
   status: SupportStatus;
 };
 
+export type AccessMessage = {
+  id: number;
+  user_id: string;
+  from_admin: boolean;
+  body: string;
+  created_at: string;
+};
+
 type AddonFields = Omit<
   Addon,
   'id' | 'enabled' | 'position' | 'added_by' | 'created_at' | 'updated_at'
@@ -200,6 +208,7 @@ export type Database = {
         Pick<SupportRequest, 'name' | 'email' | 'topic' | 'message'>,
         Partial<Pick<SupportRequest, 'status'>>
       >;
+      access_messages: Table<AccessMessage, Pick<AccessMessage, 'user_id' | 'from_admin' | 'body'>>;
       site_themes: Table<SiteTheme, never, Partial<Pick<SiteTheme, 'mode' | 'snow'>>>;
     };
     Views: Record<never, never>;

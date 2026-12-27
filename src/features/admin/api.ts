@@ -20,8 +20,15 @@ export async function setRole(target: string, role: AppRole): Promise<void> {
 
 /** Accept, reject or ban, with an email to the person. `emailed` is false if it didn't go out. */
 export async function decide(target: string, action: Decision): Promise<{ emailed: boolean }> {
-  const { data } = await supabase.auth.getSession();
   if (action === 'ban') await removeAvatar(target);
+  return notify(target, action);
+}
+
+export async function notify(
+  target: string,
+  action: Decision | 'contact',
+): Promise<{ emailed: boolean }> {
+  const { data } = await supabase.auth.getSession();
   const response = await fetch('/api/notify', {
     method: 'POST',
     headers: {

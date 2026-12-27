@@ -7,13 +7,15 @@ import { askFirst } from '@/components/confirm/confirm';
 import { Button } from '@/components/ui/Button';
 import { Spinner } from '@/components/ui/Spinner';
 import { accessOf } from '@/features/access/access';
+import { AdminChatButton } from '@/features/access/chat/AdminChatButton';
+import { useAccessChats } from '@/features/access/chat/hooks';
 import { useUser } from '@/features/auth/auth-context';
 import { useOnline } from '@/features/online/live';
 import { OnlineNow } from '@/features/online/OnlineNow';
 import { useMyProfile } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
-import type { AdminStats, AdminUser, AppRole } from '@/lib/database.types';
+import type { AccessMessage, AdminStats, AdminUser, AppRole } from '@/lib/database.types';
 import { useAdminStats, useAdminUsers, useDecide, useRemoveUser, useSetRole } from './hooks';
 import { assignableRoles, canRemove } from './permissions';
 
@@ -126,6 +128,7 @@ function SectionHead({
 function Users(m: Mutations) {
   const { t } = useI18n();
   const { data: users, isPending, isError, refetch } = useAdminUsers();
+  const chats = useAccessChats();
 
   if (isPending) return <Spinner className="text-accent size-8" />;
   if (isError) {
@@ -139,8 +142,12 @@ function Users(m: Mutations) {
     );
   }
 
+  const chatOf = (id: string) => chats.filter((c) => c.user_id === id);
   const pending = users.filter((u) => accessOf(u) === 'requested');
-  const others = users.filter((u) => accessOf(u) !== 'requested');
+  // Who you are talking to comes first, so an answer isn't lost down the list.
+  const others = users
+    .filter((u) => accessOf(u) !== 'requested')
+    .sort((a, b) => Number(chatOf(b.id).length > 0) - Number(chatOf(a.id).length > 0));
 
   const approveAll = () => {
     for (const u of pending) m.decide.mutate({ id: u.id, action: 'accept' });
@@ -168,21 +175,26 @@ function Users(m: Mutations) {
         ) : (
           <ul className="grid gap-3 md:grid-cols-2">
             {pending.map((u) => (
-              <PendingCard key={u.id} user={u} {...m} />
+              <PendingCard key={u.id} user={u} messages={chatOf(u.id)} {...m} />
             ))}
           </ul>
         )}
       </section>
 
-      <MembersTable users={others} {...m} />
+      <MembersTable users={others} chatOf={chatOf} {...m} />
     </>
   );
 }
 
-function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
+function PendingCard({
+  user,
+  messages,
+  ...m
+}: { user: AdminUser; messages: AccessMessage[] } & Mutations) {
   const { t } = useI18n();
   const date = useDate();
   const busy = isBusy(m, user.id);
+  const isOwner = useMyProfile().data?.role === 'owner';
 
   return (
     <li className="cp-panel flex flex-col gap-4 border-orange-400/35 p-5">
@@ -197,7 +209,8 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
           </p>
         </div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
+        {isOwner && <AdminChatButton userId={user.id} messages={messages} />}
         <Button
           className="flex-1"
           disabled={busy}
@@ -226,7 +239,11 @@ function PendingCard({ user, ...m }: { user: AdminUser } & Mutations) {
 const FILTERS = ['all', 'admin', 'member', 'rejected'] as const;
 type Filter = (typeof FILTERS)[number];
 
-function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
+function MembersTable({
+  users,
+  chatOf,
+  ...m
+}: { users: AdminUser[]; chatOf: (id: string) => AccessMessage[] } & Mutations) {
   const { t } = useI18n();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -288,7 +305,13 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
       ) : (
         <ul className="cp-panel divide-border app:divide-text/8 divide-y overflow-hidden">
           {shown.map((u) => (
-            <MemberRow key={u.id} user={u} online={!!online?.[u.id]} {...m} />
+            <MemberRow
+              key={u.id}
+              user={u}
+              online={!!online?.[u.id]}
+              messages={chatOf(u.id)}
+              {...m}
+            />
           ))}
         </ul>
       )}
@@ -296,7 +319,12 @@ function MembersTable({ users, ...m }: { users: AdminUser[] } & Mutations) {
   );
 }
 
-function MemberRow({ user, online, ...m }: { user: AdminUser; online: boolean } & Mutations) {
+function MemberRow({
+  user,
+  online,
+  messages,
+  ...m
+}: { user: AdminUser; online: boolean; messages: AccessMessage[] } & Mutations) {
   const { t } = useI18n();
   const date = useDate();
   const me = useUser();
@@ -367,6 +395,9 @@ function MemberRow({ user, online, ...m }: { user: AdminUser; online: boolean } 
               <span className="text-muted text-xs">{t(`admin.access.${access}`)}</span>
             )}
           </>
+        )}
+        {callerRole === 'owner' && !isMe && !banned && (
+          <AdminChatButton userId={user.id} messages={messages} />
         )}
         {canAccept && (
           <Button

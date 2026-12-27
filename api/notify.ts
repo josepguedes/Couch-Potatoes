@@ -5,10 +5,11 @@ import { errorResponse, json } from './_lib/http.js';
 
 type Target = { id: string; email: string; display_name: string; preferred_language: string };
 
-const ACTIONS: AccessAction[] = ['accept', 'reject', 'ban'];
+const ACTIONS: AccessAction[] = ['accept', 'reject', 'ban', 'contact'];
 
 /**
- * Accept, reject or ban someone, then tell them by email. It acts with the caller's own login, so
+ * Accept, reject or ban someone, then tell them by email; `contact` only sends the email saying
+ * the owner wrote to them in the chat. It acts with the caller's own login, so
  * the database decides who may do this; no server key with full access is needed.
  */
 export async function POST(request: Request): Promise<Response> {
@@ -39,6 +40,19 @@ export async function POST(request: Request): Promise<Response> {
   const target = (list.data as Target[]).find((u) => u.id === input.userId);
   if (!target) return errorResponse(404, 'User not found');
 
+  if (action === 'contact') {
+    // Only to someone who really has a chat waiting for them.
+    const chat = await supabase
+      .from('access_messages')
+      .select('id')
+      .eq('user_id', target.id)
+      .eq('from_admin', true)
+      .limit(1);
+    if (chat.error) return errorResponse(400, chat.error.message);
+    if (!chat.data.length) return errorResponse(400, 'No message to announce');
+    return answer(await send(action, target));
+  }
+
   const { error } =
     action === 'accept'
       ? await supabase.rpc('admin_set_role', { target: target.id, new_role: 'member' })
@@ -47,9 +61,11 @@ export async function POST(request: Request): Promise<Response> {
         : await supabase.rpc('admin_remove_user', { target: target.id });
   if (error) return errorResponse(400, error.message);
 
-  const emailed = await send(action, target);
-  return json({ emailed }, { headers: { 'Cache-Control': 'no-store' } });
+  return answer(await send(action, target));
 }
+
+const answer = (emailed: boolean) =>
+  json({ emailed }, { headers: { 'Cache-Control': 'no-store' } });
 
 /** The decision already stands: a failed email is reported, never undone. */
 async function send(action: AccessAction, target: Target): Promise<boolean> {

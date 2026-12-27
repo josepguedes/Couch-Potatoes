@@ -8,8 +8,6 @@ import { BarLight, SiteLight } from '@/features/landing/SiteLight';
 import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
-import { useWebPlayer } from '@/features/access/useWebPlayer';
-import { homePath } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { useAdminStats } from './hooks';
 
@@ -21,11 +19,13 @@ const NAV: { to: string; key: MessageKey; icon: NavIconName; end?: boolean }[] =
   { to: '/admin/diagnose', key: 'admin.nav.diagnose', icon: 'search' },
 ];
 
+const back =
+  'bg-accent text-bg flex items-center justify-center gap-2 rounded-full text-sm font-semibold whitespace-nowrap transition-transform hover:brightness-110 active:scale-95';
+
 /** Back office shell: a quiet top bar, a side menu on a computer, a tab bar on a phone. */
 export function AdminLayout() {
   const { t } = useI18n();
   usePcLook();
-  const webPlayer = useWebPlayer();
   useProfileLanguageSync();
   useAddonAutoRefresh();
   const { data: stats } = useAdminStats();
@@ -53,10 +53,7 @@ export function AdminLayout() {
             <span>{t('admin.title')}</span>
           </Link>
           <div className="ml-auto flex items-center gap-1 sm:gap-3">
-            <Link
-              to={webPlayer ? '/home' : homePath}
-              className="text-muted hover:text-text rounded-full px-3 py-2 text-sm font-medium transition-colors"
-            >
+            <Link to="/" className={`${back} min-h-10 px-4`}>
               ← {t('admin.backToSite')}
             </Link>
             <ProfileMenu variant="public" />
@@ -70,6 +67,9 @@ export function AdminLayout() {
             aria-label={t('admin.title')}
             className="cp-panel sticky top-24 flex flex-col gap-1 p-2"
           >
+            <Link to="/" className={`${back} mb-2 min-h-12 px-4`}>
+              ← {t('admin.backToSite')}
+            </Link>
             {NAV.map((n) => (
               <NavLink
                 key={n.to}
@@ -91,7 +91,9 @@ export function AdminLayout() {
           </nav>
         </aside>
         <main className="min-w-0 flex-1">
-          <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-3xl">{t(current.key)}</h1>
+          <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-3xl">
+            {t(pathname.startsWith('/admin/chat') ? 'chat.title' : current.key)}
+          </h1>
           <Outlet />
         </main>
       </div>

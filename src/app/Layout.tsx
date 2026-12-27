@@ -2,6 +2,7 @@ import { Suspense, useEffect } from 'react';
 import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { PageLoader } from '@/components/ui/LogoLoader';
 import { NavIcon } from '@/components/NavIcons';
+import { MemberNotice } from '@/features/access/chat/MemberNotice';
 import { ChristmasNews } from '@/features/christmas/ChristmasNews';
 import { Snowfall } from '@/features/christmas/Snowfall';
 import { ServerNotice } from '@/features/themes/ServerNotice';
@@ -87,6 +88,7 @@ export function Layout() {
           </Suspense>
         </main>
 
+        <MemberNotice />
         <ServerNotice />
         <DesktopUpdateBanner />
         {inDesktopApp && <ChristmasNews />}

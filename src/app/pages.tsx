@@ -2,6 +2,11 @@ import { lazy } from 'react';
 import { piece } from '@/lib/chunks';
 
 // Route-level code splitting: each page downloads only when first visited.
+export const AdminChatPage = lazy(
+  piece(() =>
+    import('@/features/access/chat/AdminChatPage').then((m) => ({ default: m.AdminChatPage })),
+  ),
+);
 export const LandingPage = lazy(
   piece(() => import('@/features/landing/LandingPage').then((m) => ({ default: m.LandingPage }))),
 );

@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { homePath, inDesktopApp, newsEnabled } from '@/lib/desktop';
 import { NotFound } from '@/components/NotFound';
+import { ChatPage } from '@/features/access/chat/ChatPage';
 import { RequireAdmin, RequireMember } from '@/features/admin/guards';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
@@ -13,6 +14,7 @@ import { Layout } from './Layout';
 import { RouteError } from './RouteError';
 import {
   AddonsAdminPage,
+  AdminChatPage,
   DiagnosePage,
   SupportAdminPage,
   ThemesAdminPage,
@@ -64,7 +66,10 @@ export const router = createBrowserRouter([
             : [
                 {
                   element: <RequireAuth />,
-                  children: [{ path: 'profile', element: <ProfilePage /> }],
+                  children: [
+                    { path: 'profile', element: <ProfilePage /> },
+                    { path: 'chat', element: <ChatPage /> },
+                  ],
                 },
               ]),
         ],
@@ -107,6 +112,7 @@ export const router = createBrowserRouter([
                           element: <AdminLayout />,
                           children: [
                             { index: true, element: <AdminPage /> },
+                            { path: 'chat/:userId', element: <AdminChatPage /> },
                             { path: 'addons', element: <AddonsAdminPage /> },
                             { path: 'themes', element: <ThemesAdminPage /> },
                             { path: 'support', element: <SupportAdminPage /> },
@@ -144,7 +150,12 @@ export const router = createBrowserRouter([
                       { path: 'imdb/:imdbId', element: <ImdbRedirect /> },
                       { path: 'library', element: <LibraryPage /> },
                       { path: 'sports', element: <SportsPage /> },
-                      ...(inDesktopApp ? [{ path: 'profile', element: <ProfilePage /> }] : []),
+                      ...(inDesktopApp
+                        ? [
+                            { path: 'profile', element: <ProfilePage /> },
+                            { path: 'chat', element: <ChatPage /> },
+                          ]
+                        : []),
                       { path: '*', element: <NotFound /> },
                     ],
                   },

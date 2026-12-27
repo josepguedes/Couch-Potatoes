@@ -1,6 +1,6 @@
 /** The emails about someone's access. Supabase only sends the sign-in ones, so these are ours. */
 
-export type AccessAction = 'accept' | 'reject' | 'ban';
+export type AccessAction = 'accept' | 'reject' | 'ban' | 'contact';
 
 const ICON =
   'https://raw.githubusercontent.com/josepguedes/Couch-Potatoes/main/desktop/assets/icon.png';
@@ -28,6 +28,13 @@ const COPY = {
       button: '',
       note: 'Your account, list and watch history have been deleted.',
     },
+    contact: {
+      subject: 'Couch Potatoes: the owner is trying to reach you 💬',
+      title: 'Hi, {name} 👋',
+      body: 'The owner is trying to get in touch with you. Sign in and answer in the Chat.',
+      button: 'Open the chat',
+      note: 'Sign in with the same account you already have.',
+    },
     fallback: 'Button not working? Copy this link:',
   },
   pt: {
@@ -52,11 +59,23 @@ const COPY = {
       button: '',
       note: 'A tua conta, a lista e o histórico foram apagados.',
     },
+    contact: {
+      subject: 'Couch Potatoes: o dono está a tentar entrar em contacto contigo 💬',
+      title: 'Olá, {name} 👋',
+      body: 'O dono está a tentar entrar em contacto contigo. Entra na tua conta e responde no Chat.',
+      button: 'Abrir o chat',
+      note: 'Entra com a mesma conta que já tens.',
+    },
     fallback: 'O botão não funciona? Copia este link:',
   },
 } as const;
 
-const PATHS: Record<AccessAction, string> = { accept: '/download', reject: '/support', ban: '' };
+const PATHS: Record<AccessAction, string> = {
+  accept: '/download',
+  reject: '/support',
+  ban: '',
+  contact: '/chat',
+};
 
 const escapeHtml = (text: string) => text.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
