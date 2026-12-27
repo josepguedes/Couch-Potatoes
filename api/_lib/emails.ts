@@ -22,11 +22,11 @@ const COPY = {
       note: 'If you think this is a mistake, write to us from the Support page.',
     },
     ban: {
-      subject: 'Couch Potatoes: your account was removed',
-      title: 'Your account was removed 🚫',
+      subject: 'Couch Potatoes: your account was banned',
+      title: 'Your account was banned 🚫',
       body: '{name}, you were banned from Couch Potatoes. You no longer have access to the app or the website account.',
       button: '',
-      note: 'Your account, list and watch history have been deleted.',
+      note: 'This decision applies to the website and every app.',
     },
     contact: {
       subject: 'Couch Potatoes: the owner is trying to reach you 💬',
@@ -53,11 +53,11 @@ const COPY = {
       note: 'Se achas que é engano, escreve-nos na página de Suporte.',
     },
     ban: {
-      subject: 'Couch Potatoes: a tua conta foi removida',
-      title: 'A tua conta foi removida 🚫',
+      subject: 'Couch Potatoes: a tua conta foi banida',
+      title: 'A tua conta foi banida 🚫',
       body: '{name}, foste banido da Couch Potatoes. Deixas de ter acesso à app e à conta no site.',
       button: '',
-      note: 'A tua conta, a lista e o histórico foram apagados.',
+      note: 'Esta decisão aplica-se ao site e a todas as apps.',
     },
     contact: {
       subject: 'Couch Potatoes: o dono está a tentar entrar em contacto contigo 💬',

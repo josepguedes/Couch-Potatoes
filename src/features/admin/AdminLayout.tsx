@@ -5,18 +5,19 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { useAddonAutoRefresh } from '@/features/addons/useAddonRefresh';
 import { BarLight, SiteLight } from '@/features/landing/SiteLight';
-import { useProfileLanguageSync } from '@/features/profiles/hooks';
+import { useMyProfile, useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import { onPhone } from '@/lib/phone';
 import { useAdminStats } from './hooks';
 
-const NAV: { to: string; key: MessageKey; icon: NavIconName; end?: boolean }[] = [
+const ALL: { to: string; key: MessageKey; icon: NavIconName; end?: boolean; owner?: boolean }[] = [
   { to: '/admin', key: 'admin.nav.users', icon: 'people', end: true },
   { to: '/admin/support', key: 'admin.nav.support', icon: 'mail' },
   { to: '/admin/addons', key: 'admin.nav.addons', icon: 'addon' },
   { to: '/admin/themes', key: 'admin.nav.themes', icon: 'palette' },
   { to: '/admin/diagnose', key: 'admin.nav.diagnose', icon: 'search' },
+  { to: '/admin/security', key: 'security.title', icon: 'admin', owner: true },
 ];
 
 const back =
@@ -25,6 +26,8 @@ const back =
 /** Back office shell: a quiet top bar, a side menu on a computer, a tab bar on a phone. */
 export function AdminLayout() {
   const { t } = useI18n();
+  const isOwner = useMyProfile().data?.role === 'owner';
+  const NAV = ALL.filter((n) => !n.owner || isOwner);
   usePcLook();
   useProfileLanguageSync();
   useAddonAutoRefresh();

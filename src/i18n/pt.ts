@@ -471,8 +471,7 @@ export const pt: Record<MessageKey, string> = {
   'admin.access.rejected': 'Rejeitado',
   'admin.emailFailed':
     'A decisão ficou registada, mas o email não foi enviado. Verifica SMTP_USER e SMTP_PASS no Vercel.',
-  'admin.confirmBan':
-    'Banir {name}? A conta e os dados são apagados e a pessoa recebe um email. Não é possível desfazer.',
+  'admin.confirmBan': 'Banir {name}? Perde o acesso ao site e a todas as apps.',
   'admin.confirmReject':
     'Rejeitar {name}? Mantém a conta, sem downloads, e recebe um email. Podes aceitar mais tarde.',
   'auth.code.sentTo': 'Enviámos um código para {email}. Escreve-o aqui. Vê também o spam.',
@@ -566,6 +565,16 @@ export const pt: Record<MessageKey, string> = {
   'role.admin': 'Admin',
   'role.member': 'Membro',
   'role.pending': 'Pendente',
+  'security.title': 'Segurança',
+  'security.sub':
+    'Os endereços bloqueados não abrem o site nem usam as apps. Um endereço pode mudar (VPN, dados móveis): banir a conta é o que deixa alguém de fora.',
+  'security.address': 'Endereço IP',
+  'security.block': 'Bloquear',
+  'security.unblock': 'Desbloquear',
+  'security.empty': 'Não há endereços bloqueados.',
+  'security.blockIp': 'Bloquear IP',
+  'security.confirm': 'Bloquear todos os endereços de onde {name} entrou?',
+  'security.blocked': '{count} endereço(s) bloqueado(s)',
   'chat.notice': 'O dono quer falar contigo.',
   'chat.open': 'Abrir chat',
   'chat.title': 'Chat',

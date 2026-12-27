@@ -7,6 +7,11 @@ export const AdminChatPage = lazy(
     import('@/features/access/chat/AdminChatPage').then((m) => ({ default: m.AdminChatPage })),
   ),
 );
+export const SecurityPage = lazy(
+  piece(() =>
+    import('@/features/security/SecurityPage').then((m) => ({ default: m.SecurityPage })),
+  ),
+);
 export const LandingPage = lazy(
   piece(() => import('@/features/landing/LandingPage').then((m) => ({ default: m.LandingPage }))),
 );

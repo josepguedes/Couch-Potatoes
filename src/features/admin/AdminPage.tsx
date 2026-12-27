@@ -1,5 +1,8 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
 import { useMemo, useState } from 'react';
+import { useMutation } from '@tanstack/react-query';
+import { toast } from '@/components/toast/toast';
+import { banUserIps } from '@/features/security/api';
 import { Avatar } from '@/components/Avatar';
 import { RoleBadge } from '@/components/RoleBadge';
 import { Alert } from '@/components/ui/Alert';
@@ -340,7 +343,12 @@ function MemberRow({
   const outside = access !== 'member';
   const canAccept = outside && roles.length > 0;
   // Banning deletes the account, so it follows the rules for removing one.
-  const canBan = removable;
+  const canBan = removable && !banned;
+  const banAddresses = useMutation({
+    mutationFn: banUserIps,
+    onSuccess: (count) => toast.success(t('security.blocked', { count })),
+    onError: () => toast.error(t('error.generic')),
+  });
 
   return (
     <li
@@ -420,6 +428,20 @@ function MemberRow({
             }
           >
             {t('admin.ban')}
+          </Button>
+        )}
+        {callerRole === 'owner' && !isMe && (
+          <Button
+            variant="secondary"
+            disabled={banAddresses.isPending}
+            onClick={() =>
+              void askFirst(
+                t('security.confirm', { name: user.display_name }),
+                t('security.blockIp'),
+              ).then((ok) => ok && banAddresses.mutate(user.id))
+            }
+          >
+            {t('security.blockIp')}
           </Button>
         )}
         {removable && (

@@ -15,6 +15,7 @@ import { RouteError } from './RouteError';
 import {
   AddonsAdminPage,
   AdminChatPage,
+  SecurityPage,
   DiagnosePage,
   SupportAdminPage,
   ThemesAdminPage,
@@ -113,6 +114,7 @@ export const router = createBrowserRouter([
                           children: [
                             { index: true, element: <AdminPage /> },
                             { path: 'chat/:userId', element: <AdminChatPage /> },
+                            { path: 'security', element: <SecurityPage /> },
                             { path: 'addons', element: <AddonsAdminPage /> },
                             { path: 'themes', element: <ThemesAdminPage /> },
                             { path: 'support', element: <SupportAdminPage /> },

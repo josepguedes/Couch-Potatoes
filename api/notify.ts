@@ -34,7 +34,7 @@ export async function POST(request: Request): Promise<Response> {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
-  // Read the address first: banning deletes it. This call also refuses anyone who isn't an admin.
+  // This call also refuses anyone who isn't an admin.
   const list = await supabase.rpc('admin_list_users');
   if (list.error) return errorResponse(403, list.error.message);
   const target = (list.data as Target[]).find((u) => u.id === input.userId);
@@ -58,7 +58,7 @@ export async function POST(request: Request): Promise<Response> {
       ? await supabase.rpc('admin_set_role', { target: target.id, new_role: 'member' })
       : action === 'reject'
         ? await supabase.rpc('admin_reject_access', { target: target.id })
-        : await supabase.rpc('admin_remove_user', { target: target.id });
+        : await supabase.rpc('admin_ban_user', { target: target.id });
   if (error) return errorResponse(400, error.message);
 
   return answer(await send(action, target));

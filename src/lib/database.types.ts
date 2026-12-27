@@ -155,6 +155,8 @@ export type AccessMessage = {
   created_at: string;
 };
 
+export type BannedIp = { ip: string; note: string | null; created_at: string };
+
 type AddonFields = Omit<
   Addon,
   'id' | 'enabled' | 'position' | 'added_by' | 'created_at' | 'updated_at'
@@ -209,10 +211,14 @@ export type Database = {
         Partial<Pick<SupportRequest, 'status'>>
       >;
       access_messages: Table<AccessMessage, Pick<AccessMessage, 'user_id' | 'from_admin' | 'body'>>;
+      banned_ips: Table<BannedIp, never>;
       site_themes: Table<SiteTheme, never, Partial<Pick<SiteTheme, 'mode' | 'snow'>>>;
     };
     Views: Record<never, never>;
     Functions: {
+      admin_ban_user: { Args: { target: string }; Returns: undefined };
+      owner_ban_ip: { Args: { address: string }; Returns: undefined };
+      owner_ban_user_ips: { Args: { target: string }; Returns: number };
       my_role: { Args: Record<string, never>; Returns: AppRole };
       is_member: { Args: Record<string, never>; Returns: boolean };
       is_admin: { Args: Record<string, never>; Returns: boolean };

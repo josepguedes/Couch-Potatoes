@@ -20,7 +20,6 @@ export async function setRole(target: string, role: AppRole): Promise<void> {
 
 /** Accept, reject or ban, with an email to the person. `emailed` is false if it didn't go out. */
 export async function decide(target: string, action: Decision): Promise<{ emailed: boolean }> {
-  if (action === 'ban') await removeAvatar(target);
   return notify(target, action);
 }
 

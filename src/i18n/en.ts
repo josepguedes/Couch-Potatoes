@@ -458,8 +458,7 @@ export const en = {
   'admin.access.rejected': 'Rejected',
   'admin.emailFailed':
     'The decision was saved, but the email did not go out. Check SMTP_USER and SMTP_PASS in Vercel.',
-  'admin.confirmBan':
-    'Ban {name}? The account and its data are deleted and they get an email. This cannot be undone.',
+  'admin.confirmBan': 'Ban {name}? They lose access to the website and every app.',
   'admin.confirmReject':
     'Reject {name}? They keep the account, without downloads, and get an email. You can accept them later.',
   'auth.code.sentTo': 'We sent a code to {email}. Type it here. Check the spam folder too.',
@@ -552,6 +551,16 @@ export const en = {
   'role.admin': 'Admin',
   'role.member': 'Member',
   'role.pending': 'Pending',
+  'security.title': 'Security',
+  'security.sub':
+    'Blocked addresses cannot open the website or use the apps. An address can change (VPN, mobile data): banning the account is what keeps someone out.',
+  'security.address': 'IP address',
+  'security.block': 'Block',
+  'security.unblock': 'Unblock',
+  'security.empty': 'No blocked addresses.',
+  'security.blockIp': 'Block IP',
+  'security.confirm': 'Block every address {name} has signed in from?',
+  'security.blocked': '{count} address(es) blocked',
   'chat.notice': 'The owner wants to talk to you.',
   'chat.open': 'Open chat',
   'chat.title': 'Chat',
