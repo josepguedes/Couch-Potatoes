@@ -2,13 +2,14 @@ import { JoinButton } from '@/features/access/JoinButton';
 import { Link } from 'react-router-dom';
 import { AppleIcon, WindowsIcon } from '@/components/PlatformIcons';
 import { useI18n } from '@/i18n/i18n';
+import { WebCta } from './WebCta';
 import { Bento } from './home/Bento';
 import { Comparison } from './home/Comparison';
 import { HeroMockup } from './home/HeroMockup';
 import { Reveal } from './home/Reveal';
 import { useWebPlayer } from '@/features/access/useWebPlayer';
 import { NavIcon } from '@/components/NavIcons';
-import { lk, primaryBtn, secondaryBtn, sectionTitle, useWebCta, wrap } from './shared';
+import { lk, primaryBtn, secondaryBtn, sectionTitle, wrap } from './shared';
 
 const BADGES = ['badge.beta', 'badge.private', 'badge.free', 'badge.approval'] as const;
 const STEPS = ['1', '2', '3', '4'] as const;
@@ -21,7 +22,6 @@ function Eyebrow({ children }: { children: string }) {
 /** The front door: what it is, a look at it, how it works, where to get it. */
 export function LandingPage() {
   const webPlayer = useWebPlayer();
-  const webCta = useWebCta();
   const { t } = useI18n();
 
   return (
@@ -51,9 +51,7 @@ export function LandingPage() {
               {t(lk('hero.sub'))}
             </p>
             <div className="flex flex-wrap justify-center gap-3 lg:justify-start">
-              <Link to={webCta.to} className={`${primaryBtn} app:px-8 px-7 py-3.5 text-base`}>
-                {t(webCta.key)}
-              </Link>
+              <WebCta large />
               <JoinButton className={`${secondaryBtn} app:px-8 px-6 py-3.5 text-base`} />
             </div>
             <div className="text-muted flex items-center gap-3 text-sm">
@@ -159,9 +157,7 @@ export function LandingPage() {
                 {t(lk(webPlayer ? 'web.text' : 'web.paused'))}
               </p>
               <div>
-                <Link to={webCta.to} className={primaryBtn}>
-                  {t(webCta.key)}
-                </Link>
+                <WebCta />
               </div>
             </article>
           </Reveal>

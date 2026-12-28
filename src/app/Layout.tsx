@@ -74,7 +74,8 @@ export function Layout() {
 
         {onPhone && <PhoneHeader />}
         {!onPhone && <PcSidebar items={SECTIONS} />}
-        {!onPhone && <PcSearch />}
+        {/* Films and series only: sport has its own search. */}
+        {!onPhone && pathname !== '/sports' && <PcSearch />}
 
         <main className="phone:pt-8 phone:pb-[calc(5.5rem+env(safe-area-inset-bottom))] pc:pt-10 pc:md:pt-24 pc:md:pb-20 pc:md:pl-22 pc:lg:pr-10 pc:lg:pl-28 w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
           <Suspense fallback={<PageLoader />}>

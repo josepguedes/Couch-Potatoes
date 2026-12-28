@@ -2497,6 +2497,20 @@ export function Player({
       // 'nextSource' needs nothing: with the source out of the list, the next one starts.
     }
   };
+  // The first measure found nothing to trust: the thorough one (the button's) runs by itself,
+  // once for each file and subtitle, so nobody has to press for it.
+  const autoAsked = useRef<string | null>(null);
+  const wantsFullSync = syncFailed && syncAvailable;
+  useEffect(() => {
+    if (!wantsFullSync || autoAsked.current === syncKey) return;
+    const id = setTimeout(() => {
+      autoAsked.current = syncKey;
+      void runSync();
+    }, 0);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per subtitle and file
+  }, [wantsFullSync, syncKey]);
+
   const lastSubtitle = useRef<string | null>(null);
   const toggleSubtitles = useCallback(() => {
     if (subtitleId) {

@@ -51,6 +51,7 @@ export function ContactPage() {
         </div>
 
         <div className="border-accent/40 from-accent/15 to-surface mx-auto mt-6 flex max-w-3xl flex-col items-center gap-3 rounded-3xl border bg-gradient-to-br p-8 text-center">
+          <p className="text-muted text-sm break-all">{env.contactEmail}</p>
           {mailTo ? (
             <a href={mailTo} className={`${primaryBtn} px-7 py-3.5 text-base`}>
               ✉ {t(lk('contact.send'))}

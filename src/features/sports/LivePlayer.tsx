@@ -62,8 +62,8 @@ const quality = (s: AddonStream) => {
 export function LivePlayer(props: Props) {
   useEffect(() => {
     // As with a film: the decorations behind stop while it is open.
-    document.documentElement.classList.add('cp-playing');
-    return () => document.documentElement.classList.remove('cp-playing');
+    document.documentElement.classList.add('cp-playing', 'cp-live');
+    return () => document.documentElement.classList.remove('cp-playing', 'cp-live');
   }, []);
   return createPortal(
     <StreamGate onClose={props.onClose}>
@@ -92,6 +92,8 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
   });
   const [fullscreen, setFullscreen] = useState(false);
   const [menu, setMenu] = useState(false);
+  /** The chat beside the video can be put away: it stays connected. */
+  const [chat, setChat] = useState(true);
   const [levels, setLevels] = useState<{ list: number[]; current: number }>({
     list: [],
     current: -1,
@@ -273,6 +275,10 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
     else if (!document.fullscreenEnabled) el?.webkitEnterFullscreen?.();
     else void goFullscreen(container.current, window.matchMedia?.('(pointer: coarse)').matches);
   }, []);
+  const togglePip = () => {
+    if (document.pictureInPictureElement) void document.exitPictureInPicture().catch(() => {});
+    else void video.current?.requestPictureInPicture().catch(() => {});
+  };
   /** Back to what is happening now, after a pause or a stall. */
   const toLive = () => {
     const el = video.current;
@@ -377,15 +383,29 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
             >
               <Icon name="back" className="size-6" />
             </button>
-            <h2 className="truncate text-xl font-semibold tracking-[-0.02em] sm:text-2xl">
-              {title}
-            </h2>
-            {!over && (
-              <span className="ml-auto flex shrink-0 items-center gap-1.5 rounded-full bg-red-600 px-3 py-1 text-xs font-bold text-white">
-                <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-white" />
-                {t('sports.live')}
-              </span>
-            )}
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-lg leading-tight font-semibold tracking-[-0.02em] sm:text-2xl">
+                {title}
+              </h2>
+              {!over && (
+                <p className="mt-1 flex items-center gap-2 text-xs font-semibold text-white/60">
+                  <span className="flex items-center gap-1.5 rounded-full bg-red-600 px-2 py-0.5 font-bold text-white uppercase">
+                    <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-white" />
+                    {t('sports.live')}
+                  </span>
+                  {current && started && <span className="tabular-nums">{quality(current)}</span>}
+                </p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={() => setChat((c) => !c)}
+              aria-pressed={chat}
+              className="cp-glass-light hidden h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold transition-[scale] duration-200 hover:scale-105 active:scale-95 lg:flex"
+            >
+              <Icon name="chat" className="size-5" />
+              {t(chat ? 'sports.hideChat' : 'sports.showChat')}
+            </button>
           </div>
           <div
             ref={container}
@@ -394,7 +414,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
             className={`relative touch-manipulation overflow-hidden text-white select-none ${native && current ? '' : 'bg-black'} ${
               fullscreen || tv
                 ? 'size-full'
-                : 'aspect-video max-h-[calc(100dvh-6rem)] w-full rounded-3xl'
+                : 'aspect-video w-full rounded-2xl sm:rounded-3xl lg:aspect-auto lg:min-h-0 lg:flex-1'
             } ${showControls ? '' : 'cursor-none'}`}
           >
             <video
@@ -536,6 +556,9 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
                   on={menu}
                   onClick={() => setMenu((m) => !m)}
                 />
+                {document.pictureInPictureEnabled && (
+                  <PcButton icon="pip" label={t('player.pip')} onClick={togglePip} />
+                )}
                 {(document.fullscreenEnabled ||
                   'webkitEnterFullscreen' in HTMLVideoElement.prototype) && (
                   <PcButton
@@ -573,7 +596,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
             )}
           </div>
         </div>
-        {!tv && <LiveRoom room={title} />}
+        {!tv && <LiveRoom room={title} hidden={!chat} />}
       </div>
     </div>
   );

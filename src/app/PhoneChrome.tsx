@@ -58,7 +58,7 @@ export function PhoneHeader() {
           )}
           <div className="ml-auto flex items-center gap-1">
             <TvButton className={round} />
-            {pathname !== '/search' && (
+            {pathname !== '/search' && pathname !== '/sports' && (
               <Link to="/search" aria-label={t('nav.search')} className={round}>
                 <NavIcon name="search" className="size-6" />
               </Link>

@@ -1,3 +1,4 @@
+import { onPhone } from '@/lib/phone';
 import { tmdbImage } from '@/lib/tmdb/images';
 
 /**
@@ -5,7 +6,8 @@ import { tmdbImage } from '@/lib/tmdb/images';
  * A tiny copy is blurred and then stretched: blurring it at full size would be slow.
  */
 export function Ambient({ path }: { path: string | null | undefined }) {
-  const src = tmdbImage(path, 'w300');
+  // Not on a phone: the blur is far too costly there.
+  const src = onPhone ? undefined : tmdbImage(path, 'w300');
   return (
     <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       {src && (

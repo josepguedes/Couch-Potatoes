@@ -87,6 +87,7 @@ async function send(action: AccessAction, target: Target): Promise<boolean> {
     await transport.sendMail({
       from: { name: 'Couch Potatoes', address: user },
       to: target.email,
+      replyTo: 'couchpotatoes.app.support@gmail.com',
       ...mail,
     });
     return true;

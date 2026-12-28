@@ -7,10 +7,9 @@ export const AdminChatPage = lazy(
     import('@/features/access/chat/AdminChatPage').then((m) => ({ default: m.AdminChatPage })),
   ),
 );
-export const SecurityPage = lazy(
-  piece(() =>
-    import('@/features/security/SecurityPage').then((m) => ({ default: m.SecurityPage })),
-  ),
+export const Layout = lazy(piece(() => import('./Layout').then((m) => ({ default: m.Layout }))));
+export const ChatPage = lazy(
+  piece(() => import('@/features/access/chat/ChatPage').then((m) => ({ default: m.ChatPage }))),
 );
 export const LandingPage = lazy(
   piece(() => import('@/features/landing/LandingPage').then((m) => ({ default: m.LandingPage }))),
@@ -53,9 +52,6 @@ export const NewsPage = lazy(
 );
 export const ArticlePage = lazy(
   piece(() => import('@/features/news/ArticlePage').then((m) => ({ default: m.ArticlePage }))),
-);
-export const HelpPage = lazy(
-  piece(() => import('@/features/help/HelpPage').then((m) => ({ default: m.HelpPage }))),
 );
 export const ComingSoonPage = lazy(
   piece(() =>

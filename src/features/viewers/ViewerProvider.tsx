@@ -24,8 +24,8 @@ const write = (store: Storage, key: string, value: string | null) => {
 };
 
 /**
- * Who is watching on this device. The last choice is remembered; "Who's watching?" is asked
- * once each time the app is opened.
+ * Who is watching on this device. "Who's watching?" is asked once: the choice is kept until
+ * someone asks to switch, or that viewer no longer exists.
  */
 export function ViewerProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
@@ -36,7 +36,7 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
     enabled: Boolean(userId),
   });
   const [chosen, setChosen] = useState<string | null>(() => read(localStorage, LAST(userId)));
-  const [confirmed, setConfirmed] = useState(() => read(sessionStorage, CONFIRMED(userId)) === '1');
+  const [confirmed, setConfirmed] = useState(() => read(localStorage, CONFIRMED(userId)) === '1');
 
   const active = viewers.find((v) => v.id === chosen) ?? viewers[0] ?? null;
   const pick = useCallback(
@@ -44,25 +44,25 @@ export function ViewerProvider({ children }: { children: ReactNode }) {
       setChosen(id);
       setConfirmed(true);
       write(localStorage, LAST(userId), id);
-      write(sessionStorage, CONFIRMED(userId), '1');
+      write(localStorage, CONFIRMED(userId), '1');
     },
     [userId],
   );
   const switchViewer = useCallback(() => {
     setConfirmed(false);
-    write(sessionStorage, CONFIRMED(userId), null);
+    write(localStorage, CONFIRMED(userId), null);
   }, [userId]);
 
   const value = useMemo(
     () => ({
       viewers,
       active,
-      needsPick: !confirmed && viewers.length > 0,
+      needsPick: viewers.length > 0 && (!confirmed || !viewers.some((v) => v.id === chosen)),
       pick,
       switchViewer,
       loading: Boolean(userId) && isPending,
     }),
-    [viewers, active, confirmed, pick, switchViewer, userId, isPending],
+    [viewers, active, chosen, confirmed, pick, switchViewer, userId, isPending],
   );
   return <ViewerContext.Provider value={value}>{children}</ViewerContext.Provider>;
 }

@@ -787,7 +787,11 @@ html.on-phone .cp-top::before {
   mask-image: none;
 }
 /* A ring drawn again at every frame. */
-html.on-phone .cp-pulse {
+/* Decorations that never stop moving: a phone's browser redraws them all the time. */
+html.on-phone :is(.cp-float, .cp-cue-b) {
+  display: none;
+}
+html.on-phone :is(.cp-pulse, .cp-cue, .cp-marquee, .cp-shades, .cp-glint) {
   animation: none;
 }
 /* Safari zooms into a text box with smaller letters than this. */
@@ -804,6 +808,11 @@ html.on-phone :is(a, button, img, nav, header) {
 }
 
 /* Behind the player nothing is seen: don't draw it at all. */
+/* Something live open over the page: only what is in it scrolls. */
+html.cp-live {
+  overflow: hidden;
+}
+
 html.cp-playing :is(.cp-snowfall, .cp-lights) {
   display: none;
 }

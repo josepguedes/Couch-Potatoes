@@ -26,3 +26,6 @@ export async function unbanIp(ip: string): Promise<void> {
   const { error } = await supabase.from('banned_ips').delete().eq('ip', ip);
   if (error) throw error;
 }
+
+/** The blocked addresses, in the cache of queries. */
+export const BANNED_IPS = ['admin', 'banned-ips'] as const;

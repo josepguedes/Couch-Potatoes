@@ -1,13 +1,16 @@
 import { isAuthRetryableFetchError } from '@supabase/supabase-js';
-import { useMemo, useState } from 'react';
-import { useMutation } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useSearchParams } from 'react-router-dom';
 import { toast } from '@/components/toast/toast';
-import { banUserIps } from '@/features/security/api';
+import { BANNED_IPS, banUserIps, fetchBannedIps, unbanIp } from '@/features/security/api';
+import { BlockedIps } from '@/features/security/BlockedIps';
 import { Avatar } from '@/components/Avatar';
 import { RoleBadge } from '@/components/RoleBadge';
 import { Alert } from '@/components/ui/Alert';
 import { askFirst } from '@/components/confirm/confirm';
 import { Button } from '@/components/ui/Button';
+import { Dropdown } from '@/components/ui/Dropdown';
 import { Spinner } from '@/components/ui/Spinner';
 import { accessOf } from '@/features/access/access';
 import { AdminChatButton } from '@/features/access/chat/AdminChatButton';
@@ -18,7 +21,7 @@ import { OnlineNow } from '@/features/online/OnlineNow';
 import { useMyProfile } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
-import type { AccessMessage, AdminStats, AdminUser, AppRole } from '@/lib/database.types';
+import type { AccessMessage, AdminStats, AdminUser, AppRole, BannedIp } from '@/lib/database.types';
 import { useAdminStats, useAdminUsers, useDecide, useRemoveUser, useSetRole } from './hooks';
 import { assignableRoles, canRemove } from './permissions';
 
@@ -56,7 +59,7 @@ export function AdminPage() {
   const mutationError = setRole.error ?? remove.error ?? decide.error;
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-6">
       <Stats />
       {mutationError && (
         <Alert tone="error">
@@ -101,91 +104,6 @@ function Stats() {
         );
       })}
     </section>
-  );
-}
-
-function SectionHead({
-  title,
-  sub,
-  count,
-  children,
-}: {
-  title: string;
-  sub: string;
-  count: number;
-  children?: React.ReactNode;
-}) {
-  return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h2 className="text-xl font-bold">
-          {title} <span className="text-muted text-base font-normal">({count})</span>
-        </h2>
-        <p className="text-muted text-sm">{sub}</p>
-      </div>
-      {children}
-    </div>
-  );
-}
-
-function Users(m: Mutations) {
-  const { t } = useI18n();
-  const { data: users, isPending, isError, refetch } = useAdminUsers();
-  const chats = useAccessChats();
-
-  if (isPending) return <Spinner className="text-accent size-8" />;
-  if (isError) {
-    return (
-      <div className="flex flex-col items-start gap-3">
-        <Alert tone="error">{t('error.generic')}</Alert>
-        <Button variant="secondary" onClick={() => refetch()}>
-          {t('common.retry')}
-        </Button>
-      </div>
-    );
-  }
-
-  const chatOf = (id: string) => chats.filter((c) => c.user_id === id);
-  const pending = users.filter((u) => accessOf(u) === 'requested');
-  // Who you are talking to comes first, so an answer isn't lost down the list.
-  const others = users
-    .filter((u) => accessOf(u) !== 'requested')
-    .sort((a, b) => Number(chatOf(b.id).length > 0) - Number(chatOf(a.id).length > 0));
-
-  const approveAll = () => {
-    for (const u of pending) m.decide.mutate({ id: u.id, action: 'accept' });
-  };
-
-  return (
-    <>
-      <OnlineNow users={users} />
-      <section>
-        <SectionHead
-          title={t('admin.queue.title')}
-          sub={t('admin.queue.sub')}
-          count={pending.length}
-        >
-          {pending.length > 1 && (
-            <Button variant="secondary" onClick={approveAll}>
-              {t('admin.approveAll')}
-            </Button>
-          )}
-        </SectionHead>
-        {pending.length === 0 ? (
-          <p className="border-border text-muted rounded-2xl border border-dashed p-6 text-center">
-            {t('admin.pending.empty')}
-          </p>
-        ) : (
-          <ul className="grid gap-3 md:grid-cols-2">
-            {pending.map((u) => (
-              <PendingCard key={u.id} user={u} messages={chatOf(u.id)} {...m} />
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <MembersTable users={others} chatOf={chatOf} {...m} />
-    </>
   );
 }
 
@@ -239,86 +157,236 @@ function PendingCard({
   );
 }
 
+const TABS = ['requests', 'members', 'banned', 'ips'] as const;
+type Tab = (typeof TABS)[number];
+
 const FILTERS = ['all', 'admin', 'member', 'rejected'] as const;
 type Filter = (typeof FILTERS)[number];
 
-function MembersTable({
-  users,
-  chatOf,
-  ...m
-}: { users: AdminUser[]; chatOf: (id: string) => AccessMessage[] } & Mutations) {
+const PER_PAGE = 20;
+
+function Users(m: Mutations) {
   const { t } = useI18n();
+  const { data: users, isPending, isError, refetch } = useAdminUsers();
+  const chats = useAccessChats();
+  const isOwner = useMyProfile().data?.role === 'owner';
+  const ips = useQuery({ queryKey: BANNED_IPS, queryFn: fetchBannedIps, enabled: isOwner });
+  const [params, setParams] = useSearchParams();
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const online = useOnline();
+  const [page, setPage] = useState(0);
 
-  const shown = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return users.filter((u) => {
+  if (isPending) return <Spinner className="text-accent size-8" />;
+  if (isError) {
+    return (
+      <div className="flex flex-col items-start gap-3">
+        <Alert tone="error">{t('error.generic')}</Alert>
+        <Button variant="secondary" onClick={() => refetch()}>
+          {t('common.retry')}
+        </Button>
+      </div>
+    );
+  }
+
+  const chatOf = (id: string) => chats.filter((c) => c.user_id === id);
+  const pending = users.filter((u) => accessOf(u) === 'requested');
+  const banned = users.filter((u) => accessOf(u) === 'banned');
+  // Who you are talking to comes first, so an answer isn't lost down the list.
+  const members = users
+    .filter((u) => !['requested', 'banned'].includes(accessOf(u)))
+    .sort((a, b) => Number(chatOf(b.id).length > 0) - Number(chatOf(a.id).length > 0));
+
+  const tabs = TABS.filter((tab) => tab !== 'ips' || isOwner);
+  const asked = params.get('tab') as Tab | null;
+  // With nothing said, the requests come first only when there are some.
+  const tab = asked && tabs.includes(asked) ? asked : pending.length ? 'requests' : 'members';
+  const count: Record<Tab, number | undefined> = {
+    requests: pending.length,
+    members: members.length,
+    banned: banned.length,
+    ips: ips.data?.length,
+  };
+  const open = (next: Tab) => {
+    setParams({ tab: next }, { replace: true });
+    setQuery('');
+    setPage(0);
+  };
+
+  const q = query.trim().toLowerCase();
+  const list = { requests: pending, members, banned, ips: [] }[tab].filter((u) => {
+    if (tab === 'members') {
       if (filter === 'admin' && u.role !== 'admin' && u.role !== 'owner') return false;
       if (filter === 'member' && u.role !== 'member') return false;
-      if (filter === 'rejected' && !['rejected', 'banned'].includes(accessOf(u))) return false;
-      return !q || u.display_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
-    });
-  }, [users, query, filter]);
+      if (filter === 'rejected' && accessOf(u) !== 'rejected') return false;
+    }
+    return !q || u.display_name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q);
+  });
+  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  const at = Math.min(page, pages - 1);
+  const shown = list.slice(at * PER_PAGE, (at + 1) * PER_PAGE);
 
   return (
-    <section>
-      <SectionHead
-        title={t('admin.members.title')}
-        sub={t('admin.members.sub')}
-        count={users.length}
-      />
-      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder={t('admin.search')}
-          aria-label={t('admin.search')}
-          className="border-border bg-surface focus:border-accent app:bg-text/[0.07] app:border-transparent app:focus:border-accent app:rounded-full app:px-5 min-h-11 flex-1 rounded-xl border px-4 text-sm focus:outline-none"
-        />
-        <div className="flex flex-wrap gap-1.5" role="group">
-          {FILTERS.map((f) => (
+    <>
+      <OnlineNow users={users} />
+      <section className="flex flex-col gap-3">
+        <div role="tablist" className="border-border flex gap-1 overflow-x-auto border-b">
+          {tabs.map((id) => (
             <button
-              key={f}
+              key={id}
               type="button"
-              aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
-              className={`min-h-11 rounded-full border px-4 text-sm font-medium transition-colors ${
-                filter === f
-                  ? 'border-accent bg-accent/15 text-accent'
-                  : 'border-border app:border-transparent app:bg-text/[0.07] text-muted hover:text-text'
+              role="tab"
+              aria-selected={tab === id}
+              onClick={() => open(id)}
+              className={`-mb-px flex min-h-11 items-center gap-2 border-b-2 px-4 text-sm font-semibold whitespace-nowrap transition-colors ${
+                tab === id
+                  ? 'border-accent text-text'
+                  : 'text-muted hover:text-text border-transparent'
               }`}
             >
-              {f === 'all'
-                ? t('admin.filter.all')
-                : f === 'rejected'
-                  ? t('profile.approval.rejected')
-                  : t(`role.${f}`)}
+              {t(`admin.tab.${id}`)}
+              {count[id] !== undefined && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs tabular-nums ${
+                    id === 'requests' && count[id] ? 'bg-accent text-bg' : 'bg-text/10'
+                  }`}
+                >
+                  {count[id]}
+                </span>
+              )}
             </button>
           ))}
         </div>
-      </div>
+        <p className="text-muted text-sm">{t(`admin.tab.${tab}.sub`)}</p>
 
-      {shown.length === 0 ? (
-        <p className="border-border text-muted rounded-2xl border border-dashed p-6 text-center">
-          {t('admin.noResults')}
-        </p>
-      ) : (
-        <ul className="cp-panel divide-border app:divide-text/8 divide-y overflow-hidden">
-          {shown.map((u) => (
-            <MemberRow
-              key={u.id}
-              user={u}
-              online={!!online?.[u.id]}
-              messages={chatOf(u.id)}
-              {...m}
-            />
-          ))}
-        </ul>
-      )}
-    </section>
+        {tab === 'ips' ? (
+          <BlockedIps />
+        ) : (
+          <>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setPage(0);
+                }}
+                placeholder={t('admin.search')}
+                aria-label={t('admin.search')}
+                className="border-border bg-surface focus:border-accent app:bg-text/[0.07] app:border-transparent app:focus:border-accent app:rounded-full app:px-5 min-h-11 flex-1 rounded-xl border px-4 text-sm focus:outline-none"
+              />
+              {tab === 'members' && (
+                <div className="flex flex-wrap gap-1.5" role="group">
+                  {FILTERS.map((f) => (
+                    <button
+                      key={f}
+                      type="button"
+                      aria-pressed={filter === f}
+                      onClick={() => {
+                        setFilter(f);
+                        setPage(0);
+                      }}
+                      className={`min-h-11 rounded-full border px-4 text-sm font-medium transition-colors ${
+                        filter === f
+                          ? 'border-accent bg-accent/15 text-accent'
+                          : 'border-border app:border-transparent app:bg-text/[0.07] text-muted hover:text-text'
+                      }`}
+                    >
+                      {f === 'all'
+                        ? t('admin.filter.all')
+                        : f === 'rejected'
+                          ? t('profile.approval.rejected')
+                          : t(`role.${f}`)}
+                    </button>
+                  ))}
+                </div>
+              )}
+              {tab === 'requests' && pending.length > 1 && (
+                <Button
+                  variant="secondary"
+                  onClick={() =>
+                    pending.forEach((u) => m.decide.mutate({ id: u.id, action: 'accept' }))
+                  }
+                >
+                  {t('admin.approveAll')}
+                </Button>
+              )}
+            </div>
+
+            {shown.length === 0 ? (
+              <p className="border-border text-muted rounded-2xl border border-dashed p-6 text-center">
+                {t(
+                  q || (tab === 'members' && filter !== 'all')
+                    ? 'admin.noResults'
+                    : tab === 'requests'
+                      ? 'admin.pending.empty'
+                      : tab === 'banned'
+                        ? 'admin.banned.empty'
+                        : 'admin.noResults',
+                )}
+              </p>
+            ) : tab === 'requests' ? (
+              <ul className="grid gap-3 md:grid-cols-2">
+                {shown.map((u) => (
+                  <PendingCard key={u.id} user={u} messages={chatOf(u.id)} {...m} />
+                ))}
+              </ul>
+            ) : (
+              <MemberList users={shown} chatOf={chatOf} ips={ips.data ?? []} {...m} />
+            )}
+
+            {pages > 1 && (
+              <nav className="flex items-center justify-between gap-3 text-sm">
+                <Button variant="secondary" disabled={at === 0} onClick={() => setPage(at - 1)}>
+                  ← {t('admin.page.prev')}
+                </Button>
+                <span className="text-muted tabular-nums">
+                  {t('admin.page.range', {
+                    from: at * PER_PAGE + 1,
+                    to: at * PER_PAGE + shown.length,
+                    total: list.length,
+                  })}
+                </span>
+                <Button
+                  variant="secondary"
+                  disabled={at >= pages - 1}
+                  onClick={() => setPage(at + 1)}
+                >
+                  {t('admin.page.next')} →
+                </Button>
+              </nav>
+            )}
+          </>
+        )}
+      </section>
+    </>
+  );
+}
+
+function MemberList({
+  users,
+  chatOf,
+  ips,
+  ...m
+}: {
+  users: AdminUser[];
+  chatOf: (id: string) => AccessMessage[];
+  ips: BannedIp[];
+} & Mutations) {
+  const online = useOnline();
+  return (
+    <ul className="cp-panel divide-border app:divide-text/8 divide-y">
+      {users.map((u) => (
+        <MemberRow
+          key={u.id}
+          user={u}
+          online={!!online?.[u.id]}
+          messages={chatOf(u.id)}
+          // Addresses blocked from this account carry its name.
+          blocked={ips.filter((row) => row.note === u.display_name).map((row) => row.ip)}
+          {...m}
+        />
+      ))}
+    </ul>
   );
 }
 
@@ -326,29 +394,59 @@ function MemberRow({
   user,
   online,
   messages,
+  blocked,
   ...m
-}: { user: AdminUser; online: boolean; messages: AccessMessage[] } & Mutations) {
+}: { user: AdminUser; online: boolean; messages: AccessMessage[]; blocked: string[] } & Mutations) {
   const { t } = useI18n();
   const date = useDate();
   const me = useUser();
+  const queryClient = useQueryClient();
   const { data: myProfile } = useMyProfile();
   const callerRole: AppRole = myProfile?.role ?? 'member';
   const isMe = user.id === me.id;
   const roles = isMe ? [] : assignableRoles(callerRole, user.role);
   const removable = !isMe && canRemove(callerRole, user.role);
-  const busy = isBusy(m, user.id);
   const banned = user.role === 'banned';
   const access = accessOf(user);
   // No access yet: accepting goes through the button, so the person gets the email.
   const outside = access !== 'member';
-  const canAccept = outside && roles.length > 0;
-  // Banning deletes the account, so it follows the rules for removing one.
-  const canBan = removable && !banned;
+  const canAccept = outside && !banned && roles.length > 0;
+  const canUnban = banned && roles.includes('pending');
+  const refreshIps = () => queryClient.invalidateQueries({ queryKey: BANNED_IPS });
   const banAddresses = useMutation({
     mutationFn: banUserIps,
-    onSuccess: (count) => toast.success(t('security.blocked', { count })),
+    onSuccess: (count) => {
+      toast.success(t('security.blocked', { count }));
+      void refreshIps();
+    },
     onError: () => toast.error(t('error.generic')),
   });
+  const unblock = useMutation({
+    mutationFn: (list: string[]) => Promise.all(list.map(unbanIp)),
+    onSuccess: refreshIps,
+    onError: () => toast.error(t('error.generic')),
+  });
+  const busy = isBusy(m, user.id) || banAddresses.isPending || unblock.isPending;
+
+  const ask = (text: string, button: string, then: () => void) =>
+    void askFirst(text, button).then((ok) => ok && then());
+  const actions = [
+    ...(removable && !banned ? [{ id: 'ban', label: t('admin.ban') }] : []),
+    ...(callerRole === 'owner' && !isMe ? [{ id: 'ip', label: t('security.blockIp') }] : []),
+    ...(removable ? [{ id: 'remove', label: t('admin.remove') }] : []),
+  ];
+  const act = (id: string) => {
+    const name = user.display_name;
+    if (id === 'ban')
+      ask(t('admin.confirmBan', { name }), t('admin.ban'), () =>
+        m.decide.mutate({ id: user.id, action: 'ban' }),
+      );
+    else if (id === 'ip')
+      ask(t('security.confirm', { name }), t('security.blockIp'), () =>
+        banAddresses.mutate(user.id),
+      );
+    else ask(t('admin.confirmRemove', { name }), t('admin.remove'), () => m.remove.mutate(user.id));
+  };
 
   return (
     <li
@@ -367,9 +465,10 @@ function MemberRow({
           )}
         </div>
         <div className="min-w-0">
-          <p className="flex items-center gap-2 truncate font-semibold">
-            {user.display_name}
+          <p className="flex items-center gap-2 font-semibold">
+            <span className="truncate">{user.display_name}</span>
             {isMe && <span className="text-muted text-xs font-normal">({t('profile.you')})</span>}
+            {(outside || user.role !== 'member') && <RoleBadge role={user.role} />}
           </p>
           <p className="text-muted truncate text-sm">{user.email}</p>
           <p className="text-muted text-xs">
@@ -377,18 +476,20 @@ function MemberRow({
             {t('admin.lastSeen', {
               date: user.last_sign_in_at ? date(user.last_sign_in_at) : t('admin.never'),
             })}
+            {(access === 'none' || access === 'rejected') && <> · {t(`admin.access.${access}`)}</>}
           </p>
         </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 lg:justify-end">
-        {roles.length > 0 && !outside ? (
+        {busy && <Spinner className="text-accent size-4" />}
+        {roles.length > 0 && !outside && (
           <select
             aria-label={t('admin.role')}
             value={user.role}
             disabled={busy}
             onChange={(e) => m.setRole.mutate({ id: user.id, role: e.target.value as AppRole })}
-            className="border-border bg-bg focus:border-accent app:min-h-11 app:rounded-full app:px-4 app:bg-surface-2 app:border-transparent min-h-10 rounded-lg border px-2 text-sm focus:outline-none"
+            className="border-border bg-bg focus:border-accent app:bg-surface-2 app:border-transparent h-10 rounded-full border px-3 text-sm focus:outline-none"
           >
             {[user.role, ...roles.filter((r) => r !== user.role && r !== 'banned')].map((r) => (
               <option key={r} value={r}>
@@ -396,69 +497,38 @@ function MemberRow({
               </option>
             ))}
           </select>
-        ) : (
-          <>
-            <RoleBadge role={user.role} />
-            {(access === 'none' || access === 'rejected') && (
-              <span className="text-muted text-xs">{t(`admin.access.${access}`)}</span>
-            )}
-          </>
-        )}
-        {callerRole === 'owner' && !isMe && !banned && (
-          <AdminChatButton userId={user.id} messages={messages} />
         )}
         {canAccept && (
           <Button
-            variant="secondary"
             disabled={busy}
             onClick={() => m.decide.mutate({ id: user.id, action: 'accept' })}
           >
             {t('admin.accept')}
           </Button>
         )}
-        {canBan && (
+        {canUnban && (
           <Button
-            variant="secondary"
             disabled={busy}
             onClick={() =>
-              void askFirst(
-                t('admin.confirmBan', { name: user.display_name }),
-                t('admin.ban'),
-              ).then((ok) => ok && m.decide.mutate({ id: user.id, action: 'ban' }))
+              ask(t('admin.confirmUnban', { name: user.display_name }), t('admin.unban'), () =>
+                m.setRole.mutate({ id: user.id, role: 'pending' }),
+              )
             }
           >
-            {t('admin.ban')}
+            {t('admin.unban')}
           </Button>
         )}
-        {callerRole === 'owner' && !isMe && (
-          <Button
-            variant="secondary"
-            disabled={banAddresses.isPending}
-            onClick={() =>
-              void askFirst(
-                t('security.confirm', { name: user.display_name }),
-                t('security.blockIp'),
-              ).then((ok) => ok && banAddresses.mutate(user.id))
-            }
-          >
-            {t('security.blockIp')}
+        {callerRole === 'owner' && !isMe && blocked.length > 0 && (
+          <Button variant="secondary" disabled={busy} onClick={() => unblock.mutate(blocked)}>
+            {t('admin.unblockIp', { count: blocked.length })}
           </Button>
         )}
-        {removable && (
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() =>
-              void askFirst(
-                t('admin.confirmRemove', { name: user.display_name }),
-                t('admin.remove'),
-              ).then((ok) => ok && m.remove.mutate(user.id))
-            }
-          >
-            {t('admin.remove')}
-          </Button>
+        {callerRole === 'owner' && !isMe && !banned && (
+          <AdminChatButton userId={user.id} messages={messages} />
         )}
-        {busy && <Spinner className="text-accent size-4" />}
+        {actions.length > 0 && (
+          <Dropdown label={t('admin.actions')} value="" options={actions} onPick={act} />
+        )}
       </div>
     </li>
   );

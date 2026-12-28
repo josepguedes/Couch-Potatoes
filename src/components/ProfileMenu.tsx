@@ -58,13 +58,13 @@ export function ProfileMenu({
       ? [
           { to: '/coming-soon', label: t('nav.comingSoon'), icon: 'soon' as const },
           ...(newsEnabled ? [{ to: '/news', label: t('nav.news'), icon: 'news' as const }] : []),
-          { to: '/help', label: t('nav.help'), icon: 'help' as const },
+          { to: '/support', label: t('nav.help'), icon: 'help' as const },
         ]
       : []),
     ...(!onPhone && variant === 'app'
       ? [
           { to: '/coming-soon', label: t('nav.comingSoon'), icon: 'soon' as const },
-          { to: '/help', label: t('nav.help'), icon: 'help' as const },
+          { to: '/support', label: t('nav.help'), icon: 'help' as const },
         ]
       : []),
     ...(isAdminRole(profile?.role) && !inDesktopApp
@@ -118,19 +118,31 @@ export function ProfileMenu({
             </div>
           </div>
           <div className="p-1.5">
-            {items.map((item) => (
-              <Link
-                key={item.to}
-                to={item.to}
-                role="menuitem"
-                onClick={() => setOpen(false)}
-                className="hover:bg-surface-2 app:hover:bg-text/10 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium"
-              >
-                <NavIcon name={item.icon} className="text-muted app:text-text/70 size-5" />
-                {item.label}
-                {item.to === '/chat' && <UnreadBadge count={chat.unread} />}
-              </Link>
-            ))}
+            {items.map((item) => {
+              const props = {
+                role: 'menuitem',
+                onClick: () => setOpen(false),
+                className:
+                  'hover:bg-surface-2 app:hover:bg-text/10 flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium',
+              };
+              const content = (
+                <>
+                  <NavIcon name={item.icon} className="text-muted app:text-text/70 size-5" />
+                  {item.label}
+                  {item.to === '/chat' && <UnreadBadge count={chat.unread} />}
+                </>
+              );
+              // Help is the website's: from the desktop app it opens in the person's browser.
+              return item.to === '/support' ? (
+                <a key={item.to} href={item.to} target="_blank" rel="noreferrer" {...props}>
+                  {content}
+                </a>
+              ) : (
+                <Link key={item.to} to={item.to} {...props}>
+                  {content}
+                </Link>
+              );
+            })}
             {variant === 'app' && !corner && viewer?.active && (
               <button
                 type="button"
@@ -152,7 +164,7 @@ export function ProfileMenu({
             <button
               type="button"
               role="menuitem"
-              onClick={() => void supabase.auth.signOut()}
+              onClick={() => void supabase.auth.signOut({ scope: 'local' })}
               className="flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-sm font-medium text-red-300 hover:bg-red-500/10"
             >
               <NavIcon name="out" className="size-5" />

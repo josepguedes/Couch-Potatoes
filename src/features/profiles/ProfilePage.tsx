@@ -486,7 +486,7 @@ function SignOutCard() {
 
   async function signOut() {
     setLoading(true);
-    await supabase.auth.signOut();
+    await supabase.auth.signOut({ scope: 'local' });
     // AuthProvider clears the cache; RequireAuth redirects to /login.
   }
 

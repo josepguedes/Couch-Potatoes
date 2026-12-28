@@ -5,6 +5,7 @@ import type { AvatarId } from '@/features/viewers/avatars';
 import { AvatarArt } from '@/features/viewers/ViewerAvatar';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
+import { onPhone } from '@/lib/phone';
 import { tmdbImage } from '@/lib/tmdb/images';
 import { lk } from '../shared';
 import { useShowcase } from './useShowcase';
@@ -83,7 +84,7 @@ function PlayerVisual() {
     <div className="bg-surface-2 relative aspect-video overflow-hidden rounded-3xl ring-1 ring-white/10 lg:aspect-[2/1]">
       {m && (
         <img
-          src={tmdbImage(m.backdrop_path, 'w1280')}
+          src={tmdbImage(m.backdrop_path, onPhone ? 'w780' : 'w1280')}
           alt=""
           loading="lazy"
           className="absolute inset-0 size-full object-cover object-[center_25%]"

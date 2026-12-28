@@ -1,5 +1,7 @@
 /** Drawings of the player and its buttons, 24 by 24, filled. */
 export const ICONS = {
+  chat: 'M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z',
+  send: 'M3 20.5 22 12 3 3.5 3 10l12 2-12 2Z',
   play: 'M8 5.14v13.72a1 1 0 0 0 1.5.86l11.04-6.86a1 1 0 0 0 0-1.72L9.5 4.28A1 1 0 0 0 8 5.14Z',
   pause: 'M7 4h3.5v16H7zM13.5 4H17v16h-3.5z',
   back10:

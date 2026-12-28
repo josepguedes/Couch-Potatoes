@@ -1,9 +1,12 @@
 /**
  * "Stay signed in" policy. Supabase keeps the session in localStorage and refreshes its token,
  * so a returning visitor (or the desktop app) is signed in without typing anything. The login
- * lasts until the person signs out, or 3 months after they actually typed their password.
+ * lasts until the person signs out, or 3 months after they actually typed their password (on a
+ * television, only until they sign out).
  */
 export const SESSION_MAX_AGE_MS = 90 * 24 * 60 * 60 * 1000;
+
+import { inTvApp } from '@/lib/desktop';
 
 const STARTED_KEY = 'cp.session.startedAt';
 
@@ -36,6 +39,8 @@ export function clearSignedIn() {
 
 /** True when a stored session has outlived its 3 months. A session with no stamp gets one now. */
 export function storedSessionExpired(now = Date.now()): boolean {
+  // A television stays signed in until someone signs out there.
+  if (inTvApp) return false;
   return safe(() => {
     const raw = localStorage.getItem(STARTED_KEY);
     if (raw === null) {

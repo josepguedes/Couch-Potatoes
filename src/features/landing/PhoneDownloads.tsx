@@ -7,19 +7,13 @@ import { usePhoneInstall } from './usePhoneInstall';
 
 const STEPS = { ios: ['1', '2', '3', '4'], android: ['1', '2', '3'] } as const;
 
-/** Phone tab: the site installs as an app, with the steps for each phone. */
-export function PhoneDownloads({ phone }: { phone: PhoneOs | null }) {
+/** A phone: the site installs as an app, with the steps for that phone. */
+export function PhoneDownloads({ os }: { os: PhoneOs }) {
   const { t } = useI18n();
   const { installed, canInstall, install } = usePhoneInstall();
-  const order: PhoneOs[] = phone === 'android' ? ['android', 'ios'] : ['ios', 'android'];
   return (
     <div className="flex flex-col gap-8">
-      {order.map((os) => (
-        <section key={os} className="flex flex-col gap-3">
-          <h3 className="text-sm font-bold">{t(lk(`dl.phone.${os}.title`))}</h3>
-          <Steps items={STEPS[os].map((n) => t(lk(`dl.phone.${os}.${n}`)))} />
-        </section>
-      ))}
+      <Steps items={STEPS[os].map((n) => t(lk(`dl.phone.${os}.${n}`)))} />
       {installed ? (
         <p className="text-muted text-sm">✓ {t(lk('dl.phone.installed'))}</p>
       ) : canInstall ? (

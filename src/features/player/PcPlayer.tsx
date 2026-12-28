@@ -261,7 +261,9 @@ export function PcControls({
   return (
     <div
       onClick={(e) => e.stopPropagation()}
-      className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t from-black/85 via-black/45 to-transparent transition-[opacity,visibility] duration-300 ${
+      className={`absolute inset-x-0 bottom-0 z-[57] flex flex-col gap-2 bg-gradient-to-t to-transparent transition-[opacity,visibility] duration-300 ${
+        live ? 'from-black/95 via-black/70' : 'from-black/85 via-black/45'
+      } ${
         // A live video may sit in a small box on a phone: less room around the buttons there.
         live ? 'px-4 pt-6 pb-2 sm:px-10 sm:pt-24 sm:pb-6' : 'px-10 pt-24 pb-6'
       } ${show ? 'opacity-100' : 'invisible opacity-0'}`}
@@ -270,7 +272,7 @@ export function PcControls({
         <button
           type="button"
           onClick={live.onClick}
-          className="flex items-center gap-2 self-start rounded-full py-1 text-sm font-semibold hover:text-white/80"
+          className="flex items-center gap-2 self-start rounded-full bg-black/60 px-3 py-1 text-sm font-semibold hover:bg-black/80"
         >
           <span aria-hidden className="size-2 animate-pulse rounded-full bg-red-500" />
           {live.label}

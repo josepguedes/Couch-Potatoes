@@ -7,6 +7,7 @@ import { useAuth } from '@/features/auth/auth-context';
 import { field, useFormStatus } from '@/features/auth/useFormStatus';
 import { SUPPORT_TOPICS, sendSupportRequest } from '@/features/support/api';
 import { useI18n } from '@/i18n/i18n';
+import { env } from '@/lib/env';
 import type { SupportTopic } from '@/lib/database.types';
 import { lk, secondaryBtn, wrap } from './shared';
 import { PageHeader } from './ui';
@@ -20,6 +21,7 @@ export function SupportPage() {
   const { user } = useAuth();
   const { status, loading, start, fail, done } = useFormStatus();
   const [topic, setTopic] = useState<SupportTopic>('account');
+  const [length, setLength] = useState(0);
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,6 +53,8 @@ export function SupportPage() {
     }
   }
 
+  const legend = 'text-accent mb-4 text-xs font-bold tracking-[0.2em] uppercase';
+
   return (
     <>
       <PageHeader title={lk('support.title')} sub={lk('support.form.sub')} />
@@ -64,79 +68,112 @@ export function SupportPage() {
             </Link>
           </div>
         ) : (
-          <form onSubmit={onSubmit} className="mx-auto flex max-w-xl flex-col gap-5">
-            <div className="grid gap-5 sm:grid-cols-2">
-              <TextField
-                label={t('support.form.name')}
-                name="name"
-                autoComplete="name"
-                required
-                maxLength={80}
-              />
-              <TextField
-                label={t('support.form.email')}
-                name="email"
-                type="email"
-                autoComplete="email"
-                defaultValue={user?.email ?? ''}
-                required
-                maxLength={200}
-              />
-            </div>
+          <div className="mx-auto grid max-w-5xl items-start gap-6 lg:grid-cols-[minmax(0,1fr)_21rem]">
+            <form
+              onSubmit={onSubmit}
+              className="border-border bg-surface/60 flex min-w-0 flex-col gap-8 rounded-3xl border p-5 sm:p-8"
+            >
+              <fieldset className="min-w-0">
+                <legend className={legend}>{t('support.form.who')}</legend>
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <TextField
+                    label={t('support.form.name')}
+                    name="name"
+                    autoComplete="name"
+                    required
+                    maxLength={80}
+                  />
+                  <TextField
+                    label={t('support.form.email')}
+                    name="email"
+                    type="email"
+                    autoComplete="email"
+                    defaultValue={user?.email ?? ''}
+                    required
+                    maxLength={200}
+                  />
+                </div>
+              </fieldset>
 
-            <div className="flex flex-col gap-1.5">
-              <span className="text-text text-sm font-medium">{t('support.form.topic')}</span>
-              <div className="flex flex-wrap gap-2">
-                {SUPPORT_TOPICS.map((id) => (
-                  <button
-                    key={id}
-                    type="button"
-                    aria-pressed={topic === id}
-                    onClick={() => setTopic(id)}
-                    className={`min-h-10 rounded-full border px-4 text-sm font-medium transition-colors ${
-                      topic === id
-                        ? 'border-accent bg-accent/15 text-accent'
-                        : 'border-border text-muted hover:border-accent/60 hover:text-text'
-                    }`}
-                  >
-                    {t(`support.topic.${id}`)}
-                  </button>
-                ))}
+              <fieldset className="min-w-0">
+                <legend className={legend}>{t('support.form.topic')}</legend>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {SUPPORT_TOPICS.map((id) => (
+                    <button
+                      key={id}
+                      type="button"
+                      aria-pressed={topic === id}
+                      onClick={() => setTopic(id)}
+                      className={`min-h-12 rounded-xl border px-3 text-sm font-semibold transition-colors last:max-sm:col-span-2 ${
+                        topic === id
+                          ? 'border-accent bg-accent/15 text-accent'
+                          : 'border-border text-muted hover:border-accent/60 hover:text-text'
+                      }`}
+                    >
+                      {t(`support.topic.${id}`)}
+                    </button>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset className="min-w-0">
+                <legend className={legend}>
+                  <label htmlFor="support-message">{t('support.form.message')}</label>
+                </legend>
+                <textarea
+                  id="support-message"
+                  name="message"
+                  required
+                  minLength={10}
+                  maxLength={2000}
+                  rows={7}
+                  onChange={(e) => setLength(e.target.value.length)}
+                  placeholder={t('support.form.placeholder')}
+                  className="border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent w-full rounded-xl border px-4 py-3 transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_4px_rgba(245,181,68,0.16)] focus:outline-none"
+                />
+                <p className="text-muted mt-1 text-right text-xs tabular-nums">{length}/2000</p>
+              </fieldset>
+
+              {/* Honeypot: hidden from people. */}
+              <input
+                name="website"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden
+                className="absolute -left-[9999px] size-0 opacity-0"
+              />
+
+              {status.kind === 'error' && <Alert tone="error">{t(status.key)}</Alert>}
+
+              <div className="flex flex-col gap-3 sm:flex-row-reverse sm:items-center sm:justify-between">
+                <Button type="submit" loading={loading} className="sm:min-w-48">
+                  {t('support.form.send')}
+                </Button>
+                <p className="text-muted text-center text-xs">{t('support.form.privacy')}</p>
               </div>
-            </div>
+            </form>
 
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="support-message" className="text-text text-sm font-medium">
-                {t('support.form.message')}
-              </label>
-              <textarea
-                id="support-message"
-                name="message"
-                required
-                minLength={10}
-                maxLength={2000}
-                rows={7}
-                placeholder={t('support.form.placeholder')}
-                className="border-border bg-surface text-text placeholder:text-muted/70 focus:border-accent w-full rounded-lg border px-3 py-2 transition-[border-color,box-shadow] duration-200 focus:shadow-[0_0_0_4px_rgba(245,181,68,0.16)] focus:outline-none"
-              />
-            </div>
-
-            {/* Honeypot: hidden from people. */}
-            <input
-              name="website"
-              tabIndex={-1}
-              autoComplete="off"
-              aria-hidden
-              className="absolute -left-[9999px] size-0 opacity-0"
-            />
-
-            {status.kind === 'error' && <Alert tone="error">{t(status.key)}</Alert>}
-
-            <Button type="submit" loading={loading}>
-              {t('support.form.send')}
-            </Button>
-            <p className="text-muted text-center text-xs">{t('support.form.privacy')}</p>
-          </form>
+            <aside className="flex flex-col gap-4">
+              <div className="border-border bg-surface/60 rounded-2xl border p-5">
+                <h2 className="font-bold">{t('support.side.email')}</h2>
+                <a
+                  href={`mailto:${env.contactEmail}`}
+                  className="text-accent mt-2 block text-[13px] break-all hover:underline"
+                >
+                  {env.contactEmail}
+                </a>
+              </div>
+              <div className="border-border bg-surface/60 rounded-2xl border p-5">
+                <h2 className="font-bold">{t('support.side.faq')}</h2>
+                <p className="text-muted mt-1 text-sm leading-relaxed">
+                  {t('support.side.faqText')}
+                </p>
+                <Link to="/faq" className={`${secondaryBtn} mt-4 w-full`}>
+                  {t(lk('nav.faq'))}
+                </Link>
+              </div>
+            </aside>
+          </div>
         )}
       </section>
     </>

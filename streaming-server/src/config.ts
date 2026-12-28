@@ -40,7 +40,7 @@ export const config = {
   /** Defaults to the binary from the ffmpeg-static package. */
   ffmpegPath: process.env.FFMPEG_PATH || null,
   hls: {
-    segmentSeconds: 6,
+    segmentSeconds: 4,
     /**
      * `PLAYBACK_FIRST=off`: subtitle sync reads the film even while the video being watched is
      * short of data (see playbackNeeds in hls.ts).

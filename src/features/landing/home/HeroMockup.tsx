@@ -3,6 +3,7 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { Icon } from '@/features/player/icons';
 import { AvatarArt } from '@/features/viewers/ViewerAvatar';
 import { useI18n } from '@/i18n/i18n';
+import { onPhone } from '@/lib/phone';
 import { tmdbImage } from '@/lib/tmdb/images';
 import { lk } from '../shared';
 import { useShowcase } from './useShowcase';
@@ -19,7 +20,9 @@ export function HeroMockup() {
   const items = useShowcase();
   const feature = items[0];
   const row = items.slice(1, 6);
-  const backdrop = feature ? tmdbImage(feature.backdrop_path, 'w1280') : undefined;
+  const backdrop = feature
+    ? tmdbImage(feature.backdrop_path, onPhone ? 'w780' : 'w1280')
+    : undefined;
 
   return (
     <div className="@container relative mx-auto w-full max-w-xl lg:max-w-none">
@@ -100,7 +103,7 @@ export function HeroMockup() {
                 >
                   {m && (
                     <img
-                      src={tmdbImage(m.poster_path, 'w342')}
+                      src={tmdbImage(m.poster_path, onPhone ? 'w185' : 'w342')}
                       alt=""
                       className="size-full object-cover"
                     />

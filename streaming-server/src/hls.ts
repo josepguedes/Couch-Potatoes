@@ -22,17 +22,17 @@ import { directUrl, forgetTarget, knownTarget } from './resolve.ts';
 
 const SEG = config.hls.segmentSeconds;
 /** Wait for the running ffmpeg instead of restarting when the segment is this close ahead. */
-const LOOKAHEAD = 4;
+const LOOKAHEAD = 6;
 /**
  * Pause ffmpeg when it is this many segments ahead of the player (saves CPU and disk). Six
  * minutes of head start: a weak source can dip or stop for a while without the film noticing.
  */
-const MAX_AHEAD = availableParallelism() <= 4 ? 20 : 60;
+const MAX_AHEAD = availableParallelism() <= 4 ? 30 : 90;
 const SEGMENT_WAIT_MS = 90_000;
 /** The most audio (in segments) a first look at the subtitles' timing may use. */
-export const QUICK_MAX_SEGMENTS = 40;
+export const QUICK_MAX_SEGMENTS = 60;
 /** Fewer segments than this ahead of the player: the viewer is close to running dry. */
-const HEALTHY_AHEAD = 4;
+const HEALTHY_AHEAD = 6;
 /** A conversion nobody has asked a segment of for this long isn't being watched. */
 const WATCHING_MS = 20_000;
 
@@ -183,7 +183,7 @@ class HlsSession {
     // Only a stretch that holds `at`, and the part of it around there.
     if (distance(best) > 0) return { startSec: 0, files: [] };
     const here = Math.floor(at / SEG) - best.from;
-    const lo = Math.max(0, Math.min(here - 8, best.files.length - QUICK_MAX_SEGMENTS));
+    const lo = Math.max(0, Math.min(here - 12, best.files.length - QUICK_MAX_SEGMENTS));
     return {
       startSec: (best.from + lo) * SEG,
       files: best.files.slice(lo, lo + QUICK_MAX_SEGMENTS),

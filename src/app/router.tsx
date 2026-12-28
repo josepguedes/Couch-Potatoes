@@ -1,7 +1,8 @@
+import { Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { homePath, inDesktopApp, newsEnabled } from '@/lib/desktop';
 import { NotFound } from '@/components/NotFound';
-import { ChatPage } from '@/features/access/chat/ChatPage';
+import { PageLoader } from '@/components/ui/LogoLoader';
 import { RequireAdmin, RequireMember } from '@/features/admin/guards';
 import { AuthLayout } from '@/features/auth/AuthLayout';
 import { ForgotPasswordPage } from '@/features/auth/ForgotPasswordPage';
@@ -10,12 +11,12 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignupPage } from '@/features/auth/SignupPage';
 import { PublicLayout } from '@/features/landing/PublicLayout';
-import { Layout } from './Layout';
 import { RouteError } from './RouteError';
 import {
   AddonsAdminPage,
   AdminChatPage,
-  SecurityPage,
+  ChatPage,
+  Layout,
   DiagnosePage,
   SupportAdminPage,
   ThemesAdminPage,
@@ -25,7 +26,6 @@ import {
   BrowsePage,
   ArticlePage,
   ComingSoonPage,
-  HelpPage,
   NewsPage,
   LibraryPage,
   SportsPage,
@@ -114,7 +114,7 @@ export const router = createBrowserRouter([
                           children: [
                             { index: true, element: <AdminPage /> },
                             { path: 'chat/:userId', element: <AdminChatPage /> },
-                            { path: 'security', element: <SecurityPage /> },
+                            { path: 'security', element: <Navigate to="/admin?tab=ips" replace /> },
                             { path: 'addons', element: <AddonsAdminPage /> },
                             { path: 'themes', element: <ThemesAdminPage /> },
                             { path: 'support', element: <SupportAdminPage /> },
@@ -125,7 +125,11 @@ export const router = createBrowserRouter([
                     },
                   ]),
               {
-                element: <Layout />,
+                element: (
+                  <Suspense fallback={<PageLoader />}>
+                    <Layout />
+                  </Suspense>
+                ),
                 children: [
                   // A page that breaks leaves the bars where they are: any other page still opens.
                   {
@@ -145,7 +149,6 @@ export const router = createBrowserRouter([
                         path: 'news/read',
                         element: newsEnabled ? <ArticlePage /> : <Navigate to={homePath} replace />,
                       },
-                      { path: 'help', element: <HelpPage /> },
                       { path: 'search', element: <SearchPage /> },
                       { path: 'movie/:id', element: <DetailsPage kind="movie" /> },
                       { path: 'tv/:id', element: <DetailsPage kind="tv" /> },

@@ -77,7 +77,7 @@ export function PendingApprovalPage({ name, access }: { name: string; access: Ac
                   {t('pending.check')}
                 </Button>
               )}
-              <Button variant="ghost" onClick={() => supabase.auth.signOut()}>
+              <Button variant="ghost" onClick={() => supabase.auth.signOut({ scope: 'local' })}>
                 {t('auth.signOut')}
               </Button>
             </div>

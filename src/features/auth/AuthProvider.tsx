@@ -18,7 +18,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (!active) return;
       // A stored login older than 3 months ends.
       if (data.session && storedSessionExpired()) {
-        await supabase.auth.signOut();
+        await supabase.auth.signOut({ scope: 'local' });
         if (!active) return;
         setSession(null);
       } else {

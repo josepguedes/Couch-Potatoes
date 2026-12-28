@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { Link, NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router-dom';
 import { usePcLook } from '@/app/pcLook';
 import { NavIcon, type NavIconName } from '@/components/NavIcons';
@@ -5,19 +6,18 @@ import { PotatoLogo } from '@/components/PotatoLogo';
 import { ProfileMenu } from '@/components/ProfileMenu';
 import { useAddonAutoRefresh } from '@/features/addons/useAddonRefresh';
 import { BarLight, SiteLight } from '@/features/landing/SiteLight';
-import { useMyProfile, useProfileLanguageSync } from '@/features/profiles/hooks';
+import { useProfileLanguageSync } from '@/features/profiles/hooks';
 import type { MessageKey } from '@/i18n/en';
 import { useI18n } from '@/i18n/i18n';
 import { onPhone } from '@/lib/phone';
 import { useAdminStats } from './hooks';
 
-const ALL: { to: string; key: MessageKey; icon: NavIconName; end?: boolean; owner?: boolean }[] = [
-  { to: '/admin', key: 'admin.nav.users', icon: 'people', end: true },
-  { to: '/admin/support', key: 'admin.nav.support', icon: 'mail' },
-  { to: '/admin/addons', key: 'admin.nav.addons', icon: 'addon' },
-  { to: '/admin/themes', key: 'admin.nav.themes', icon: 'palette' },
-  { to: '/admin/diagnose', key: 'admin.nav.diagnose', icon: 'search' },
-  { to: '/admin/security', key: 'security.title', icon: 'admin', owner: true },
+const ALL: { to: string; key: MessageKey; sub: MessageKey; icon: NavIconName; end?: boolean }[] = [
+  { to: '/admin', key: 'admin.nav.users', sub: 'admin.sub.users', icon: 'people', end: true },
+  { to: '/admin/support', key: 'admin.nav.support', sub: 'admin.sub.support', icon: 'mail' },
+  { to: '/admin/addons', key: 'admin.nav.addons', sub: 'admin.sub.addons', icon: 'addon' },
+  { to: '/admin/themes', key: 'admin.nav.themes', sub: 'admin.sub.themes', icon: 'palette' },
+  { to: '/admin/diagnose', key: 'admin.nav.diagnose', sub: 'admin.sub.diagnose', icon: 'search' },
 ];
 
 const back =
@@ -26,15 +26,20 @@ const back =
 /** Back office shell: a quiet top bar, a side menu on a computer, a tab bar on a phone. */
 export function AdminLayout() {
   const { t } = useI18n();
-  const isOwner = useMyProfile().data?.role === 'owner';
-  const NAV = ALL.filter((n) => !n.owner || isOwner);
   usePcLook();
   useProfileLanguageSync();
   useAddonAutoRefresh();
   const { data: stats } = useAdminStats();
   const { pathname } = useLocation();
   const current =
-    NAV.find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to))) ?? NAV[0]!;
+    ALL.find((n) => (n.end ? pathname === n.to : pathname.startsWith(n.to))) ?? ALL[0]!;
+  const chat = pathname.startsWith('/admin/chat');
+  const title = t(chat ? 'chat.title' : current.key);
+  useEffect(() => {
+    const before = document.title;
+    document.title = `${title} · ${t('admin.title')} · Couch Potatoes`;
+    return () => void (document.title = before);
+  }, [title, t]);
   const badge = (n: boolean | undefined) =>
     n && stats?.pending ? (
       <span className="bg-accent text-bg min-w-5 rounded-full px-1.5 text-center text-[11px] font-bold">
@@ -73,7 +78,7 @@ export function AdminLayout() {
             <Link to="/" className={`${back} mb-2 min-h-12 px-4`}>
               ← {t('admin.backToSite')}
             </Link>
-            {NAV.map((n) => (
+            {ALL.map((n) => (
               <NavLink
                 key={n.to}
                 to={n.to}
@@ -94,9 +99,10 @@ export function AdminLayout() {
           </nav>
         </aside>
         <main className="min-w-0 flex-1">
-          <h1 className="mb-6 text-2xl font-bold tracking-tight sm:text-3xl">
-            {t(pathname.startsWith('/admin/chat') ? 'chat.title' : current.key)}
-          </h1>
+          <header className="mb-6">
+            <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">{title}</h1>
+            {!chat && <p className="text-muted mt-1 text-sm">{t(current.sub)}</p>}
+          </header>
           <Outlet />
         </main>
       </div>
@@ -104,10 +110,10 @@ export function AdminLayout() {
       {/* Phone: tabs at the thumb */}
       <nav
         aria-label={t('admin.title')}
-        style={{ gridTemplateColumns: `repeat(${NAV.length}, minmax(0, 1fr))` }}
+        style={{ gridTemplateColumns: `repeat(${ALL.length}, minmax(0, 1fr))` }}
         className="border-border/60 bg-bg/95 app:bg-bg/80 fixed inset-x-0 bottom-0 z-40 grid border-t pb-[env(safe-area-inset-bottom)] backdrop-blur lg:hidden"
       >
-        {NAV.map((n) => (
+        {ALL.map((n) => (
           <NavLink
             key={n.to}
             to={n.to}

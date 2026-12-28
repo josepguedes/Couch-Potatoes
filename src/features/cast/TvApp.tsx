@@ -88,7 +88,16 @@ export default function TvApp() {
   }, []);
   if (!styled) return null;
   if (loading) return <Splash />;
-  return session ? <Member /> : <Login />;
+  if (session) return <Member />;
+  // Signed in but the server can't be reached to renew it: not the same as signed out.
+  return keptSession() ? <Unreachable /> : <Login />;
+}
+
+const keptSession = () => Object.keys(localStorage).some((k) => /^sb-.+-auth-token$/.test(k));
+
+function Unreachable() {
+  const { t } = useI18n();
+  return <Splash text={t('error.network')} retry={() => window.location.reload()} />;
 }
 
 /** The mascot, with what there is to say under it. */
@@ -97,7 +106,7 @@ function Splash({ text, retry }: { text?: string; retry?: () => void }) {
   return (
     <div id="tv-login">
       <PotatoLogo className="cp-potato" />
-      {text && <p>{text}</p>}
+      {text ? <p>{text}</p> : <i className="tv-wait" />}
       {retry && (
         <button type="button" autoFocus onClick={retry}>
           {t('common.retry')}
@@ -167,7 +176,11 @@ function Login() {
       delete window.cpKey;
     };
   }, [byHand]);
-  return byHand ? <PasswordLogin /> : <PhoneLogin onByHand={() => setByHand(true)} />;
+  return byHand ? (
+    <PasswordLogin onBack={() => setByHand(false)} />
+  ) : (
+    <PhoneLogin onByHand={() => setByHand(true)} />
+  );
 }
 
 function PhoneLogin({ onByHand }: { onByHand: () => void }) {
@@ -231,7 +244,7 @@ function PhoneLogin({ onByHand }: { onByHand: () => void }) {
   );
 }
 
-function PasswordLogin() {
+function PasswordLogin({ onBack }: { onBack: () => void }) {
   const { t } = useI18n();
   const form = useRef<HTMLFormElement>(null);
   const limit = useAttemptLimit('login');
@@ -286,7 +299,7 @@ function PasswordLogin() {
   }, []);
 
   return (
-    <div id="tv-login">
+    <div id="tv-login" className="by-hand">
       <PotatoLogo />
       <h1>{t('auth.login.title')}</h1>
       {limit.wait > 0 ? (
@@ -315,6 +328,9 @@ function PasswordLogin() {
         />
         <button type="submit" disabled={busy}>
           {t(busy ? 'common.loading' : 'auth.login.submit')}
+        </button>
+        <button type="button" className="tv-back" onClick={onBack}>
+          {t('tvlink.tvBack')}
         </button>
       </form>
     </div>

@@ -216,6 +216,17 @@ export type Database = {
     };
     Views: Record<never, never>;
     Functions: {
+      chat_say: { Args: { room: string; body: string; viewer?: string }; Returns: undefined };
+      chat_block: {
+        Args: { target: string; minutes: number | null; room: string };
+        Returns: undefined;
+      };
+      chat_unblock: { Args: { target: string; room: string }; Returns: undefined };
+      chat_blocked_list: {
+        Args: Record<string, never>;
+        Returns: { user_id: string; name: string; until: string | null }[];
+      };
+      chat_my_block: { Args: Record<string, never>; Returns: { until: string | null }[] };
       admin_ban_user: { Args: { target: string }; Returns: undefined };
       owner_ban_ip: { Args: { address: string }; Returns: undefined };
       owner_ban_user_ips: { Args: { target: string }; Returns: number };

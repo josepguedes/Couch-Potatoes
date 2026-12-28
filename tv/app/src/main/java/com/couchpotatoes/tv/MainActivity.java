@@ -159,6 +159,8 @@ public class MainActivity extends Activity {
             root.addView(splash, full());
         }
         splash.bringToFront();
+        splash.animate().cancel();
+        splash.setAlpha(1f);
         splash.setVisibility(View.VISIBLE);
         web.requestFocus();
         web.loadUrl(BuildConfig.SITE);
@@ -225,7 +227,10 @@ public class MainActivity extends Activity {
             main.post(() -> {
                 Log.i(TAG, "ready");
                 main.removeCallbacks(tooLong);
-                splash.setVisibility(View.GONE);
+                splash.animate().alpha(0f).setDuration(350).withEndAction(() -> {
+                    splash.setVisibility(View.GONE);
+                    splash.setAlpha(1f);
+                });
                 if (problem != null) root.removeView(problem);
                 problem = null;
                 web.requestFocus();

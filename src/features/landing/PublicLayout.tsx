@@ -15,7 +15,8 @@ import { useI18n } from '@/i18n/i18n';
 import { inDesktopApp } from '@/lib/desktop';
 import { onPhone } from '@/lib/phone';
 import { BarLight, SiteLight } from './SiteLight';
-import { lk, primaryBtn, useWebCta, wrap } from './shared';
+import { lk, wrap } from './shared';
+import { WebCta } from './WebCta';
 
 const NAV = [
   { to: '/about', key: 'nav.about' },
@@ -35,7 +36,6 @@ export function PublicLayout() {
   const { pathname } = useLocation();
   const { session } = useAuth();
   usePcLook();
-  const webCta = useWebCta();
   // Only there while an admin's chat with this account is open.
   const chat = useMyAccessChat();
   const unread = useUnread(chat.userId ?? '', chat.messages, false);
@@ -47,8 +47,13 @@ export function PublicLayout() {
   );
   // On a phone's front page the bar floats over the hero until the page moves.
   const [scrolled, setScrolled] = useState(false);
+  // The front page has its own button in the hero: the bar's appears once that one is gone.
+  const [pastHero, setPastHero] = useState(false);
   useEffect(() => {
-    const onScroll = () => setScrolled(window.scrollY > 24);
+    const onScroll = () => {
+      setScrolled(window.scrollY > 24);
+      setPastHero(window.scrollY > 480);
+    };
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
@@ -102,9 +107,7 @@ export function PublicLayout() {
                 {t(lk('nav.signin'))}
               </Link>
             )}
-            <Link to={webCta.to} className={primaryBtn}>
-              {t(webCta.key)}
-            </Link>
+            <WebCta className={pathname === '/' && !pastHero ? 'invisible' : ''} />
           </div>
         </div>
         {/* On a phone the links sit in a row of their own. */}

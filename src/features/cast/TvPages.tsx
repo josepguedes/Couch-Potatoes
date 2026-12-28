@@ -629,7 +629,8 @@ function Out() {
     () =>
       onTvChoice((act) => {
         // Opened again from the start: nothing of the account stays in the page.
-        if (act === 'signOut') void supabase.auth.signOut().finally(() => location.reload());
+        if (act === 'signOut')
+          void supabase.auth.signOut({ scope: 'local' }).finally(() => location.reload());
       }),
     [],
   );
