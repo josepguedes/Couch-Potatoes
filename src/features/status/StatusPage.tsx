@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { Card, IconBadge } from '@/features/landing/cards';
 import { PageHeader } from '@/features/landing/ui';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
@@ -60,17 +61,18 @@ function Led({ down }: { down: boolean }) {
   );
 }
 
-const mono = 'font-mono tracking-wider uppercase';
-
 /** Public: how each way of watching is doing right now. */
 export function StatusPage() {
   const { t, lang } = useI18n();
   const { data } = usePlatformStatuses();
   const locale = lang === 'pt' ? 'pt-PT' : 'en-GB';
   const downCount = PLATFORMS.filter((id) => stateOf(data, id) === 'down').length;
-  const allDown = downCount === PLATFORMS.length;
   const summary: MessageKey =
-    downCount === 0 ? 'status.all.up' : allDown ? 'status.all.down' : 'status.some.down';
+    downCount === 0
+      ? 'status.all.up'
+      : downCount === PLATFORMS.length
+        ? 'status.all.down'
+        : 'status.some.down';
   const when = (iso: string | undefined) =>
     iso && Date.parse(iso)
       ? new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
@@ -79,84 +81,67 @@ export function StatusPage() {
   return (
     <>
       <PageHeader title={'status.title' as MessageKey} sub={'status.sub' as MessageKey} />
-      <section className="mx-auto flex max-w-3xl flex-col gap-5 px-4 pb-24 sm:px-8">
-        {/* The verdict, as a line on a console. */}
-        <div
-          className={`relative overflow-hidden rounded-2xl border bg-black/40 p-5 backdrop-blur sm:p-6 ${
-            downCount === 0 ? 'border-emerald-400/25' : 'border-red-400/25'
-          }`}
-        >
-          <div
-            aria-hidden
-            className={`absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent to-transparent ${
-              downCount === 0 ? 'via-emerald-400/70' : 'via-red-400/70'
-            }`}
-          />
-          <div className="flex items-center gap-3">
-            <Led down={downCount > 0} />
-            <span
-              className={`text-sm font-semibold ${mono} ${downCount ? 'text-red-300' : 'text-emerald-300'}`}
-            >
-              {t(summary)}
-            </span>
-            <span className={`text-muted ml-auto text-xs ${mono}`}>
-              {PLATFORMS.length - downCount}/{PLATFORMS.length}
-            </span>
+      <section className="mx-auto flex max-w-4xl flex-col gap-5 px-4 pb-24 sm:px-8">
+        <Card highlight={downCount === 0} className="flex-row items-center gap-4">
+          <Led down={downCount > 0} />
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg font-bold sm:text-xl">{t(summary)}</h2>
+            {downCount > 0 && (
+              <p className="text-muted mt-1 text-sm leading-relaxed">{t('down.body')}</p>
+            )}
           </div>
-          {downCount > 0 && (
-            <p className="text-muted mt-3 pl-[1.375rem] text-sm leading-relaxed">
-              {t('down.body')}
-            </p>
-          )}
-        </div>
+          <span className="text-muted text-sm font-semibold tabular-nums">
+            {PLATFORMS.length - downCount}/{PLATFORMS.length}
+          </span>
+        </Card>
 
-        <ul className="divide-border/70 border-border/70 divide-y overflow-hidden rounded-2xl border bg-black/30 backdrop-blur">
+        <ul className="grid gap-5 sm:grid-cols-2">
           {PLATFORMS.map((id) => {
             const row = data?.find((s) => s.id === id);
             const down = stateOf(data, id) === 'down';
             return (
-              <li
-                key={id}
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-4 transition-colors hover:bg-white/[.03] sm:flex-nowrap sm:px-6 sm:py-5"
-              >
-                <span
-                  className={`grid size-11 shrink-0 place-items-center rounded-xl border ${
-                    down
-                      ? 'border-red-400/25 bg-red-500/10 text-red-300'
-                      : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-300'
-                  }`}
-                >
-                  <svg viewBox="0 0 24 24" className="size-5.5" aria-hidden {...stroke}>
-                    {ICON[id]}
-                  </svg>
-                </span>
-                <div className="min-w-0 flex-1 basis-40">
-                  <div className="font-semibold">{t(`status.platform.${id}` as MessageKey)}</div>
-                  <div className={`text-muted text-[11px] ${mono}`}>
-                    {t(`status.platform.${id}.about` as MessageKey)}
+              <li key={id} className="flex">
+                <Card className="w-full">
+                  <div className="flex items-start gap-4">
+                    <IconBadge>
+                      <svg
+                        viewBox="0 0 24 24"
+                        className="text-accent size-6"
+                        aria-hidden
+                        {...stroke}
+                      >
+                        {ICON[id]}
+                      </svg>
+                    </IconBadge>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-lg font-bold">
+                        {t(`status.platform.${id}` as MessageKey)}
+                      </h3>
+                      <p className="text-muted text-sm">
+                        {t(`status.platform.${id}.about` as MessageKey)}
+                      </p>
+                    </div>
                   </div>
-                </div>
-                <div className="flex flex-col items-start gap-1 max-sm:ml-15 sm:items-end">
-                  <span
-                    className={`inline-flex items-center gap-2 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${mono} ${
-                      down
-                        ? 'border-red-400/30 bg-red-500/10 text-red-300'
-                        : 'border-emerald-400/30 bg-emerald-500/10 text-emerald-300'
-                    }`}
-                  >
-                    <Led down={down} />
-                    {t(down ? 'status.down' : 'status.operational')}
-                  </span>
-                  {row && when(row.updated_at) && (
-                    <span className={`text-muted text-[10px] ${mono}`}>{when(row.updated_at)}</span>
-                  )}
-                </div>
+                  <div className="border-border/70 flex items-center justify-between gap-3 border-t pt-4">
+                    <span
+                      className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${
+                        down ? 'bg-red-500/15 text-red-300' : 'bg-emerald-500/15 text-emerald-300'
+                      }`}
+                    >
+                      <Led down={down} />
+                      {t(down ? 'status.down' : 'status.operational')}
+                    </span>
+                    {row && when(row.updated_at) && (
+                      <span className="text-muted text-xs">{when(row.updated_at)}</span>
+                    )}
+                  </div>
+                </Card>
               </li>
             );
           })}
         </ul>
 
-        <p className={`text-muted text-center text-[11px] ${mono}`}>{t('status.refresh')}</p>
+        <p className="text-muted text-center text-xs">{t('status.refresh')}</p>
       </section>
     </>
   );
