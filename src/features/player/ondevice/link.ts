@@ -15,19 +15,6 @@ async function sizeOf(url: string): Promise<number | null> {
   }
 }
 
-/**
- * Links the debrid service refused (an expired plan, a key it turned down): every other link of
- * the same account fails the same way, so none is asked again for a few minutes. Keyed by the
- * address up to the account's key, and kept in memory only.
- */
-const REFUSED_FOR_MS = 5 * 60_000;
-const refused = new Map<string, number>();
-const accountOf = (url: string) => {
-  const u = new URL(url);
-  return `${u.host}/${u.pathname.split('/').slice(1, 4).join('/')}`;
-};
-const isRefused = (url: string) => (refused.get(accountOf(url)) ?? 0) > Date.now();
-
 /** Services whose links always pass through an address web pages may not read. */
 const CLOSED = /(^|\.)(torrentio\.strem\.fun|torbox\.app)$/;
 
@@ -41,7 +28,6 @@ export async function openLink(url: string): Promise<{ target: string; total: nu
   const direct = CLOSED.test(new URL(url).hostname) ? null : await sizeOf(url);
   if (direct) return { target: url, total: direct };
 
-  if (isRefused(url)) throw new Error('link refused by the debrid service (skipped)');
   mark('device: asking the site where the link leads');
   const { data } = await supabase.auth.getSession();
   const res = await fetch('/api/resolve', {
@@ -53,17 +39,7 @@ export async function openLink(url: string): Promise<{ target: string; total: nu
     body: JSON.stringify({ url }),
     signal: timed(30_000),
   });
-  if (!res.ok) {
-    const said = (await res.json().catch(() => null)) as { error?: string } | null;
-    if (said?.error === 'refused') {
-      refused.set(accountOf(url), Date.now() + REFUSED_FOR_MS);
-      mark(
-        `device: the debrid service refused this link (${new URL(url).host}); skipping its others`,
-      );
-      throw new Error('link refused by the debrid service');
-    }
-    throw new Error(`link not resolved: HTTP ${res.status}`);
-  }
+  if (!res.ok) throw new Error(`link not resolved: HTTP ${res.status}`);
   const { url: target, total: known } = (await res.json()) as {
     url: string;
     total?: number | null;

@@ -17,7 +17,6 @@ const ALL: { to: string; key: MessageKey; sub: MessageKey; icon: NavIconName; en
   { to: '/admin/support', key: 'admin.nav.support', sub: 'admin.sub.support', icon: 'mail' },
   { to: '/admin/addons', key: 'admin.nav.addons', sub: 'admin.sub.addons', icon: 'addon' },
   { to: '/admin/themes', key: 'admin.nav.themes', sub: 'admin.sub.themes', icon: 'palette' },
-  { to: '/admin/status', key: 'admin.nav.status', sub: 'admin.sub.status', icon: 'search' },
   { to: '/admin/diagnose', key: 'admin.nav.diagnose', sub: 'admin.sub.diagnose', icon: 'search' },
 ];
 

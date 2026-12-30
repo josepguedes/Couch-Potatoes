@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPrivateAddress, isPublicUrl } from '../api/_lib/netguard';
-import { follow, LinkRefused, POST } from '../api/resolve';
+import { follow, POST } from '../api/resolve';
 
 const redirect = (to: string) => new Response(null, { status: 302, headers: { location: to } });
 const anyone = () => Promise.resolve(true);
@@ -50,16 +50,5 @@ describe('resolving a source link', () => {
     const res = await POST(new Request('https://x.test/api/resolve', { method: 'POST' }));
     expect(res.status).toBe(401);
     vi.unstubAllEnvs();
-  });
-});
-
-describe("Torrentio's refusal video", () => {
-  it("isn't taken for the film: the debrid service's refusal is told apart", async () => {
-    vi.stubGlobal('fetch', () =>
-      redirect('https://torrentio.strem.fun/videos/failed_access_v3.mp4'),
-    );
-    await expect(
-      follow(new URL('https://torrentio.strem.fun/resolve/x'), null, anyone),
-    ).rejects.toThrow(LinkRefused);
   });
 });

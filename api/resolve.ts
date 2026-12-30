@@ -3,18 +3,6 @@ import { errorResponse, json } from './_lib/http.js';
 import { isPublicUrl } from './_lib/netguard.js';
 
 const MAX_HOPS = 5;
-
-/**
- * When it can't get the file from the debrid service, Torrentio doesn't answer with an error but
- * redirects to a short video that says so (`/videos/failed_access_v3.mp4`). It must not be taken
- * for the film: nothing it holds can play, and every other link of the addon fails the same way.
- */
-export const isRefusalVideo = (url: URL): boolean =>
-  /(^|\.)strem\.fun$/.test(url.hostname) &&
-  /^\/videos\/(failed|download_failed)/i.test(url.pathname);
-
-/** The debrid service turned this link down. */
-export class LinkRefused extends Error {}
 const NO_STORE = { headers: { 'Cache-Control': 'no-store' } };
 
 /**
@@ -46,7 +34,6 @@ export async function follow(
       return { url: current.toString(), total };
     }
     current = new URL(next, current);
-    if (isRefusalVideo(current)) throw new LinkRefused(current.pathname);
   }
   return null;
 }
@@ -71,12 +58,6 @@ export async function POST(request: Request): Promise<Response> {
   if (member.error || member.data !== true) return errorResponse(403, 'Members only');
 
   const viewerIp = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || null;
-  let refused = false;
-  const target = await follow(new URL(input.url), viewerIp).catch((err: unknown) => {
-    refused = err instanceof LinkRefused;
-    return null;
-  });
-  if (target) return json(target, NO_STORE);
-  // Told apart from "did not answer": asking again cannot help, so the player skips the addon.
-  return refused ? errorResponse(502, 'refused') : errorResponse(502, 'The link did not answer');
+  const target = await follow(new URL(input.url), viewerIp).catch(() => null);
+  return target ? json(target, NO_STORE) : errorResponse(502, 'The link did not answer');
 }

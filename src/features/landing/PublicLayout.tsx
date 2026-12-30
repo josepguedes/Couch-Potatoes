@@ -157,9 +157,6 @@ export function PublicLayout() {
             <Link to="/support" className="text-muted hover:text-text">
               {t(lk('nav.support'))}
             </Link>
-            <Link to="/status" className="text-muted hover:text-text">
-              {t('status.title')}
-            </Link>
             <Link to="/contact" className="text-muted hover:text-text">
               {t(lk('nav.contact'))}
             </Link>

@@ -133,15 +133,6 @@ export type SiteTheme = {
   updated_at: string;
 };
 
-export type Platform = 'web' | 'desktop' | 'mobile' | 'tv';
-export type PlatformState = 'operational' | 'down';
-
-export type PlatformStatus = {
-  id: Platform;
-  status: PlatformState;
-  updated_at: string;
-};
-
 export type SupportTopic = 'account' | 'watching' | 'subtitles' | 'app' | 'other';
 export type SupportStatus = 'open' | 'done';
 
@@ -222,7 +213,6 @@ export type Database = {
       access_messages: Table<AccessMessage, Pick<AccessMessage, 'user_id' | 'from_admin' | 'body'>>;
       banned_ips: Table<BannedIp, never>;
       site_themes: Table<SiteTheme, never, Partial<Pick<SiteTheme, 'mode' | 'snow'>>>;
-      platform_status: Table<PlatformStatus, never, Partial<Pick<PlatformStatus, 'status'>>>;
     };
     Views: Record<never, never>;
     Functions: {
