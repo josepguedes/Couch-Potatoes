@@ -3,6 +3,7 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "regions": ["cdg1"],
   "crons": [
     { "path": "/api/refresh-addons", "schedule": "0 4 * * *" },
     { "path": "/api/refresh-addons", "schedule": "0 16 * * *" }

@@ -9,6 +9,7 @@ import { defineConfig } from 'vitest/config';
 const API_ROUTES: [RegExp, string][] = [
   [/^\/api\/tmdb(\/|$)/, '/api/tmdb.ts'],
   [/^\/api\/health$/, '/api/health.ts'],
+  [/^\/api\/status$/, '/api/status.ts'],
   [/^\/api\/imdb-rating$/, '/api/imdb-rating.ts'],
   [/^\/api\/news$/, '/api/news.ts'],
   [/^\/api\/subtitles$/, '/api/subtitles.ts'],
