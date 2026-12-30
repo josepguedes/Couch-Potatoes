@@ -2,13 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from '@/components/toast/toast';
 import { useI18n } from '@/i18n/i18n';
 import type { Addon } from '@/lib/database.types';
-import {
-  fetchAddons,
-  installAddon,
-  removeAddon,
-  reorderAddons,
-  setAddonEnabled,
-} from './api';
+import { fetchAddons, installAddon, removeAddon, reorderAddons, setAddonEnabled } from './api';
 import { fetchManifest, normalizeManifestUrl, type ParsedManifest } from './manifest';
 import { addonGet, parseMetas, resourceUrl } from './stremio';
 

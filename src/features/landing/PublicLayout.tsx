@@ -23,6 +23,7 @@ const NAV = [
   { to: '/download', key: 'nav.download' },
   { to: '/faq', key: 'nav.faq' },
   { to: '/support', key: 'nav.support' },
+  { to: '/status', key: 'nav.status' },
 ] as const;
 
 const navClass = ({ isActive }: { isActive: boolean }) =>
@@ -158,7 +159,7 @@ export function PublicLayout() {
               {t(lk('nav.support'))}
             </Link>
             <Link to="/status" className="text-muted hover:text-text">
-              {t('status.title')}
+              {t(lk('nav.status'))}
             </Link>
             <Link to="/contact" className="text-muted hover:text-text">
               {t(lk('nav.contact'))}

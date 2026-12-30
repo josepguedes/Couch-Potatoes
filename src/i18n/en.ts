@@ -609,6 +609,15 @@ export const en = {
   'status.saved': 'Status saved',
   'status.admin.hint':
     'Switching a platform to down shows everyone on it an apology. The apps are blocked until you switch it back; the website only shows a notice.',
+  'status.all.up': 'All systems operational',
+  'status.all.down': 'Everything is temporarily down',
+  'status.some.down': 'Some parts are temporarily down',
+  'status.platform.web.about': 'Couch Potatoes in your browser',
+  'status.platform.desktop.about': 'Mac and Windows',
+  'status.platform.mobile.about': 'Android and iPhone',
+  'status.platform.tv.about': 'Google TV and Android TV',
+  'status.updated': 'Last changed {when}',
+  'landing.nav.status': 'Status',
   'down.title': "We're sorry, we're temporarily down",
   'down.body':
     "Something went wrong on our side and we're working on it. Thank you for your patience.",
