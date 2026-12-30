@@ -26,10 +26,22 @@ export function usePlatformStatuses() {
 export const stateOf = (list: PlatformStatus[] | undefined, id: Platform): PlatformState =>
   list?.find((s) => s.id === id)?.status ?? 'operational';
 
+/**
+ * What people see: the phone app is the web app in a shell, so it is down whenever the web app is
+ * (and also when it is switched off on its own).
+ */
+export const effectiveStateOf = (
+  list: PlatformStatus[] | undefined,
+  id: Platform,
+): PlatformState =>
+  stateOf(list, id) === 'down' || (id === 'mobile' && stateOf(list, 'web') === 'down')
+    ? 'down'
+    : 'operational';
+
 /** Is the platform this page runs in down? */
 export function useThisPlatformDown(): boolean {
   const { data } = usePlatformStatuses();
-  return stateOf(data, currentPlatform()) === 'down';
+  return effectiveStateOf(data, currentPlatform()) === 'down';
 }
 
 /** Admin: switch a platform; everyone follows. */

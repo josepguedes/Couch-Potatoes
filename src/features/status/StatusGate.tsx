@@ -7,7 +7,7 @@ import { currentPlatform, isApp, OPEN_WHILE_DOWN } from './platforms';
 
 const subscribe = (notify: () => void) => (inTvApp ? () => {} : router.subscribe(notify));
 /** The apps send people to the website's own page, which is always the live one. */
-const STATUS_URL = 'https://couch-potatoes.vercel.app/status';
+const STATUS_URL = 'https://www.couchpotatoes.online/status';
 const STAFF = 'cp-staff-login';
 const pathname = () => window.location.pathname;
 

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { effectiveStateOf } from './hooks';
 import { currentPlatform, isApp, OPEN_WHILE_DOWN, overallOf } from './platforms';
 
 describe('platforms', () => {
@@ -32,5 +33,24 @@ describe('overallOf', () => {
     expect(overallOf(0, 4)).toBe('ok');
     expect(overallOf(1, 4)).toBe('partial');
     expect(overallOf(4, 4)).toBe('major');
+  });
+});
+
+describe('what people see', () => {
+  const row = (id: 'web' | 'desktop' | 'mobile' | 'tv', status: 'operational' | 'down') => ({
+    id,
+    status,
+    updated_at: '',
+  });
+  it('has the phone app down whenever the web app is', () => {
+    const webDown = [
+      row('web', 'down'),
+      row('mobile', 'operational'),
+      row('desktop', 'operational'),
+    ];
+    expect(effectiveStateOf(webDown, 'mobile')).toBe('down');
+    expect(effectiveStateOf(webDown, 'desktop')).toBe('operational');
+    expect(effectiveStateOf([row('mobile', 'down')], 'web')).toBe('operational');
+    expect(effectiveStateOf([row('mobile', 'down')], 'mobile')).toBe('down');
   });
 });

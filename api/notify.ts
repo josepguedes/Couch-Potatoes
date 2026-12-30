@@ -82,7 +82,7 @@ async function send(action: AccessAction, target: Target): Promise<boolean> {
     const mail = accessEmail(
       action,
       { name: target.display_name, lang: target.preferred_language },
-      process.env.SITE_URL || 'https://couch-potatoes.vercel.app',
+      process.env.SITE_URL || 'https://www.couchpotatoes.online',
     );
     await transport.sendMail({
       from: { name: 'Couch Potatoes', address: user },

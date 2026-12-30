@@ -600,7 +600,7 @@ export const en = {
   'admin.nav.addons': 'Addons',
   'status.title': 'Status',
   'status.sub': 'How each way of watching is doing right now.',
-  'status.platform.web': 'Website',
+  'status.platform.web': 'Web app',
   'status.platform.desktop': 'Desktop app',
   'status.platform.mobile': 'Mobile app',
   'status.platform.tv': 'TV app',

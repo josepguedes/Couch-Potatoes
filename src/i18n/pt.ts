@@ -614,7 +614,7 @@ export const pt: Record<MessageKey, string> = {
   'admin.nav.addons': 'Addons',
   'status.title': 'Estado',
   'status.sub': 'Como está cada forma de ver neste momento.',
-  'status.platform.web': 'Website',
+  'status.platform.web': 'App web',
   'status.platform.desktop': 'App de computador',
   'status.platform.mobile': 'App de telemóvel',
   'status.platform.tv': 'App de TV',

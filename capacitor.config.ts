@@ -14,7 +14,7 @@ const config: CapacitorConfig = {
   appendUserAgent: 'CouchPotatoesMobile',
   backgroundColor: '#0b0d12',
   server: {
-    url: 'https://couch-potatoes.vercel.app',
+    url: 'https://www.couchpotatoes.online',
     androidScheme: 'https',
   },
 };

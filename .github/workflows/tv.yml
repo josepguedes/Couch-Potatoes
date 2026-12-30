@@ -1,7 +1,7 @@
 name: TV app
 
 # Builds the app for televisions with Google TV / Android TV (tv/) and puts it at one address that
-# never changes: the release "tv-app". couch-potatoes.vercel.app/tv-app goes there, and so do the
+# never changes: the release "tv-app". www.couchpotatoes.online/tv-app goes there, and so do the
 # apps already installed, which look for a newer version by themselves.
 # Push a tag like `tv-v1.0.0`. One ending in -test is built and tried, not published.
 on:

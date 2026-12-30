@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://couch-potatoes.vercel.app">Open the website</a> ·
+  <a href="https://www.couchpotatoes.online">Open the website</a> ·
   <a href="https://github.com/josepguedes/Couch-Potatoes/releases/latest">Download the app</a>
 </p>
 

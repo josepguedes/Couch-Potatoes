@@ -4,7 +4,7 @@ import { wrap } from '@/features/landing/shared';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
 import type { Platform } from '@/lib/database.types';
-import { stateOf, usePlatformStatuses } from './hooks';
+import { effectiveStateOf, usePlatformStatuses } from './hooks';
 import { overallOf, PLATFORMS } from './platforms';
 
 const TONE = {
@@ -73,7 +73,9 @@ const ICON: Record<Platform, ReactNode> = {
 export function StatusPage() {
   const { t } = useI18n();
   const platforms = usePlatformStatuses();
-  const platformsDown = PLATFORMS.filter((id) => stateOf(platforms.data, id) === 'down').length;
+  const platformsDown = PLATFORMS.filter(
+    (id) => effectiveStateOf(platforms.data, id) === 'down',
+  ).length;
   const overall = overallOf(platformsDown, PLATFORMS.length);
   const headline = {
     ok: { tone: 'ok', key: 'status.all.up' },
@@ -106,7 +108,7 @@ export function StatusPage() {
 
       <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {PLATFORMS.map((id) => {
-          const down = stateOf(platforms.data, id) === 'down';
+          const down = effectiveStateOf(platforms.data, id) === 'down';
           return (
             <div
               key={id}
