@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { currentPlatform, isApp, OPEN_WHILE_DOWN } from './platforms';
+import { currentPlatform, isApp, OPEN_WHILE_DOWN, overallOf } from './platforms';
 
 describe('platforms', () => {
   it('knows where the page runs: the television first, then the computer app, then the phone app', () => {
@@ -24,5 +24,13 @@ describe('platforms', () => {
       expect(OPEN_WHILE_DOWN.test(path)).toBe(true);
     for (const path of ['/home', '/movie/1', '/tv/2', '/sports', '/library', '/statuses'])
       expect(OPEN_WHILE_DOWN.test(path)).toBe(false);
+  });
+});
+
+describe('overallOf', () => {
+  it('is all well, partly down, or all down', () => {
+    expect(overallOf(0, 4)).toBe('ok');
+    expect(overallOf(1, 4)).toBe('partial');
+    expect(overallOf(4, 4)).toBe('major');
   });
 });

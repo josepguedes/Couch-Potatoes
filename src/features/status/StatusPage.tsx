@@ -1,24 +1,11 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { AppleIcon, PhoneIcon, TvIcon, WindowsIcon } from '@/components/PlatformIcons';
-import { Card } from '@/features/landing/cards';
 import { wrap } from '@/features/landing/shared';
 import { useI18n } from '@/i18n/i18n';
 import type { MessageKey } from '@/i18n/en';
 import type { Platform } from '@/lib/database.types';
 import { stateOf, usePlatformStatuses } from './hooks';
-import { PLATFORMS } from './platforms';
-import {
-  barsOf,
-  overallOf,
-  pingSite,
-  SERVICE_ABOUT,
-  SERVICE_LABEL,
-  uptimeOf,
-  useServiceReport,
-  type Bar,
-  type ServiceCheck,
-  type ServiceState,
-} from './services';
+import { overallOf, PLATFORMS } from './platforms';
 
 const TONE = {
   ok: {
@@ -30,9 +17,6 @@ const TONE = {
   bad: { text: 'text-red-300', pill: 'bg-red-500/15 text-red-300', dot: 'bg-red-400' },
 } as const;
 type Tone = keyof typeof TONE;
-
-const toneOfState = (s: ServiceState): Tone =>
-  s === 'operational' ? 'ok' : s === 'slow' ? 'warn' : 'bad';
 
 /** A small light: pulses while things are fine, steady when they are not. */
 function Led({ tone }: { tone: Tone }) {
@@ -54,21 +38,6 @@ function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
       <Led tone={tone} />
       {children}
     </span>
-  );
-}
-
-/** A numbered heading, as on the download page. */
-function Step({ n, title, sub }: { n: number; title: string; sub?: string }) {
-  return (
-    <header className="flex items-start gap-4">
-      <span className="bg-accent text-bg grid size-9 shrink-0 place-items-center rounded-full text-base font-black">
-        {n}
-      </span>
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
-        {sub && <p className="text-muted mt-1 text-sm">{sub}</p>}
-      </div>
-    </header>
   );
 }
 
@@ -100,107 +69,21 @@ const ICON: Record<Platform, ReactNode> = {
   tv: <TvIcon className="size-6" />,
 };
 
-const BAR = {
-  up: 'bg-emerald-400',
-  wobble: 'bg-amber-400',
-  down: 'bg-red-400',
-  none: 'bg-white/10',
-} as const;
-
-/** Ninety days, one bar each: green all day, amber with a few failures, red with many, grey unknown. */
-function Bars({ bars, locale }: { bars: Bar[]; locale: string }) {
-  return (
-    <div className="flex h-9 gap-[2px]" role="img" aria-hidden>
-      {bars.map((b) => (
-        <span
-          key={b.day}
-          title={`${new Date(`${b.day}T12:00:00`).toLocaleDateString(locale, { dateStyle: 'medium' })}${
-            b.checks ? ` · ${b.checks - b.failures}/${b.checks}` : ''
-          }`}
-          className={`flex-1 rounded-[2px] ${BAR[b.level]}`}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ServiceRow({
-  check,
-  history,
-  locale,
-}: {
-  check: ServiceCheck;
-  history: ReturnType<typeof useServiceReport>['data'];
-  locale: string;
-}) {
-  const { t } = useI18n();
-  const bars = barsOf(history?.history ?? [], check.id);
-  const uptime = uptimeOf(bars);
-  const tone = toneOfState(check.state);
-  return (
-    <li className="flex flex-col gap-3 px-5 py-5 sm:px-6">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <div className="min-w-0 flex-1 basis-48">
-          <h3 className="font-bold">{t(SERVICE_LABEL[check.id])}</h3>
-          <p className="text-muted text-sm">{t(SERVICE_ABOUT[check.id])}</p>
-        </div>
-        <span className="text-muted text-sm font-semibold tabular-nums">
-          {check.state === 'down' ? '—' : `${check.ms} ms`}
-        </span>
-        <Pill tone={tone}>
-          {t(
-            check.state === 'operational'
-              ? 'status.operational'
-              : check.state === 'slow'
-                ? 'status.slow'
-                : 'status.down',
-          )}
-        </Pill>
-      </div>
-      <Bars bars={bars} locale={locale} />
-      <div className="text-muted flex items-center gap-3 text-xs">
-        <span>{t('status.ago90')}</span>
-        <span className="bg-border/70 h-px flex-1" />
-        <span className="font-semibold tabular-nums">
-          {uptime === null ? t('status.collecting') : t('status.uptime', { pct: uptime })}
-        </span>
-        <span className="bg-border/70 h-px flex-1" />
-        <span>{t('status.today')}</span>
-      </div>
-    </li>
-  );
-}
-
-/** Public: how each way of watching, and each service behind it, is doing right now. */
+/** Public: is each way of watching working right now. */
 export function StatusPage() {
-  const { t, lang } = useI18n();
-  const locale = lang === 'pt' ? 'pt-PT' : 'en-GB';
+  const { t } = useI18n();
   const platforms = usePlatformStatuses();
-  const report = useServiceReport();
-  const [ping, setPing] = useState<number | null>(null);
-  useEffect(() => {
-    let live = true;
-    void pingSite().then((ms) => live && setPing(ms));
-    return () => {
-      live = false;
-    };
-  }, []);
-
-  const services = report.data?.services ?? [];
   const platformsDown = PLATFORMS.filter((id) => stateOf(platforms.data, id) === 'down').length;
-  const overall = overallOf(services, platformsDown, PLATFORMS.length);
+  const overall = overallOf(platformsDown, PLATFORMS.length);
   const headline = {
     ok: { tone: 'ok', key: 'status.all.up' },
     partial: { tone: 'warn', key: 'status.some.down' },
     major: { tone: 'bad', key: 'status.all.down' },
   } as const;
   const { tone, key } = headline[overall];
-  const checked = report.data
-    ? new Date(report.data.checkedAt).toLocaleTimeString(locale, { timeStyle: 'medium' })
-    : null;
 
   return (
-    <div className={`${wrap} flex max-w-4xl! flex-col gap-12 pt-12 pb-20`}>
+    <div className={`${wrap} flex max-w-4xl! flex-col gap-10 pt-12 pb-20`}>
       <header className="flex flex-col items-center gap-5 text-center">
         <h1 className="text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
           {t('status.title')}
@@ -219,51 +102,24 @@ export function StatusPage() {
           <Led tone={tone} />
           <span className={`text-lg font-bold ${TONE[tone].text}`}>{t(key)}</span>
         </div>
-        <p className="text-muted flex flex-wrap justify-center gap-x-5 gap-y-1 text-xs tabular-nums">
-          {checked && <span>{t('status.checked', { time: checked })}</span>}
-          {ping !== null && <span>{t('status.ping', { ms: ping })}</span>}
-        </p>
       </header>
 
-      <section className="flex flex-col gap-5">
-        <Step n={1} title={t('status.step.apps')} sub={t('status.step.apps.sub')} />
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-          {PLATFORMS.map((id) => {
-            const down = stateOf(platforms.data, id) === 'down';
-            return (
-              <div
-                key={id}
-                className="border-border bg-surface/60 flex min-h-36 flex-col items-center justify-center gap-3 rounded-2xl border p-3 text-center"
-              >
-                <span className={down ? 'text-red-300' : 'text-accent'}>{ICON[id]}</span>
-                <span className="text-sm font-bold">
-                  {t(`status.platform.${id}` as MessageKey)}
-                </span>
-                <Pill tone={down ? 'bad' : 'ok'}>
-                  {t(down ? 'status.down' : 'status.operational')}
-                </Pill>
-              </div>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="flex flex-col gap-5">
-        <Step n={2} title={t('status.step.services')} sub={t('status.step.services.sub')} />
-        <Card className="gap-0 p-0 sm:p-0">
-          {report.isPending ? (
-            <p className="text-muted p-6 text-sm">{t('status.checking')}</p>
-          ) : report.isError ? (
-            <p className="p-6 text-sm text-amber-300">{t('status.unreachable')}</p>
-          ) : (
-            <ul className="divide-border/70 divide-y">
-              {services.map((s) => (
-                <ServiceRow key={s.id} check={s} history={report.data} locale={locale} />
-              ))}
-            </ul>
-          )}
-        </Card>
-        <p className="text-muted text-center text-xs">{t('status.refresh')}</p>
+      <section className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {PLATFORMS.map((id) => {
+          const down = stateOf(platforms.data, id) === 'down';
+          return (
+            <div
+              key={id}
+              className="border-border bg-surface/60 flex min-h-40 flex-col items-center justify-center gap-4 rounded-2xl border p-4 text-center"
+            >
+              <span className={down ? 'text-red-300' : 'text-accent'}>{ICON[id]}</span>
+              <span className="font-bold">{t(`status.platform.${id}` as MessageKey)}</span>
+              <Pill tone={down ? 'bad' : 'ok'}>
+                {t(down ? 'status.down' : 'status.operational')}
+              </Pill>
+            </div>
+          );
+        })}
       </section>
     </div>
   );
