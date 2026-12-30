@@ -158,11 +158,24 @@ export class PlainVideo extends Error {
 }
 const isMp4 = (b: Uint8Array) => String.fromCharCode(...b.subarray(4, 8)) === 'ftyp';
 
+/**
+ * No film or episode is this small. When a debrid service doesn't have the file yet ("isn't ready
+ * at your debrid server"), the addon answers with a short video that says so (about 5 MB), which
+ * would otherwise be played as the film for as long as it takes to give up on it.
+ */
+const SMALLEST_FILM = 30 * 1024 * 1024;
+
 async function open(link: string): Promise<Session> {
   const t0 = Date.now();
   void loadFFmpeg().catch(() => {}); // alongside the reading, which takes as long
   const { target: url, total } = await openLink(link);
   mark(`device: ${Math.round(total / 1e6)} MB file found after ${seconds(t0)}`);
+  if (total < SMALLEST_FILM) {
+    mark(
+      'device: too small to be the film: the debrid service does not have it ready, next source',
+    );
+    throw new Error('not ready at the debrid service');
+  }
   const src: Source = { link, url, total };
   // Not started yet: with another source to try, don't insist for long.
   const read = (from: number, to: number) => readRange(src, from, to, { patienceMs: 20_000 });

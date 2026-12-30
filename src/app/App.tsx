@@ -10,6 +10,7 @@ import { ToastViewport } from '@/components/toast/ToastViewport';
 import { ChristmasFavicon } from '@/features/christmas/ChristmasFavicon';
 import { DesktopIconSync } from '@/features/themes/DesktopIconSync';
 import { ThemeSync } from '@/features/themes/ThemeSync';
+import { StatusGate } from '@/features/status/StatusGate';
 import { BanGate } from '@/features/security/BanGate';
 import { OnlineShare } from '@/features/online/live';
 import { piece } from '@/lib/chunks';
@@ -40,9 +41,11 @@ export function App() {
             <>
               <OnlineShare />
               <BanGate>
-                <Suspense fallback={null}>
-                  <TvApp />
-                </Suspense>
+                <StatusGate>
+                  <Suspense fallback={null}>
+                    <TvApp />
+                  </Suspense>
+                </StatusGate>
               </BanGate>
             </>
           ) : (
@@ -53,7 +56,9 @@ export function App() {
               <DesktopIconSync />
               <ChristmasFavicon />
               <BanGate>
-                <RouterProvider router={router} />
+                <StatusGate>
+                  <RouterProvider router={router} />
+                </StatusGate>
               </BanGate>
               <ConfirmHost />
               <ToastViewport go={(href) => void router.navigate(href)} />

@@ -84,6 +84,14 @@ export const AddonsAdminPage = lazy(
 export const AdminPage = lazy(
   piece(() => import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage }))),
 );
+export const StatusPage = lazy(
+  piece(() => import('@/features/status/StatusPage').then((m) => ({ default: m.StatusPage }))),
+);
+export const StatusAdminPage = lazy(
+  piece(() =>
+    import('@/features/status/StatusAdminPage').then((m) => ({ default: m.StatusAdminPage })),
+  ),
+);
 export const ThemesAdminPage = lazy(
   piece(() =>
     import('@/features/themes/ThemesAdminPage').then((m) => ({ default: m.ThemesAdminPage })),
