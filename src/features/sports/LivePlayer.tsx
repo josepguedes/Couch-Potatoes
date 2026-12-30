@@ -19,7 +19,7 @@ import { loadPrefs, savePrefs } from '@/features/player/prefs';
 import { StreamGate } from '@/features/player/StreamGate';
 import { useI18n } from '@/i18n/i18n';
 import { LiveRoom } from './LiveRoom';
-import { bitrateOf, forSpeed } from './sports';
+import { bitrateOf } from './sports';
 
 /** Stops for loading, within a minute, after which a lighter source is taken. */
 const STALLS = 3;
@@ -28,7 +28,7 @@ const STALLS = 3;
 const STUCK_MS = 25_000;
 
 /** How long a source has to show a picture before the next one is tried. */
-const START_MS = 15_000;
+const START_MS = 9_000;
 
 /** How Android's player says it is going. */
 type NativeState = {
@@ -41,7 +41,8 @@ type NativeState = {
 type Props = {
   title: string;
   poster: string | null;
-  loading: boolean;
+  /** The sources are still being looked for: more may join the list. */
+  finding: boolean;
   failed: boolean;
   playable: AddonStream[];
   /** The addon no longer lists the match among those on now. */
@@ -78,7 +79,7 @@ export function LivePlayer(props: Props) {
  * and chooses by the speed of the line, moving on by itself when one fails, never starts or
  * keeps stopping.
  */
-function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, onClose }: Props) {
+function Screen({ title, poster, finding, failed, playable, gone, tv, onRetry, onClose }: Props) {
   const { t, lang } = useI18n();
   const container = useRef<HTMLDivElement>(null);
   const video = useRef<HTMLVideoElement>(null);
@@ -99,15 +100,25 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
     current: -1,
   });
   const [visible, setVisible] = useState(true);
-  // Chosen once for what arrived: a new measure must not swap what is being watched.
-  const sources = useMemo(() => forSpeed(playable, estimateBandwidth()), [playable]);
   /** The video itself said there is no more. */
   const [finished, setFinished] = useState(false);
-  const current = loading || finished ? undefined : sources[at];
   // In the app of the television Android's own player draws it: in the page it stutters there.
   // Should none of the sources open in it, the page's player has its turn.
   const [inPage, setInPage] = useState(false);
   const native = tv && !inPage ? window.CouchTV : undefined;
+  // A page on https can't read a plain http link (Android's player can): no time lost on those.
+  const sources = useMemo(
+    () =>
+      native || window.location.protocol !== 'https:'
+        ? playable
+        : playable.filter((s) => !s.href.startsWith('http:')),
+    [playable, native],
+  );
+  // Waited on only while there is none to open.
+  const loading = finding && at >= sources.length;
+  const current = loading || finished ? undefined : sources[at];
+  /** The links were already asked for again since a picture was last shown. */
+  const refreshed = useRef(false);
   const stuck = useRef<ReturnType<typeof setTimeout>>(undefined);
   const stalls = useRef<number[]>([]);
   const onStall = () => {
@@ -124,7 +135,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
   };
   const started = Boolean(current) && startedFor === current?.href;
   // Over: it ended, or it played and no source has it any more, or there is nothing left of it.
-  const over = finished || (!loading && !current && (startedFor !== null || gone));
+  const over = finished || (!loading && !current && gone);
   const nothing = !loading && !current && !over;
   const showControls = visible || !playing || menu;
 
@@ -152,6 +163,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
     }
     if (player.begun || !current) return;
     player.begun = true;
+    refreshed.current = false;
     setStartedFor(current.href);
     setPlaying(true);
     poke();
@@ -159,13 +171,15 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
     if (s.duration - s.time > 30) native?.seek((s.duration - 15) * 1000);
   });
 
+  const stillFinding = useEffectEvent(() => finding);
+
   useEffect(() => {
     if (!native || !current) return;
     stalls.current = [];
     const player = { begun: false, again: false };
     const next = () => {
       // None opened at all: the page's player tries them.
-      if (at + 1 >= sources.length && startedFor === null && !player.again) {
+      if (at + 1 >= sources.length && !stillFinding() && startedFor === null && !player.again) {
         setInPage(true);
         setAt(0);
       } else setAt(at + 1);
@@ -211,6 +225,7 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
     stalls.current = [];
     const timer = setTimeout(next, START_MS);
     const ready = () => {
+      refreshed.current = false;
       clearTimeout(timer);
       setStartedFor(current.href);
     };
@@ -229,7 +244,16 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
         if (cancelled) return;
         // Safari without Media Source plays HLS by itself.
         if (!Hls.isSupported()) return byItself();
-        const hls = new Hls({ liveSyncDurationCount: 3, backBufferLength: 30 });
+        const hls = new Hls({
+          liveSyncDurationCount: 3,
+          backBufferLength: 30,
+          // The first piece is asked for while the player is still being set up.
+          startFragPrefetch: true,
+          // The picture starts while the first piece is still arriving.
+          progressive: true,
+          // With several pictures on offer, start on the best the line can take, not the smallest.
+          abrEwmaDefaultEstimate: estimateBandwidth() * 1_000_000,
+        });
         hlsRef.current = hls;
         const sync = () =>
           setLevels({
@@ -238,8 +262,18 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
           });
         hls.on(Hls.Events.MANIFEST_PARSED, sync);
         hls.on(Hls.Events.LEVEL_SWITCHED, sync);
+        let network = 0;
+        let media = 0;
+        hls.on(Hls.Events.FRAG_LOADED, () => {
+          network = 0;
+        });
         hls.on(Hls.Events.ERROR, (_e, d) => {
-          if (d.fatal) next();
+          if (!d.fatal) return;
+          if (d.type === Hls.ErrorTypes.MEDIA_ERROR && media++ < 2) hls.recoverMediaError();
+          // Only one that was playing: a source that never opened is not waited on.
+          else if (d.type === Hls.ErrorTypes.NETWORK_ERROR && hls.levels.length && network++ < 2)
+            hls.startLoad();
+          else next();
         });
         hls.loadSource(current.href);
         hls.attachMedia(el);
@@ -357,6 +391,18 @@ function Screen({ title, poster, loading, failed, playable, gone, tv, onRetry, o
     setStartedFor(null);
     onRetry();
   };
+
+  // Live links expire: when every one has failed, they are asked for once more by themselves.
+  const exhausted = !loading && !finished && !gone && sources.length > 0 && at >= sources.length;
+  const askAgain = useEffectEvent(retry);
+  useEffect(() => {
+    if (!exhausted || refreshed.current) return;
+    const timer = setTimeout(() => {
+      refreshed.current = true;
+      askAgain();
+    }, 1500);
+    return () => clearTimeout(timer);
+  }, [exhausted]);
 
   return (
     <div

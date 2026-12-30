@@ -10,7 +10,7 @@ import { onTvChoice } from '@/features/cast/tv';
 import { mediaSupport } from '@/features/player/device';
 import { useI18n } from '@/i18n/i18n';
 import { fetchFixtures, COMPETITIONS } from './schedule';
-import { bySport, groupChannels, sportsAddon } from './sports';
+import { bySport, groupChannels, sportsAddons } from './sports';
 import { SPORT_NAMES } from './names';
 import { useLive } from './useLive';
 import { useMySports } from './useMySports';
@@ -26,9 +26,9 @@ export function TvSports({
 }) {
   const { t, lang } = useI18n();
   const addons = useEnabledAddons();
-  const addon = sportsAddon(addons.data ?? []);
-  const onNow = useLive(addon);
-  const [mine] = useMySports();
+  const sources = sportsAddons(addons.data ?? []);
+  const onNow = useLive(sources);
+  const [{ sports: mine }] = useMySports();
   const [picked, setPicked] = useState<Picked | null>(null);
   // Chosen on a computer or a phone; here everything, while nothing was chosen on this set.
   const followed = mine ?? Object.keys(COMPETITIONS);
@@ -49,7 +49,7 @@ export function TvSports({
     .filter((s) => !mine || s.sport === 'Sports' || mine.includes(s.sport))
     .flatMap((s) => {
       const matches = s.matches.map((m) => {
-        choices.set(m.id, { title: m.name, poster: m.poster, ids: [m.id], match: true });
+        choices.set(m.id, { title: m.name, poster: m.poster, ids: m.ids ?? [m.id], match: m.id });
         return {
           text: m.name,
           sub: t('sports.live'),
@@ -89,11 +89,11 @@ export function TvSports({
     });
 
   usePageOf(
-    addons.isPending || (addon && onNow.isPending)
+    addons.isPending || (sources.length && onNow.isPending)
       ? null
       : {
           title: t('nav.sports'),
-          about: rows.length ? undefined : t(addon ? 'sports.empty' : 'sports.noAddon'),
+          about: rows.length ? undefined : t(sources.length ? 'sports.empty' : 'sports.noAddon'),
           rows: rows.length
             ? rows
             : [{ name: '', shape: 'button', items: [{ text: t('nav.home'), act: 'side:home' }] }],
@@ -104,7 +104,7 @@ export function TvSports({
   });
   useEffect(() => onTvChoice((act) => hear(act)), []);
 
-  return picked && addon ? (
-    <Watch addon={addon} picked={picked} onNow={onNow.data} tv onClose={() => setPicked(null)} />
+  return picked && sources.length ? (
+    <Watch addons={sources} picked={picked} onNow={onNow.data} tv onClose={() => setPicked(null)} />
   ) : null;
 }

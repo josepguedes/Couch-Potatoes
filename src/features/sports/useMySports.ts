@@ -1,30 +1,34 @@
 import { useState } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
 import { useViewers } from '@/features/viewers/context';
+import { supabase } from '@/lib/supabase';
+import { readPrefs, type SportPrefs } from './preferences';
 
-const read = (key: string): string[] | null => {
+const local = (key: string): unknown => {
   try {
-    const found: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
-    return Array.isArray(found) ? found.filter((s): s is string => typeof s === 'string') : null;
+    return JSON.parse(localStorage.getItem(key) ?? 'null');
   } catch {
     return null;
   }
 };
 
-/** The sports chosen by whoever is watching, kept on this device; null before the first choice. */
+/** What whoever is watching follows, kept in the account so that every device has it. */
 export function useMySports() {
   const { user } = useAuth();
   const { active } = useViewers();
-  const key = `cp.sports.${user?.id ?? ''}.${active?.id ?? ''}`;
-  const [saved, setSaved] = useState(() => ({ key, sports: read(key) }));
-  if (saved.key !== key) setSaved({ key, sports: read(key) });
-  const save = (sports: string[]) => {
-    try {
-      localStorage.setItem(key, JSON.stringify(sports));
-    } catch {
-      // Private window: kept until the page is left.
-    }
-    setSaved({ key, sports });
+  const viewer = active?.id ?? '';
+  const all = (user?.user_metadata?.sports ?? {}) as Record<string, unknown>;
+  // Where the sports were kept before: on this device only.
+  const old = `cp.sports.${user?.id ?? ''}.${viewer}`;
+  const stored = all[viewer] ? readPrefs(all[viewer]) : readPrefs({ sports: local(old) });
+  // Shown at once, while the account is being written.
+  const [changed, setChanged] = useState<{ viewer: string; prefs: SportPrefs } | null>(null);
+  const prefs = changed?.viewer === viewer ? changed.prefs : stored;
+
+  const save = (change: Partial<SportPrefs>) => {
+    const next = { ...prefs, ...change };
+    setChanged({ viewer, prefs: next });
+    void supabase.auth.updateUser({ data: { sports: { ...all, [viewer]: next } } });
   };
-  return [saved.sports, save] as const;
+  return [prefs, save] as const;
 }

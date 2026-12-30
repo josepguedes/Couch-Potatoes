@@ -13,6 +13,7 @@
     "stream": "npm --prefix streaming-server start",
     "sources": "node --import ./scripts/register-alias.mjs scripts/source-search.ts",
     "subs": "node --import ./scripts/register-alias.mjs scripts/subtitle-deep-search.ts",
+    "live:test": "node --import ./scripts/register-alias.mjs scripts/live-test.ts",
     "stream:install": "npm --prefix streaming-server install",
     "prebuild": "node scripts/copy-ffmpeg.mjs",
     "build": "tsc -b && vite build",

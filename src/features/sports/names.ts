@@ -12,6 +12,7 @@ export const SPORT_NAMES: Partial<Record<string, MessageKey>> = {
   Golf: 'sports.sport.golf',
   Darts: 'sports.sport.darts',
   Cricket: 'sports.sport.cricket',
+  Baseball: 'sports.sport.baseball',
   Motorsport: 'sports.sport.motorsport',
   Fight: 'sports.sport.fight',
   Sports: 'sports.sport.mixed',

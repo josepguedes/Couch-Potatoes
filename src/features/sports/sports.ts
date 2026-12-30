@@ -1,9 +1,17 @@
 /**
- * Live sport from an installed Stremio-style addon of type `sport`: the matches on now and the TV
- * channels, with the order in which their sources are worth trying.
+ * Live sport from the installed Stremio-style addons: those of type `sport` (the matches on now
+ * and channels) and the sports catalogs of live TV ones (type `tv`, channels only), with the order
+ * in which their sources are worth trying.
  */
-import { addonGet, parseStreams, resourceUrl, type AddonStream } from '@/features/addons/stremio';
+import {
+  addonGet,
+  parseStreams,
+  resourceUrl,
+  supports,
+  type AddonStream,
+} from '@/features/addons/stremio';
 import type { Addon } from '@/lib/database.types';
+import { withGuide, type Guided, type Programme } from './guide';
 
 export type SportsItem = {
   id: string;
@@ -11,6 +19,10 @@ export type SportsItem = {
   poster: string | null;
   when: string | null;
   genres: string[];
+  /** From a live TV addon, where everything is a channel. */
+  channel?: boolean;
+  /** Where a match's sources are asked, when not only under its own id. */
+  ids?: string[];
 };
 
 /** One card of a channel: every version of it the addon lists, the best one first. */
@@ -18,10 +30,76 @@ export type Channel = { name: string; poster: string | null; ids: string[] };
 
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.trim() !== '';
 
+/** The sports catalogs of a live TV addon, by id, and the sport each is shown under. */
+const TV_SPORTS: Partial<Record<string, string>> = {
+  football: 'Football',
+  basketball: 'Basketball',
+  baseball: 'Baseball',
+  cricket: 'Cricket',
+  motorsports: 'Motorsport',
+  combat_sports: 'Fight',
+  // The mixed one last: a channel also listed under its own sport stays there.
+  sports: 'Sports',
+};
+
+/** TvVoo lists every channel of a country in one catalog: only those of sport are taken. */
+const COUNTRY_CATALOG = /^vavoo_tv_/;
+const SPORT_CHANNEL = /sport|dazn|benfica|eleven/i;
+
 const sportCatalog = (addon: Addon) => addon.catalogs.find((c) => c.type === 'sport');
 
-export function sportsAddon(addons: Addon[]): Addon | null {
-  return addons.find((a) => sportCatalog(a)) ?? null;
+function tvCatalogs(addon: Addon) {
+  const order = Object.keys(TV_SPORTS);
+  return addon.catalogs
+    .filter(
+      (c) =>
+        c.type === 'tv' && !c.extraRequired && (order.includes(c.id) || COUNTRY_CATALOG.test(c.id)),
+    )
+    .sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id));
+}
+
+/** PlavioLive keeps its own catalogs, shown apart in a section of its own. */
+const SHELF = /^plaviohd-/;
+/** Those that only repeat what the narrower ones list. */
+const MIXED = new Set(['plaviohd-live-tv', 'plaviohd-live-pluto']);
+const SPORT_SHELF =
+  /cricket|football|tennis|sports|basketball|hockey|baseball|rugby|golf|fight|afl|darts|billiards/;
+
+const shelfCatalogs = (addon: Addon) =>
+  addon.catalogs.filter((c) => c.type === 'tv' && SHELF.test(c.id) && !MIXED.has(c.id));
+
+export const shelfAddon = (addons: Addon[]) => addons.find((a) => shelfCatalogs(a).length);
+
+export function sportsAddons(addons: Addon[]): Addon[] {
+  return addons.filter((a) => sportCatalog(a) || tvCatalogs(a).length || shelfCatalogs(a).length);
+}
+
+export type Shelf = { id: string; name: string; items: SportsItem[] };
+
+/**
+ * Every catalog of the addon that has something now, sport first. Nothing is listed twice: an
+ * item stays in the first that has it.
+ */
+export async function fetchShelves(addon: Addon, signal?: AbortSignal): Promise<Shelf[]> {
+  // The narrow ones before those that gather several.
+  const rank = (id: string) => (!SPORT_SHELF.test(id) ? 2 : /sportsfree$/.test(id) ? 1 : 0);
+  const catalogs = shelfCatalogs(addon).sort((a, b) => rank(a.id) - rank(b.id));
+  const replies = await Promise.allSettled(
+    catalogs.map((c) =>
+      addonGet(resourceUrl(addon.manifest_url, 'catalog', 'tv', c.id), signal, 30_000),
+    ),
+  );
+  if (replies.every((r) => r.status === 'rejected')) throw new Error('No catalog answered');
+  const seen = new Set<string>();
+  return catalogs.flatMap((c, i): Shelf[] => {
+    const reply = replies[i]!;
+    if (reply.status !== 'fulfilled') return [];
+    const items = parseSports(reply.value)
+      .filter((m) => !seen.has(m.id) && Boolean(seen.add(m.id)))
+      // `(FHD) : TSN 1 · SportsFree`: the provider is already the name of the catalog.
+      .map((m) => ({ ...m, name: m.name.replace(/\s·\s[^·]+$/, '') }));
+    return items.length ? [{ id: c.id, name: c.name ?? c.id, items }] : [];
+  });
 }
 
 export function parseSports(data: unknown): SportsItem[] {
@@ -43,7 +121,7 @@ export function parseSports(data: unknown): SportsItem[] {
 }
 
 /** The addon lists channels and matches together. */
-export const isChannel = (item: SportsItem) => item.id.startsWith('leaf:');
+export const isChannel = (item: SportsItem) => item.channel || item.id.startsWith('leaf:');
 
 export type Sport = { sport: string; matches: SportsItem[]; channels: SportsItem[] };
 
@@ -106,9 +184,14 @@ export function groupChannels(items: SportsItem[], canPlayHevc: boolean): Channe
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** A live TV stream: HLS even when its link doesn't end in `.m3u8`. */
+type SportStream = AddonStream & { live?: boolean };
+
 /** Addons also list tips, offers and locked sources as if they were video. */
-const isVideo = (s: AddonStream) =>
-  s.kind === 'direct' && /\.(m3u8|mp4|webm)(\?|$)/i.test(s.href) && !s.name?.includes('🔒');
+const isVideo = (s: SportStream) =>
+  s.kind === 'direct' &&
+  (s.live || /\.(m3u8|mp4|webm)(\?|$)/i.test(s.href)) &&
+  !s.name?.includes('🔒');
 
 /**
  * Splits what an addon offers into what plays here (best first) and the pages it wants opened
@@ -123,6 +206,8 @@ export function rankSources(
     qualityScore(`${s.name ?? ''} ${s.title ?? ''}`, canPlayHevc) -
     // Needs headers a web page can't send, or plain http inside an https page.
     (s.notWebReady ? 25 : 0) -
+    // The addon's own mark for a link it last found down.
+    (s.name?.includes('🔴') ? 100 : 0) -
     (secure && s.href.startsWith('http:') ? 25 : 0);
   return {
     playable: unique.filter(isVideo).sort((a, b) => score(b) - score(a)),
@@ -156,23 +241,134 @@ export function forSpeed(streams: AddonStream[], mbps: number): AddonStream[] {
   ];
 }
 
-/** What is on now. */
-export async function fetchLive(addon: Addon, signal?: AbortSignal): Promise<SportsItem[]> {
-  const url = resourceUrl(addon.manifest_url, 'catalog', 'sport', sportCatalog(addon)!.id);
-  return parseSports(await addonGet(url, signal, 30_000));
+/** How many pages of 100 channels are read from one catalog. */
+const PAGES = 5;
+
+/** The catalog of a day brings, beside the channels, what each one shows. */
+export function parseGuide(data: unknown, sport: string): Guided[] {
+  const reply = data as { metas?: unknown; metasDetailed?: unknown } | null;
+  const metas = reply?.metasDetailed ?? reply?.metas;
+  if (!Array.isArray(metas)) return [];
+  return metas.flatMap((meta): Guided[] => {
+    const [item] = parseSports({ metas: [meta] });
+    if (!item) return [];
+    const videos = (meta as { videos?: unknown }).videos;
+    const programmes = (Array.isArray(videos) ? videos : []).flatMap((v): Programme[] => {
+      const o = (v ?? {}) as Record<string, unknown>;
+      const start = Date.parse(String(o.startTime));
+      const end = Date.parse(String(o.endTime));
+      return isStr(o.title) && end > start ? [{ title: o.title, start, end }] : [];
+    });
+    return [{ ...item, genres: [sport], channel: true, programmes }];
+  });
 }
 
-/** The sources of several ids at once; one that fails doesn't take the others with it. */
+async function fetchTvCatalog(addon: Addon, id: string, signal?: AbortSignal): Promise<Guided[]> {
+  const country = COUNTRY_CATALOG.test(id);
+  // A country's catalog has no guide to ask for by day.
+  const date = country ? null : new Date().toISOString().slice(0, 10);
+  const channels = new Map<string, Guided>();
+  for (let page = 0; page < PAGES; page++) {
+    const url = resourceUrl(addon.manifest_url, 'catalog', 'tv', id, {
+      date,
+      skip: page * 100 || null,
+    });
+    const found = parseGuide(await addonGet(url, signal, 30_000), TV_SPORTS[id] ?? 'Sports');
+    const before = channels.size;
+    for (const c of found) if (!country || SPORT_CHANNEL.test(c.name)) channels.set(c.id, c);
+    if (country || found.length < 100 || channels.size === before) break;
+  }
+  return [...channels.values()];
+}
+
+/** What is on now; a catalog that fails doesn't take the others with it. */
+export async function fetchLive(addons: Addon[], signal?: AbortSignal): Promise<SportsItem[]> {
+  const listed = addons.flatMap((addon) => {
+    const sport = sportCatalog(addon);
+    if (!sport) return [];
+    const url = resourceUrl(addon.manifest_url, 'catalog', 'sport', sport.id);
+    return [addonGet(url, signal, 30_000).then(parseSports)];
+  });
+  const guided = addons.flatMap((addon) =>
+    tvCatalogs(addon).map((c) => fetchTvCatalog(addon, c.id, signal)),
+  );
+  const [sports, tv] = await Promise.all([Promise.allSettled(listed), Promise.allSettled(guided)]);
+  const asked = [...sports, ...tv];
+  if (asked.length && asked.every((r) => r.status === 'rejected'))
+    throw new Error('No catalog answered');
+  const values = <T>(replies: PromiseSettledResult<T[]>[]) =>
+    replies.flatMap((r) => (r.status === 'fulfilled' ? r.value : []));
+  const unique = <T extends SportsItem>(items: T[]) => {
+    const seen = new Set<string>();
+    return items.filter((m) => !seen.has(m.id) && Boolean(seen.add(m.id)));
+  };
+  const items = unique(values(sports));
+  const channels = unique(values(tv));
+  return [
+    ...withGuide(
+      items.filter((m) => !isChannel(m)),
+      channels,
+      Date.now(),
+    ),
+    ...items.filter(isChannel),
+    ...channels,
+  ];
+}
+
+/** Where an id's sources are asked: the addons that say they serve it. */
+function sourceRequests(addons: Addon[], id: string) {
+  const every = addons.map((addon) => ({ addon, type: sportCatalog(addon) ? 'sport' : 'tv' }));
+  const claimed = every.filter((r) => supports(r.addon.manifest, 'stream', r.type, id));
+  return claimed.length ? claimed : every;
+}
+
+/** Once one addon sent sources, how long the others have to send theirs, in ms. */
+const LATE_MS = 1_500;
+
+/**
+ * The sources of several ids at once; one that fails doesn't take the others with it, and a
+ * slow one doesn't hold them back.
+ */
 export async function fetchSources(
-  addon: Addon,
+  addons: Addon[],
   ids: string[],
   signal?: AbortSignal,
+  /** Told what each addon sent, as it arrives. */
+  each?: (streams: AddonStream[]) => void,
 ): Promise<AddonStream[]> {
-  const replies = await Promise.allSettled(
-    ids.map((id) =>
-      addonGet(resourceUrl(addon.manifest_url, 'stream', 'sport', id), signal, 30_000),
-    ),
+  const requests = ids.flatMap((id) =>
+    sourceRequests(addons, id).map(async ({ addon, type }) => {
+      const url = resourceUrl(addon.manifest_url, 'stream', type, id);
+      const streams = parseStreams(await addonGet(url, signal, 12_000));
+      return type === 'tv' ? streams.map((s) => ({ ...s, live: true })) : streams;
+    }),
   );
-  if (replies.every((r) => r.status === 'rejected')) throw new Error('No source answered');
-  return replies.flatMap((r) => (r.status === 'fulfilled' ? parseStreams(r.value) : []));
+  // In the order asked, whichever answered first.
+  const found: AddonStream[][] = requests.map(() => []);
+  let failures = 0;
+  await new Promise<void>((done) => {
+    let left = requests.length;
+    let late: ReturnType<typeof setTimeout> | undefined;
+    const finish = () => {
+      clearTimeout(late);
+      done();
+    };
+    if (!left) finish();
+    requests.forEach((request, i) => {
+      request
+        .then(
+          (streams) => {
+            found[i] = streams;
+            each?.(streams);
+            if (streams.length) late ??= setTimeout(finish, LATE_MS);
+          },
+          () => failures++,
+        )
+        .finally(() => {
+          if (--left === 0) finish();
+        });
+    });
+  });
+  if (requests.length && failures === requests.length) throw new Error('No source answered');
+  return found.flat();
 }
