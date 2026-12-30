@@ -630,6 +630,7 @@ export const pt: Record<MessageKey, string> = {
   'status.platform.desktop.about': 'Mac e Windows',
   'status.platform.mobile.about': 'Android e iPhone',
   'status.platform.tv.about': 'Google TV e Android TV',
+  'status.refresh': 'Atualiza sozinho de 30 em 30 segundos',
   'status.updated': 'Última alteração {when}',
   'landing.nav.status': 'Estado',
   'down.title': 'Pedimos desculpa, estamos temporariamente em baixo',

@@ -616,6 +616,7 @@ export const en = {
   'status.platform.desktop.about': 'Mac and Windows',
   'status.platform.mobile.about': 'Android and iPhone',
   'status.platform.tv.about': 'Google TV and Android TV',
+  'status.refresh': 'Updates by itself every 30 seconds',
   'status.updated': 'Last changed {when}',
   'landing.nav.status': 'Status',
   'down.title': "We're sorry, we're temporarily down",
