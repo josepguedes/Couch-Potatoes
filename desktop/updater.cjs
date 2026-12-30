@@ -1,7 +1,6 @@
 /**
- * In-app updates, interface included (see site.cjs): it checks the latest GitHub release and
- * only tells the person.
- * Nothing is downloaded until they press "Update"; then it downloads, checks the file, swaps it
+ * In-app updates, interface included (see site.cjs): it checks the latest GitHub release and,
+ * when there is a newer one, downloads it by itself (nobody has to press anything); then it checks the file, swaps it
  * in and reopens the app.
  *
  *   Mac:     the new .app is staged next to the old one, then swapped in after this one quits.
@@ -210,13 +209,14 @@ async function check() {
     const asset = (release.assets ?? []).find((a) => a.name === name);
     if (!asset) return setState({ status: 'manual', version });
     pending = { asset, version };
-    // Only announce it: nothing happens until the person presses Update.
     setState({ status: 'available', version });
   } catch (err) {
     console.error('update:', err instanceof Error ? err.message : err);
   } finally {
     busy = false;
   }
+  // Automatic: no one has to press anything. It downloads and restarts into the new version.
+  if (pending && state.status === 'available') void begin();
 }
 
 /** The person pressed "Update": download, check, then restart into the new version. */
