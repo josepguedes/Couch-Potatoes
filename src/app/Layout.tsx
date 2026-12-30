@@ -5,6 +5,9 @@ import { NavIcon } from '@/components/NavIcons';
 import { MemberNotice } from '@/features/access/chat/MemberNotice';
 import { ChristmasNews } from '@/features/christmas/ChristmasNews';
 import { Snowfall } from '@/features/christmas/Snowfall';
+import { useThisPlatformDown } from '@/features/status/hooks';
+import { currentPlatform, isApp } from '@/features/status/platforms';
+import { WebDown } from '@/features/status/StatusModal';
 import { ServerNotice } from '@/features/themes/ServerNotice';
 import { DesktopUpdateBanner } from '@/features/themes/DesktopUpdateBanner';
 import { inDesktopApp, newsEnabled } from '@/lib/desktop';
@@ -65,6 +68,9 @@ export function Layout() {
   }, []);
   const { pathname } = useLocation();
   const { needsPick } = useViewers();
+  const down = useThisPlatformDown();
+  // The website's web app is switched off; the apps have their own block, further out.
+  if (down && !isApp(currentPlatform())) return <WebDown />;
   return (
     <PlayerProvider>
       <div className="relative min-h-dvh">
