@@ -23,6 +23,10 @@ export type SportsItem = {
   channel?: boolean;
   /** Where a match's sources are asked, when not only under its own id. */
   ids?: string[];
+  /** What a channel of the guide shows, when the addon sent it. */
+  programmes?: Programme[];
+  /** The crests of a match made from the calendar, drawn when it has no picture. */
+  logos?: string[];
 };
 
 /** One card of a channel: every version of it the addon lists, the best one first. */
@@ -44,7 +48,7 @@ const TV_SPORTS: Partial<Record<string, string>> = {
 
 /** TvVoo lists every channel of a country in one catalog: only those of sport are taken. */
 const COUNTRY_CATALOG = /^vavoo_tv_/;
-const SPORT_CHANNEL = /sport|dazn|benfica|eleven/i;
+const SPORT_CHANNEL = /sport|dazn|benfica|eleven|\btvi\b/i;
 
 const sportCatalog = (addon: Addon) => addon.catalogs.find((c) => c.type === 'sport');
 

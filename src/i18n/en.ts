@@ -1252,7 +1252,6 @@ export const en = {
   'sports.noMessages': 'No messages yet.',
   'sports.channel': 'Channel',
   'sports.upcoming': 'Coming up',
-  'sports.channels': 'Channels',
   'sports.today': 'Today',
   'sports.tomorrow': 'Tomorrow',
   'sports.mine': 'My sports',

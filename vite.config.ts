@@ -15,6 +15,8 @@ const API_ROUTES: [RegExp, string][] = [
   [/^\/api\/notify$/, '/api/notify.ts'],
   [/^\/api\/resolve$/, '/api/resolve.ts'],
   [/^\/api\/tv$/, '/api/tv.ts'],
+  [/^\/api\/sport-guide$/, '/api/sport-guide.ts'],
+  [/^\/api\/dazn-guide$/, '/api/dazn-guide.ts'],
 ];
 
 /**

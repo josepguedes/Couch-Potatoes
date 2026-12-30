@@ -48,7 +48,10 @@ const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Raw) : {});
 const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : []);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** What hasn't started yet, between now and `DAYS` days from now. */
+/** How long after its start a match is still kept: it may be on the air. */
+export const STARTED_MS = 6 * 3_600_000;
+
+/** What hasn't started yet or began a few hours ago, until `DAYS` days from now. */
 export function parseFixtures(
   data: unknown,
   sport: string,
@@ -59,8 +62,8 @@ export function parseFixtures(
   const until = now + DAYS * 86_400_000;
   return list(obj(data).events).flatMap((e): Fixture[] => {
     const start = Date.parse(str(e.date));
-    if (!str(e.id) || !str(e.name) || !(start >= now && start <= until)) return [];
-    if (str(obj(obj(e.status).type).state) !== 'pre') return [];
+    if (!str(e.id) || !str(e.name) || !(start >= now - STARTED_MS && start <= until)) return [];
+    if (!['pre', 'in'].includes(str(obj(obj(e.status).type).state))) return [];
     const teams = list(list(e.competitions)[0]?.competitors)
       .sort((a, b) => Number(str(b.homeAway) === 'home') - Number(str(a.homeAway) === 'home'))
       .flatMap((c): Team[] => {

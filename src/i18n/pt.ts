@@ -1271,7 +1271,6 @@ export const pt: Record<MessageKey, string> = {
   'sports.noMessages': 'Ainda não há mensagens.',
   'sports.channel': 'Canal',
   'sports.upcoming': 'Próximos jogos',
-  'sports.channels': 'Canais',
   'sports.today': 'Hoje',
   'sports.tomorrow': 'Amanhã',
   'sports.mine': 'Os meus desportos',

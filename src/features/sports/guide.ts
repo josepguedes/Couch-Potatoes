@@ -17,7 +17,7 @@ const LIVE = /\b(live|direto|directo|ao vivo|en vivo|en direct|diretta)\b:?/i;
 const PAST = /\b(highlights|hlts|replay|rpt|repeat|resumo|classic|review)\b|\b\d\d\/\d\d\b/i;
 const VERSUS = /\s+(?:v|vs\.?|x|-|–)\s+/i;
 
-type Game = { league: string | null; teams: [string, string] };
+export type Game = { league: string | null; teams: [string, string] };
 
 /** `Live PL: Everton v Manchester City` → the competition and who plays. */
 export function gameOf(title: string): Game | null {
@@ -53,7 +53,7 @@ export function sameTeam(a: string, b: string): boolean {
   return covers(words(a), words(b)) || covers(words(b), words(a));
 }
 
-const sameGame = ([a, b]: Game['teams'], [c, d]: Game['teams']) =>
+export const sameGame = ([a, b]: Game['teams'], [c, d]: Game['teams']) =>
   (sameTeam(a, c) && sameTeam(b, d)) || (sameTeam(a, d) && sameTeam(b, c));
 
 export function withGuide(matches: SportsItem[], channels: Guided[], now: number): SportsItem[] {

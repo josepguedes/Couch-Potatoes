@@ -10,7 +10,11 @@ import { onTvChoice } from '@/features/cast/tv';
 import { mediaSupport } from '@/features/player/device';
 import { useI18n } from '@/i18n/i18n';
 import { fetchFixtures, COMPETITIONS } from './schedule';
-import { bySport, groupChannels, sportsAddons } from './sports';
+import { bySport, sportsAddons } from './sports';
+import { eventsOf, withDazn } from './events';
+import { useDaznGuide } from './dazn';
+import { useSportTvGuide } from './sportTv';
+import { useNow } from './useNow';
 import { SPORT_NAMES } from './names';
 import { useLive } from './useLive';
 import { useMySports } from './useMySports';
@@ -36,6 +40,7 @@ export function TvSports({
     queryKey: ['sports', 'calendar', [...followed].sort()],
     queryFn: ({ signal }) => fetchFixtures(followed, signal),
     staleTime: 10 * 60_000,
+    refetchInterval: 5 * 60_000,
     retry: 1,
   });
 
@@ -44,8 +49,21 @@ export function TvSports({
     return key ? t(key) : sport;
   };
   const choices = new Map<string, Picked>();
-  const canPlayHevc = mediaSupport().canPlayHevc;
-  const rows: TvRow[] = bySport(onNow.data ?? [])
+  const now = useNow();
+  const sportTv = useSportTvGuide();
+  const dazn = useDaznGuide();
+  // What the calendar has on today is live from half an hour before it starts.
+  const items = [
+    ...(onNow.data ?? []),
+    ...eventsOf(
+      withDazn(calendar.data ?? [], dazn.data, followed),
+      onNow.data ?? [],
+      now,
+      mediaSupport().canPlayHevc,
+      { sportTv: sportTv.data, dazn: dazn.data },
+    ),
+  ];
+  const rows: TvRow[] = bySport(items)
     .filter((s) => !mine || s.sport === 'Sports' || mine.includes(s.sport))
     .flatMap((s) => {
       const matches = s.matches.map((m) => {
@@ -53,29 +71,20 @@ export function TvSports({
         return {
           text: m.name,
           sub: t('sports.live'),
-          image: m.poster ?? undefined,
+          image: m.poster ?? m.logos?.[0] ?? undefined,
           act: `live:${m.id}`,
         };
       });
-      const channels = groupChannels(s.channels, canPlayHevc).map((c) => {
-        const id = c.ids[0]!;
-        choices.set(id, { title: c.name, poster: c.poster, ids: c.ids.slice(0, 4) });
-        return {
-          text: c.name,
-          sub: t('sports.channel'),
-          image: c.poster ?? undefined,
-          act: `live:${id}`,
-        };
-      });
-      const items = [...matches, ...channels];
-      return items.length ? [{ name: nameOf(s.sport), shape: 'scene' as const, items }] : [];
+      return matches.length
+        ? [{ name: nameOf(s.sport), shape: 'scene' as const, items: matches }]
+        : [];
     });
   const when = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB', {
     weekday: 'short',
     hour: '2-digit',
     minute: '2-digit',
   });
-  const coming = (calendar.data ?? []).slice(0, COMING);
+  const coming = (calendar.data ?? []).filter((f) => f.start > now).slice(0, COMING);
   if (coming.length)
     rows.push({
       name: t('sports.upcoming'),
@@ -105,6 +114,6 @@ export function TvSports({
   useEffect(() => onTvChoice((act) => hear(act)), []);
 
   return picked && sources.length ? (
-    <Watch addons={sources} picked={picked} onNow={onNow.data} tv onClose={() => setPicked(null)} />
+    <Watch addons={sources} picked={picked} onNow={items} tv onClose={() => setPicked(null)} />
   ) : null;
 }

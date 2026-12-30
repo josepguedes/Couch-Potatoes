@@ -15,26 +15,20 @@ import { useI18n } from '@/i18n/i18n';
 import type { Addon } from '@/lib/database.types';
 import { SPORT_NAMES } from './names';
 import { Calendar } from './Calendar';
+import { eventsOf, withDazn } from './events';
 import { COMPETITIONS, fetchFixtures } from './schedule';
 import { SportPicker } from './SportPicker';
-import {
-  bySport,
-  groupChannels,
-  shelfAddon,
-  sportsAddons,
-  type Channel,
-  type SportsItem,
-} from './sports';
+import { bySport, shelfAddon, sportsAddons, type SportsItem } from './sports';
 import { Shelves } from './Shelves';
 import { useLive } from './useLive';
+import { useDaznGuide } from './dazn';
+import { useSportTvGuide } from './sportTv';
+import { useNow } from './useNow';
 import { useWarm } from './useSources';
 import { Watch, type Picked } from './Watch';
 import { useMySports } from './useMySports';
 import { isFavourite, toggledGame, toggledTeam } from './preferences';
 import { gameOf } from './guide';
-
-/** How many versions of a channel are asked for their sources. */
-const VERSIONS = 4;
 
 /** Live sport and what is coming, for every member. */
 export function SportsPage() {
@@ -63,7 +57,7 @@ export function SportsPage() {
 }
 
 function Sports({ addons }: { addons: Addon[] }) {
-  const { t } = useI18n();
+  const { t, lang } = useI18n();
   const onNow = useLive(addons);
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<Picked | null>(null);
@@ -78,21 +72,36 @@ function Sports({ addons }: { addons: Addon[] }) {
   useEffect(() => void import('hls.js'), []);
 
   const wanted = search.trim().toLowerCase();
-  const sections = useMemo(
-    () =>
-      bySport(onNow.data ?? []).map((s) => ({
-        ...s,
-        channels: groupChannels(s.channels, support.canPlayHevc),
-      })),
-    [onNow.data, support],
-  );
+  const wantedSports = mine ?? [];
+  const calendar = useQuery({
+    queryKey: ['sports', 'calendar', [...wantedSports].sort()],
+    queryFn: ({ signal }) => fetchFixtures(wantedSports, signal),
+    enabled: wantedSports.length > 0,
+    staleTime: 10 * 60_000,
+    refetchInterval: 5 * 60_000,
+    retry: 1,
+  });
+  const now = useNow();
+  const sportTv = useSportTvGuide();
+  const dazn = useDaznGuide();
+  const chosen = (calendar.data ?? []).filter((f) => !prefs.off.includes(f.competition));
+  const coming = chosen.filter((f) => f.start > now && f.name.toLowerCase().includes(wanted));
+  // What the calendar has on today, made live from half an hour before it starts.
+  const fixtures = withDazn(chosen, dazn.data, wantedSports);
+  const items = [
+    ...(onNow.data ?? []),
+    ...eventsOf(fixtures, onNow.data ?? [], now, support.canPlayHevc, {
+      sportTv: sportTv.data,
+      dazn: dazn.data,
+    }),
+  ];
+  const sections = bySport(items);
   const shown = sections
     .map((s) => ({
       ...s,
       matches: s.matches.filter((m) => m.name.toLowerCase().includes(wanted)),
-      channels: s.channels.filter((c) => c.name.toLowerCase().includes(wanted)),
     }))
-    .filter((s) => s.matches.length || s.channels.length);
+    .filter((s) => s.matches.length);
   const nameOf = (sport: string) => {
     const key = SPORT_NAMES[sport];
     return key ? t(key) : sport;
@@ -102,21 +111,9 @@ function Sports({ addons }: { addons: Addon[] }) {
   const open = (m: SportsItem) =>
     setPicked({ title: m.name, poster: m.poster, ids: m.ids ?? [m.id], match: m.id });
 
-  const wantedSports = mine ?? [];
   const followed = shown.filter((s) => wantedSports.includes(s.sport) || s.sport === 'Sports');
   const withMatches = followed.filter((s) => s.matches.length);
-  const channels = followed.filter((s) => s.channels.length);
 
-  const calendar = useQuery({
-    queryKey: ['sports', 'calendar', [...wantedSports].sort()],
-    queryFn: ({ signal }) => fetchFixtures(wantedSports, signal),
-    enabled: wantedSports.length > 0,
-    staleTime: 10 * 60_000,
-    retry: 1,
-  });
-  const coming = (calendar.data ?? []).filter(
-    (f) => !prefs.off.includes(f.competition) && f.name.toLowerCase().includes(wanted),
-  );
   const toggleTeam = (sport: string, team: string) =>
     savePrefs({ teams: toggledTeam(prefs.teams, sport, team) });
   const followsOne = (sport: string, m: SportsItem) =>
@@ -135,26 +132,26 @@ function Sports({ addons }: { addons: Addon[] }) {
     .filter((sport) => sport !== 'Sports')
     .map((sport) => ({ id: sport, name: nameOf(sport) }));
 
-  const cardsOf = (s: { sport: string; matches: SportsItem[]; channels: Channel[] }) => [
-    ...s.matches.map((m) => ({
+  const clock = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+  const cardsOf = (s: { sport: string; matches: SportsItem[] }) =>
+    s.matches.map((m) => ({
       key: m.id,
       name: m.name,
       poster: m.poster,
-      note: m.genres[1] ?? null,
+      logos: m.logos,
+      // A match made from the calendar says it is today's, and when it starts.
+      note:
+        m.id.startsWith('event:') && m.when
+          ? `${t('sports.today')} · ${clock.format(new Date(m.when))}`
+          : (m.genres[1] ?? null),
       teams: gameOf(m.name)?.teams,
       favourite: followsOne(s.sport, m),
       open: () => open(m),
       warm: () => warm(m.ids ?? [m.id]),
-    })),
-    ...s.channels.map((c) => ({
-      key: c.name,
-      name: c.name,
-      poster: c.poster,
-      note: t('sports.channel'),
-      open: () => setPicked({ title: c.name, poster: c.poster, ids: c.ids.slice(0, VERSIONS) }),
-      warm: () => warm(c.ids.slice(0, VERSIONS)),
-    })),
-  ];
+    }));
 
   return (
     <>
@@ -203,7 +200,6 @@ function Sports({ addons }: { addons: Addon[] }) {
               options={[
                 { id: 'live', label: t('sports.live') },
                 { id: 'coming', label: t('sports.upcoming') },
-                { id: 'channels', label: t('sports.channels') },
                 ...(shelf ? [{ id: 'addon' as const, label: shelf.name }] : []),
               ]}
             />
@@ -245,49 +241,47 @@ function Sports({ addons }: { addons: Addon[] }) {
             <Loading />
           ) : onNow.isError ? (
             <Alert tone="error">{t('error.generic')}</Alert>
-          ) : (open_ === 'live' ? live : channels).length === 0 ? (
+          ) : live.length === 0 ? (
             <Empty />
           ) : (
-            (open_ === 'live' ? live : channels).map((s) => (
+            live.map((s) => (
               <ScrollRow key={s.sport} title={nameOf(s.sport)}>
-                {cardsOf(open_ === 'live' ? { ...s, channels: [] } : { ...s, matches: [] }).map(
-                  ({ key, ...card }) => (
-                    <li key={key} className={WIDE_ITEM}>
-                      <Card {...card} cool={cool} />
-                      {'teams' in card && card.teams && (
-                        <div className="mt-2 flex flex-wrap gap-2">
-                          {card.teams.map((team) => {
-                            const on = isFavourite(prefs.teams, s.sport, team);
-                            return (
-                              <button
-                                key={team}
-                                type="button"
-                                aria-pressed={on}
-                                aria-label={t('sports.favourite', { team })}
-                                onClick={() => toggleTeam(s.sport, team)}
-                                className="bg-text/[0.07] text-muted hover:bg-text/15 aria-pressed:text-accent max-w-full truncate rounded-full px-3 py-1 text-xs font-semibold"
-                              >
-                                {on ? '★' : '☆'} {team}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </li>
-                  ),
-                )}
+                {cardsOf(s).map(({ key, ...card }) => (
+                  <li key={key} className={WIDE_ITEM}>
+                    <Card {...card} cool={cool} />
+                    {'teams' in card && card.teams && (
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        {card.teams.map((team) => {
+                          const on = isFavourite(prefs.teams, s.sport, team);
+                          return (
+                            <button
+                              key={team}
+                              type="button"
+                              aria-pressed={on}
+                              aria-label={t('sports.favourite', { team })}
+                              onClick={() => toggleTeam(s.sport, team)}
+                              className="bg-text/[0.07] text-muted hover:bg-text/15 aria-pressed:text-accent max-w-full truncate rounded-full px-3 py-1 text-xs font-semibold"
+                            >
+                              {on ? '★' : '☆'} {team}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </li>
+                ))}
               </ScrollRow>
             ))
           )}
         </>
       )}
 
-      {picked && <Watch addons={addons} picked={picked} onNow={onNow.data} onClose={close} />}
+      {picked && <Watch addons={addons} picked={picked} onNow={items} onClose={close} />}
     </>
   );
 }
 
-type Tab = 'live' | 'coming' | 'channels' | 'addon';
+type Tab = 'live' | 'coming' | 'addon';
 
 function Loading() {
   return (
@@ -308,6 +302,7 @@ function Empty() {
 function Card({
   name,
   poster,
+  logos,
   note,
   open,
   warm,
@@ -316,6 +311,8 @@ function Card({
 }: {
   name: string;
   poster: string | null;
+  /** The crests of a match made from the calendar, drawn while it has no picture. */
+  logos?: string[];
   note: string | null;
   open: () => void;
   warm: () => void;
@@ -343,6 +340,27 @@ function Card({
             referrerPolicy="no-referrer"
             className="size-full object-cover duration-700 ease-[cubic-bezier(.22,1,.36,1)] group-hover:scale-105"
           />
+        )}
+        {!poster && !logos?.length && name.includes(' vs ') && (
+          <p className="from-text/15 to-text/[0.04] absolute inset-0 flex items-center justify-center bg-gradient-to-br p-6 text-center text-lg leading-tight font-bold">
+            {name}
+          </p>
+        )}
+        {!poster && logos && logos.length > 0 && (
+          <div className="from-text/15 to-text/[0.04] absolute inset-0 flex items-center justify-center gap-6 bg-gradient-to-br p-6">
+            {logos.map((logo, i) => (
+              <span key={logo} className="contents">
+                {i > 0 && <span className="text-muted text-sm font-semibold">vs</span>}
+                <img
+                  src={logo}
+                  alt=""
+                  loading="lazy"
+                  referrerPolicy="no-referrer"
+                  className="max-h-full min-h-0 max-w-[40%] object-contain"
+                />
+              </span>
+            ))}
+          </div>
         )}
       </div>
       <p className="mt-3 line-clamp-1 font-semibold">{name}</p>
