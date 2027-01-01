@@ -1303,20 +1303,28 @@ export function Player({
   const otherTimes = (url: string, i: number, all: string[]) =>
     originalUrl(url) !== (activeSub && originalUrl(activeSub)) &&
     all.findIndex((u) => originalUrl(u) === originalUrl(url)) === i;
-  const otherFiles = async (max: number): Promise<{ url: string; cues: Cue[] }[]> => {
+  const otherFiles = async (
+    max: number,
+    /** Longest to wait: what has not arrived by then is left out. */
+    waitMs?: number,
+  ): Promise<{ url: string; cues: Cue[] }[]> => {
     const urls = subtitleUrls
       .filter((u) => u !== activeSub && !skippedSubs.has(u) && !isEmbeddedSubtitleUrl(u))
       .filter(otherTimes)
       .slice(0, max);
-    const files = await Promise.all(
-      urls.map((u) =>
+    const files: ({ url: string; cues: Cue[] } | undefined)[] = [];
+    const all = Promise.all(
+      urls.map((u, i) =>
         queryClient
           .fetchQuery(subtitleFile(originalUrl(u)))
-          .then((f) => (f.complete && f.cues.length >= 10 ? { url: u, cues: f.cues } : null))
-          .catch(() => null),
+          .then((f) => {
+            if (f.complete && f.cues.length >= 10) files[i] = { url: u, cues: f.cues };
+          })
+          .catch(() => {}),
       ),
     );
-    return files.filter((o): o is { url: string; cues: Cue[] } => o !== null);
+    await (waitMs ? Promise.race([all, new Promise((r) => setTimeout(r, waitMs))]) : all);
+    return files.filter((o) => o !== undefined);
   };
   /** Another file fits the audio: it takes the place of the one on screen, already in sync. */
   const takeFittingFile = (url: string, fit: AudioSync) => {
@@ -2025,7 +2033,7 @@ export function Player({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when it fails
   }, [failedThere]);
   useEffect(() => {
-    if (away) fitOnTv(prefs.videoFit);
+    if (away) fitOnTv(prefs.videoFit === 'stretch' ? 'fill' : prefs.videoFit);
   }, [away, prefs.videoFit]);
   useEffect(() => {
     if (away && notice) sayOnTv(notice);
@@ -2346,7 +2354,8 @@ export function Player({
         syncCues
           ? { cues: syncCues, complete: true }
           : queryClient.fetchQuery(subtitleFile(activeSub)).catch(() => null),
-        otherFiles(6),
+        // The button should start listening at once.
+        otherFiles(6, 2000),
       ]);
       if (ctrl.signal.aborted) return false;
       // Pressed before the lines had arrived, or a file with next to nothing in it.
@@ -2861,8 +2870,11 @@ export function Player({
   const thisSeason = useSeason(request.tmdbId, ep && !mobile.touch ? ep.season : null);
   const episodeName = thisSeason.data?.episodes.find((e) => e.episode_number === ep?.episode)?.name;
   const subtitle = ep ? [episodeLabel(ep), episodeName].filter(Boolean).join(' · ') : null;
+  const onTv = inTvApp || away;
+  const tvFit = prefs.videoFit === 'stretch' ? 'fill' : prefs.videoFit;
   const nextFit = () => {
-    const fit = VIDEO_FITS[(VIDEO_FITS.indexOf(prefs.videoFit) + 1) % VIDEO_FITS.length]!;
+    const fits = onTv ? VIDEO_FITS.filter((f) => f !== 'stretch') : VIDEO_FITS;
+    const fit = fits[(fits.indexOf(onTv ? tvFit : prefs.videoFit) + 1) % fits.length]!;
     setPrefs({ videoFit: fit });
     setNotice(t(`player.fit.${fit}`));
   };
@@ -3066,7 +3078,7 @@ export function Player({
           audioId={audioHunt ? `${OTHER_AUDIO}${audioHunt.lang}` : String(audioIdx)}
           onSync={() => (activeInFile ? setNotice(t('player.syncAlready')) : void runSync())}
           syncing={syncBusy || syncing}
-          fit={inTvApp && !window.CouchTV?.fit ? undefined : { now: prefs.videoFit, next: nextFit }}
+          fit={inTvApp && !window.CouchTV?.fit ? undefined : { now: tvFit, next: nextFit }}
           paused={tv.paused}
           // By the hundredth: it is sent again whenever it changes.
           played={tv.duration ? Math.round((100 * tv.time) / tv.duration) / 100 : 0}

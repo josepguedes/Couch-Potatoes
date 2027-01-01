@@ -17,6 +17,9 @@ const TABS: { to: string; key: MessageKey; icon: NavIconName }[] = [
   { to: '/library', key: 'nav.libraryShort', icon: 'later' },
 ];
 
+/** Live TV, in the tabs of the owner's account only. */
+const TV_TAB: (typeof TABS)[number] = { to: '/channels', key: 'nav.tv', icon: 'tv' };
+
 const round =
   'grid size-10 shrink-0 place-items-center rounded-full transition-transform active:scale-90';
 
@@ -25,7 +28,7 @@ export function PhoneHeader() {
   const { t } = useI18n();
   const navigate = useNavigate();
   const { pathname } = useLocation();
-  const onTab = TABS.some((tab) => tab.to === pathname);
+  const onTab = [...TABS, TV_TAB].some((tab) => tab.to === pathname);
   const back = () => {
     const { idx } = (window.history.state ?? {}) as { idx?: number };
     if (idx) navigate(-1);
@@ -58,7 +61,7 @@ export function PhoneHeader() {
           )}
           <div className="ml-auto flex items-center gap-1">
             <TvButton className={round} />
-            {pathname !== '/search' && pathname !== '/sports' && (
+            {pathname !== '/search' && pathname !== '/sports' && pathname !== '/channels' && (
               <Link to="/search" aria-label={t('nav.search')} className={round}>
                 <NavIcon name="search" className="size-6" />
               </Link>
@@ -72,15 +75,17 @@ export function PhoneHeader() {
 }
 
 /** The tabs at the bottom edge, above the phone's own bar. */
-export function PhoneTabs() {
+export function PhoneTabs({ owner }: { owner: boolean }) {
   const { t } = useI18n();
   const { pathname } = useLocation();
+  const tabs = owner ? TABS.flatMap((tab) => (tab.to === '/sports' ? [tab, TV_TAB] : [tab])) : TABS;
   return (
     <nav
       aria-label={t('nav.main')}
-      className="cp-tabs fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]"
+      className="cp-tabs fixed inset-x-0 bottom-0 z-40 grid pb-[env(safe-area-inset-bottom)]"
+      style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}
     >
-      {TABS.map((tab) => (
+      {tabs.map((tab) => (
         <NavLink
           key={tab.to}
           to={tab.to}

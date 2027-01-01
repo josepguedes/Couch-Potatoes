@@ -22,7 +22,7 @@ export function LogoLoader({
   return (
     <div role="status" className={`flex flex-col items-center gap-3 ${className}`}>
       <div className={`relative ${box}`} aria-hidden>
-        <div className="cp-glow bg-accent/30 absolute inset-[10%] rounded-full blur-2xl" />
+        <div className="cp-glow absolute -inset-[20%] rounded-full bg-[radial-gradient(closest-side,color-mix(in_srgb,var(--color-accent)_35%,transparent),transparent)]" />
         <PotatoLogo className="cp-potato absolute inset-0 size-full drop-shadow-lg" />
         <div className="cp-shadow absolute -bottom-1 left-1/2 h-1.5 w-1/2 -translate-x-1/2 rounded-full bg-black/40 blur-[2px]" />
       </div>

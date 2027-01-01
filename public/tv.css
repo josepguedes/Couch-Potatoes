@@ -280,7 +280,8 @@ html.tv-app #video {
   background: #f5b544;
 }
 #opening.on i::after {
-  animation: slide 1.4s ease-in-out infinite;
+  animation: slide 1.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
 }
 #opening-text {
   margin-top: 1.8vh;
@@ -1100,6 +1101,7 @@ header {
   display: none;
   margin-top: 5.6vh;
   animation: wait 1.6s ease-in-out infinite alternate;
+  will-change: opacity;
 }
 .loading #ghost {
   display: block;
@@ -1767,7 +1769,8 @@ header {
   width: 40%;
   height: 100%;
   background: #f5b544;
-  animation: slide 1.2s ease-in-out infinite;
+  animation: slide 1.3s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+  will-change: transform;
 }
 /* From signing in to the app: the first page fades in. */
 html.tv-app.tv-on #page {

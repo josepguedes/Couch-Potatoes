@@ -154,6 +154,8 @@ export type AddonStream = {
   bingeGroup?: string;
   filename?: string;
   subtitles?: StreamSubtitle[];
+  /** Live only: place, in the list of ids asked for, of the entry this stream came from. */
+  at?: number;
 };
 
 /** Magnet link for an `infoHash` stream, with the addon's trackers (`sources: ["tracker:…"]`). */

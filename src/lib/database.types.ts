@@ -141,6 +141,9 @@ export type PlatformStatus = {
   status: PlatformState;
   updated_at: string;
 };
+export type SectionId = 'home' | 'movies' | 'series' | 'anime' | 'sports' | 'tv';
+export type SectionState = 'open' | 'maintenance';
+export type SectionStatus = { id: SectionId; status: SectionState; updated_at: string };
 
 export type SupportTopic = 'account' | 'watching' | 'subtitles' | 'app' | 'other';
 export type SupportStatus = 'open' | 'done';
@@ -223,6 +226,7 @@ export type Database = {
       banned_ips: Table<BannedIp, never>;
       site_themes: Table<SiteTheme, never, Partial<Pick<SiteTheme, 'mode' | 'snow'>>>;
       platform_status: Table<PlatformStatus, never, Partial<Pick<PlatformStatus, 'status'>>>;
+      section_status: Table<SectionStatus, never, Partial<Pick<SectionStatus, 'status'>>>;
     };
     Views: Record<never, never>;
     Functions: {
