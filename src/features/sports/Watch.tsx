@@ -15,6 +15,8 @@ export function Watch({
   picked,
   onNow,
   tv,
+  noChat,
+  onZap,
   onClose,
 }: {
   addons: Addon[];
@@ -22,10 +24,20 @@ export function Watch({
   onNow: SportsItem[] | undefined;
   /** In the app of the television: full screen, worked with the remote. */
   tv?: boolean;
+  /** No chat beside the video. */
+  noChat?: boolean;
+  /** On a television: up and down change the channel (1 the next, -1 the one before). */
+  onZap?: (step: 1 | -1) => void;
   onClose: () => void;
 }) {
   const client = useQueryClient();
-  const query = sourcesQuery(client, addons, picked.ids);
+  const match = picked.match ? onNow?.find((m) => m.id === picked.match) : undefined;
+  const query = sourcesQuery(
+    client,
+    addons,
+    picked.ids,
+    match ? { sport: match.genres[0], title: match.name } : undefined,
+  );
   const sources = useQuery(query);
   return (
     <LivePlayer
@@ -37,6 +49,8 @@ export function Watch({
       playable={sources.data ?? NONE}
       gone={Boolean(picked.match && onNow && !onNow.some((m) => m.id === picked.match))}
       tv={tv}
+      noChat={noChat}
+      onZap={onZap}
       // Emptied first: the links that just failed must not be opened again meanwhile.
       onRetry={() => void client.resetQueries({ queryKey: query.queryKey })}
       onClose={onClose}

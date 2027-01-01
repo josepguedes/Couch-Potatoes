@@ -35,4 +35,35 @@ describe('the sources of what was picked', () => {
     );
     await expect(out).rejects.toThrow('No source');
   });
+
+  it('keeps to the channel asked for first, whatever the picture of another', async () => {
+    const pics: Record<string, { height: number; fps: number }> = {
+      right576: { height: 576, fps: 25 },
+      right1080: { height: 1080, fps: 25 },
+      other1080: { height: 1080, fps: 50 },
+    };
+    const look = async (url: string) => pics[url];
+    const out = await asTheyAnswer(
+      async (add) => add(links('other1080', 'right576', 'right1080')),
+      () => {},
+      undefined,
+      look,
+      (s) => (s.href.startsWith('right') ? 1 : 0),
+    );
+    expect(out.map((s) => s.href)).toEqual(['right1080', 'right576', 'other1080']);
+  });
+});
+
+describe('a better picture while playing', () => {
+  const s = (href: string, title = 'CH') => ({ href, title, name: null });
+  it('takes a clearly better source of the same channel, and nothing less', async () => {
+    const { betterThan, pictures } = await import('./probe');
+    pictures.set('a', { height: 576, fps: 25 });
+    pictures.set('b', { height: 1080, fps: 25 });
+    pictures.set('c', { height: 600, fps: 25 });
+    pictures.set('d', { height: 1080, fps: 50 });
+    const list = [s('a'), s('c'), s('b'), s('d', 'OTHER')];
+    expect(betterThan(list, 0, (x) => x.title ?? '')).toBe(2);
+    expect(betterThan([s('a'), s('c')], 0, (x) => x.title ?? '')).toBe(-1);
+  });
 });

@@ -19,7 +19,7 @@ import { PhoneHeader, PhoneTabs } from './PhoneChrome';
 import { useReadyPlayer, useReadySections } from './readyPlayer';
 import { testSpeed } from '@/features/player/speedTest';
 import { PlayerProvider } from '@/features/player/PlayerProvider';
-import { useProfileLanguageSync } from '@/features/profiles/hooks';
+import { useMyProfile, useProfileLanguageSync } from '@/features/profiles/hooks';
 import { useI18n } from '@/i18n/i18n';
 import { useViewers } from '@/features/viewers/context';
 import { ViewerPicker } from '@/features/viewers/ViewerPicker';
@@ -35,8 +35,13 @@ const MAIN: Item[] = [
   { to: '/sports', key: 'nav.sports', icon: 'sports' },
   ...(newsEnabled ? [{ to: '/news', key: 'nav.news', icon: 'news' } as Item] : []),
 ];
-/** A computer's side bar: that, plus what is yours. */
-const SECTIONS: NavEntry[] = [...MAIN, { to: '/library', key: 'nav.libraryShort', icon: 'later' }];
+/** Live TV is for the owner's account only, for now: placed after sport. */
+const TV: Item = { to: '/channels', key: 'nav.tv', icon: 'tv' };
+const sectionsFor = (owner: boolean): NavEntry[] => [
+  ...MAIN.flatMap((item) => (owner && item.to === '/sports' ? [item, TV] : [item])),
+  /** A computer's side bar: that, plus what is yours. */
+  { to: '/library', key: 'nav.libraryShort', icon: 'later' },
+];
 const MOBILE: Item[] = [
   ...MAIN.slice(0, 5),
   { to: '/library', key: 'nav.library', icon: 'later' },
@@ -47,6 +52,7 @@ export function Layout() {
   const { t } = useI18n();
   usePcLook();
   useProfileLanguageSync();
+  const owner = useMyProfile().data?.role === 'owner';
   useReadyPlayer(onPhone);
   useReadySections();
   useAddonAutoRefresh();
@@ -73,9 +79,9 @@ export function Layout() {
         {needsPick && <ViewerPicker />}
 
         {onPhone && <PhoneHeader />}
-        {!onPhone && <PcSidebar items={SECTIONS} />}
+        {!onPhone && <PcSidebar items={sectionsFor(owner)} />}
         {/* Films and series only: sport has its own search. */}
-        {!onPhone && pathname !== '/sports' && <PcSearch />}
+        {!onPhone && pathname !== '/sports' && pathname !== '/channels' && <PcSearch />}
 
         <main className="phone:pt-8 phone:pb-[calc(5.5rem+env(safe-area-inset-bottom))] pc:pt-10 pc:md:pt-24 pc:md:pb-20 pc:md:pl-22 pc:lg:pr-10 pc:lg:pl-28 w-full px-4 py-4 pb-28 lg:px-8 lg:pb-10">
           <Suspense fallback={<PageLoader />}>
@@ -95,7 +101,7 @@ export function Layout() {
         {inDesktopApp && <ChristmasNews />}
 
         {/* A small window: tabs at the bottom */}
-        {onPhone && <PhoneTabs />}
+        {onPhone && <PhoneTabs owner={owner} />}
         {!onPhone && (
           <nav
             aria-label={t('nav.main')}

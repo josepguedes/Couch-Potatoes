@@ -7,15 +7,13 @@ import { Segments } from '@/components/ui/Segments';
 import { Spinner } from '@/components/ui/Spinner';
 import { useEnabledAddons } from '@/features/addons/hooks';
 import { isAdminRole } from '@/features/admin/permissions';
-import { ScrollRow } from '@/features/catalogue/MediaRow';
-import { WIDE_ITEM } from '@/features/catalogue/WideCard';
 import { mediaSupport } from '@/features/player/device';
 import { useMyProfile } from '@/features/profiles/hooks';
 import { useI18n } from '@/i18n/i18n';
 import type { Addon } from '@/lib/database.types';
 import { SPORT_NAMES } from './names';
 import { Calendar } from './Calendar';
-import { eventsOf, withDazn } from './events';
+import { eventsOf, isOpen, sportTvEvents, withDazn, withoutOver, withoutPlaced } from './events';
 import { COMPETITIONS, fetchFixtures } from './schedule';
 import { SportPicker } from './SportPicker';
 import { bySport, shelfAddon, sportsAddons, type SportsItem } from './sports';
@@ -78,23 +76,37 @@ function Sports({ addons }: { addons: Addon[] }) {
     queryFn: ({ signal }) => fetchFixtures(wantedSports, signal),
     enabled: wantedSports.length > 0,
     staleTime: 10 * 60_000,
-    refetchInterval: 5 * 60_000,
+    // A game being played is asked about every minute: the schedule is what says it is over.
+    refetchInterval: (query) => {
+      const at = Date.now();
+      const busy = query.state.data?.some((f) => isOpen(f, at));
+      return busy ? 60_000 : 5 * 60_000;
+    },
     retry: 1,
   });
   const now = useNow();
   const sportTv = useSportTvGuide();
   const dazn = useDaznGuide();
   const chosen = (calendar.data ?? []).filter((f) => !prefs.off.includes(f.competition));
-  const coming = chosen.filter((f) => f.start > now && f.name.toLowerCase().includes(wanted));
+  const coming = chosen.filter((f) => f.name.toLowerCase().includes(wanted));
   // What the calendar has on today, made live from half an hour before it starts.
   const fixtures = withDazn(chosen, dazn.data, wantedSports);
-  const items = [
-    ...(onNow.data ?? []),
-    ...eventsOf(fixtures, onNow.data ?? [], now, support.canPlayHevc, {
-      sportTv: sportTv.data,
-      dazn: dazn.data,
-    }),
-  ];
+  const events = eventsOf(fixtures, onNow.data ?? [], now, support.canPlayHevc, {
+    sportTv: sportTv.data,
+    dazn: dazn.data,
+  });
+  // What Sport TV's guide has on, made live on its own channel, and what the addon lists, less
+  // what is over and what is already ours.
+  const onGuide = sportTvEvents(
+    sportTv.data,
+    onNow.data ?? [],
+    events,
+    now,
+    support.canPlayHevc,
+    wantedSports,
+  );
+  const ours = [...events, ...onGuide];
+  const items = [...withoutPlaced(withoutOver(onNow.data ?? [], fixtures, now), ours), ...ours];
   const sections = bySport(items);
   const shown = sections
     .map((s) => ({
@@ -143,12 +155,14 @@ function Sports({ addons }: { addons: Addon[] }) {
       poster: m.poster,
       logos: m.logos,
       // A match made from the calendar says it is today's, and when it starts.
+      league: m.genres[1] ?? null,
       note:
         m.id.startsWith('event:') && m.when
           ? `${t('sports.today')} · ${clock.format(new Date(m.when))}`
-          : (m.genres[1] ?? null),
+          : null,
       teams: gameOf(m.name)?.teams,
       favourite: followsOne(s.sport, m),
+      opensAt: m.opensAt && m.opensAt > now ? m.opensAt : undefined,
       open: () => open(m),
       warm: () => warm(m.ids ?? [m.id]),
     }));
@@ -245,32 +259,43 @@ function Sports({ addons }: { addons: Addon[] }) {
             <Empty />
           ) : (
             live.map((s) => (
-              <ScrollRow key={s.sport} title={nameOf(s.sport)}>
-                {cardsOf(s).map(({ key, ...card }) => (
-                  <li key={key} className={WIDE_ITEM}>
-                    <Card {...card} cool={cool} />
-                    {'teams' in card && card.teams && (
-                      <div className="mt-2 flex flex-wrap gap-2">
-                        {card.teams.map((team) => {
-                          const on = isFavourite(prefs.teams, s.sport, team);
-                          return (
-                            <button
-                              key={team}
-                              type="button"
-                              aria-pressed={on}
-                              aria-label={t('sports.favourite', { team })}
-                              onClick={() => toggleTeam(s.sport, team)}
-                              className="bg-text/[0.07] text-muted hover:bg-text/15 aria-pressed:text-accent max-w-full truncate rounded-full px-3 py-1 text-xs font-semibold"
-                            >
-                              {on ? '★' : '☆'} {team}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </li>
+              <section key={s.sport} aria-label={nameOf(s.sport)} className="flex flex-col gap-8">
+                <h2 className="flex items-center gap-2.5 text-lg font-bold tracking-tight sm:text-xl">
+                  <span aria-hidden className="bg-accent app:hidden h-5 w-1 rounded-full" />
+                  {nameOf(s.sport)}
+                </h2>
+                {leaguesOf(cardsOf(s)).map(({ league, cards }) => (
+                  <div key={league ?? ''} className="flex flex-col gap-4">
+                    {league && <h3 className="text-muted text-sm font-semibold">{league}</h3>}
+                    <ul className="grid grid-cols-1 gap-x-4 gap-y-6 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                      {cards.map(({ key, ...card }) => (
+                        <li key={key}>
+                          <Card {...card} cool={cool} />
+                          {card.teams && (
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {card.teams.map((team) => {
+                                const on = isFavourite(prefs.teams, s.sport, team);
+                                return (
+                                  <button
+                                    key={team}
+                                    type="button"
+                                    aria-pressed={on}
+                                    aria-label={t('sports.favourite', { team })}
+                                    onClick={() => toggleTeam(s.sport, team)}
+                                    className="bg-text/[0.07] text-muted hover:bg-text/15 aria-pressed:text-accent max-w-full truncate rounded-full px-3 py-1 text-xs font-semibold"
+                                  >
+                                    {on ? '★' : '☆'} {team}
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ScrollRow>
+              </section>
             ))
           )}
         </>
@@ -279,6 +304,15 @@ function Sports({ addons }: { addons: Addon[] }) {
       {picked && <Watch addons={addons} picked={picked} onNow={items} onClose={close} />}
     </>
   );
+}
+
+/** A sport's cards split by league, in the order they first appear; those with none come first. */
+function leaguesOf<T extends { league: string | null }>(cards: T[]) {
+  const groups = new Map<string | null, T[]>();
+  for (const c of cards) groups.set(c.league, [...(groups.get(c.league) ?? []), c]);
+  return [...groups]
+    .sort(([a], [b]) => Number(a !== null) - Number(b !== null))
+    .map(([league, cards]) => ({ league, cards }));
 }
 
 type Tab = 'live' | 'coming' | 'addon';
@@ -298,12 +332,28 @@ function Empty() {
   return <p className="text-muted py-8 text-sm">{t('sports.empty')}</p>;
 }
 
+/** The time left until then, to the second: `24m 10s`, or `1h 05m 10s` from an hour. */
+function Until({ at }: { at: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const s = Math.max(0, Math.ceil((at - now) / 1000));
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const [h, m] = [Math.floor(s / 3600), Math.floor((s % 3600) / 60)];
+  return (
+    <span className="tabular-nums">{`${h ? `${h}h ${pad(m)}m` : `${m}m`} ${pad(s % 60)}s`}</span>
+  );
+}
+
 /** A match or a channel, drawn as the wide cards of the rest of the app. */
 function Card({
   name,
   poster,
   logos,
   note,
+  opensAt,
   open,
   warm,
   cool,
@@ -314,21 +364,25 @@ function Card({
   /** The crests of a match made from the calendar, drawn while it has no picture. */
   logos?: string[];
   note: string | null;
+  /** Not open to play yet: when it is (a countdown is shown until then). */
+  opensAt?: number;
   open: () => void;
   warm: () => void;
   cool: () => void;
   /** One of the viewer's teams plays. */
   favourite?: boolean;
 }) {
+  const { t } = useI18n();
   return (
     <button
       type="button"
-      onClick={open}
-      onPointerEnter={warm}
+      onClick={opensAt ? undefined : open}
+      aria-disabled={opensAt ? true : undefined}
+      onPointerEnter={opensAt ? undefined : warm}
       onPointerLeave={cool}
-      onFocus={warm}
+      onFocus={opensAt ? undefined : warm}
       title={name}
-      className="group block w-full rounded-2xl text-left"
+      className={`group block w-full rounded-2xl text-left ${opensAt ? 'cursor-default' : ''}`}
     >
       <div className={`cp-card relative aspect-video ${favourite ? 'ring-accent ring-2' : ''}`}>
         {poster && (
@@ -360,6 +414,18 @@ function Card({
                 />
               </span>
             ))}
+          </div>
+        )}
+        {opensAt && (
+          <div className="bg-bg/90 absolute inset-0 grid place-items-center text-center">
+            <div>
+              <p className="text-[11px] font-semibold tracking-[0.18em] text-white/70 uppercase">
+                {t('sports.opensIn')}
+              </p>
+              <p className="text-2xl font-semibold text-white">
+                <Until at={opensAt} />
+              </p>
+            </div>
           </div>
         )}
       </div>

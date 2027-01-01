@@ -3,6 +3,7 @@
  * and channels) and the sports catalogs of live TV ones (type `tv`, channels only), with the order
  * in which their sources are worth trying.
  */
+import { isWrongFeed } from './wrongFeeds';
 import {
   addonGet,
   parseStreams,
@@ -17,6 +18,10 @@ export type SportsItem = {
   id: string;
   name: string;
   poster: string | null;
+  /** A wide picture, for a card wider than tall, when the addon has one. */
+  banner?: string | null;
+  /** The channel's own logo, when the addon has one. */
+  logo?: string | null;
   when: string | null;
   genres: string[];
   /** From a live TV addon, where everything is a channel. */
@@ -25,6 +30,8 @@ export type SportsItem = {
   ids?: string[];
   /** What a channel of the guide shows, when the addon sent it. */
   programmes?: Programme[];
+  /** A match made from the calendar: when its player opens (before that, a countdown). */
+  opensAt?: number;
   /** The crests of a match made from the calendar, drawn when it has no picture. */
   logos?: string[];
 };
@@ -117,6 +124,8 @@ export function parseSports(data: unknown): SportsItem[] {
         id: o.id,
         name: o.name.trim(),
         poster: isStr(o.poster) && /^https?:\/\//i.test(o.poster) ? o.poster : null,
+        banner: isStr(o.background) && /^https?:\/\//i.test(o.background) ? o.background : null,
+        logo: isStr(o.logo) && /^https?:\/\//i.test(o.logo) ? o.logo : null,
         when: isStr(o.releaseInfo) ? o.releaseInfo : null,
         genres: Array.isArray(o.genres) ? o.genres.filter(isStr) : [],
       },
@@ -188,14 +197,22 @@ export function groupChannels(items: SportsItem[], canPlayHevc: boolean): Channe
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The channel a live source belongs to, by how its own title names it. */
+export const sourceChannel = (s: AddonStream): string =>
+  channelName(s.title ?? s.name ?? '').toUpperCase();
+
 /** A live TV stream: HLS even when its link doesn't end in `.m3u8`. */
 type SportStream = AddonStream & { live?: boolean };
+
+const OFFLINE = /\b(offline|unavailable|not available|geo-?blocked|no stream)\b/i;
 
 /** Addons also list tips, offers and locked sources as if they were video. */
 const isVideo = (s: SportStream) =>
   s.kind === 'direct' &&
   (s.live || /\.(m3u8|mp4|webm)(\?|$)/i.test(s.href)) &&
-  !s.name?.includes('🔒');
+  !s.name?.includes('🔒') &&
+  // The addon's own clip for a channel it can't open: not a broadcast to show.
+  !OFFLINE.test(`${s.name ?? ''} ${s.title ?? ''}`);
 
 /**
  * Splits what an addon offers into what plays here (best first) and the pages it wants opened
@@ -214,7 +231,9 @@ export function rankSources(
     (s.name?.includes('🔴') ? 100 : 0) -
     (secure && s.href.startsWith('http:') ? 25 : 0);
   return {
-    playable: unique.filter(isVideo).sort((a, b) => score(b) - score(a)),
+    playable: unique
+      .filter((s) => isVideo(s) && !isWrongFeed(s))
+      .sort((a, b) => score(b) - score(a)),
     external: unique.filter((s) => !isVideo(s) && s.kind !== 'torrent'),
   };
 }
@@ -340,10 +359,10 @@ export async function fetchSources(
   /** Told what each addon sent, as it arrives. */
   each?: (streams: AddonStream[]) => void,
 ): Promise<AddonStream[]> {
-  const requests = ids.flatMap((id) =>
+  const requests = ids.flatMap((id, at) =>
     sourceRequests(addons, id).map(async ({ addon, type }) => {
       const url = resourceUrl(addon.manifest_url, 'stream', type, id);
-      const streams = parseStreams(await addonGet(url, signal, 12_000));
+      const streams = parseStreams(await addonGet(url, signal, 20_000)).map((s) => ({ ...s, at }));
       return type === 'tv' ? streams.map((s) => ({ ...s, live: true })) : streams;
     }),
   );

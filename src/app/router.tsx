@@ -1,5 +1,5 @@
 import { Suspense } from 'react';
-import { createBrowserRouter, Navigate } from 'react-router-dom';
+import { createBrowserRouter, Navigate, type RouteObject } from 'react-router-dom';
 import { homePath, inDesktopApp, newsEnabled } from '@/lib/desktop';
 import { NotFound } from '@/components/NotFound';
 import { PageLoader } from '@/components/ui/LogoLoader';
@@ -11,6 +11,8 @@ import { LoginPage } from '@/features/auth/LoginPage';
 import { ResetPasswordPage } from '@/features/auth/ResetPasswordPage';
 import { SignupPage } from '@/features/auth/SignupPage';
 import { PublicLayout } from '@/features/landing/PublicLayout';
+import { MaintenanceGate } from '@/features/maintenance/MaintenanceGate';
+import type { SectionId } from '@/lib/database.types';
 import { RouteError } from './RouteError';
 import {
   AddonsAdminPage,
@@ -20,6 +22,7 @@ import {
   DiagnosePage,
   SupportAdminPage,
   ThemesAdminPage,
+  MaintenanceAdminPage,
   AdminLayout,
   AdminPage,
   AnimePage,
@@ -29,6 +32,7 @@ import {
   NewsPage,
   LibraryPage,
   SportsPage,
+  TvPage,
   DetailsPage,
   ImdbRedirect,
   HomePage,
@@ -43,6 +47,12 @@ import {
   SearchPage,
   TvLinkPage,
 } from './pages';
+
+/** The pages of a section, kept from everyone but admins while it is under maintenance. */
+const gated = (section: SectionId, children: RouteObject[]): RouteObject => ({
+  element: <MaintenanceGate section={section} />,
+  children,
+});
 
 export const router = createBrowserRouter([
   {
@@ -119,6 +129,7 @@ export const router = createBrowserRouter([
                             { path: 'themes', element: <ThemesAdminPage /> },
                             { path: 'support', element: <SupportAdminPage /> },
                             { path: 'diagnose', element: <DiagnosePage /> },
+                            { path: 'sections', element: <MaintenanceAdminPage /> },
                           ],
                         },
                       ],
@@ -135,10 +146,15 @@ export const router = createBrowserRouter([
                   {
                     errorElement: <RouteError />,
                     children: [
-                      { path: 'home', element: <HomePage /> },
-                      { path: 'movies', element: <BrowsePage section="movies" /> },
-                      { path: 'series', element: <BrowsePage section="series" /> },
-                      { path: 'anime', element: <AnimePage /> },
+                      // A section under maintenance is kept from everyone but admins, live.
+                      gated('home', [{ path: 'home', element: <HomePage /> }]),
+                      gated('movies', [
+                        { path: 'movies', element: <BrowsePage section="movies" /> },
+                      ]),
+                      gated('series', [
+                        { path: 'series', element: <BrowsePage section="series" /> },
+                      ]),
+                      gated('anime', [{ path: 'anime', element: <AnimePage /> }]),
                       { path: 'coming-soon', element: <ComingSoonPage /> },
                       // The news is for the website; the desktop app sends you home instead.
                       {
@@ -154,7 +170,8 @@ export const router = createBrowserRouter([
                       { path: 'tv/:id', element: <DetailsPage kind="tv" /> },
                       { path: 'imdb/:imdbId', element: <ImdbRedirect /> },
                       { path: 'library', element: <LibraryPage /> },
-                      { path: 'sports', element: <SportsPage /> },
+                      gated('sports', [{ path: 'sports', element: <SportsPage /> }]),
+                      gated('tv', [{ path: 'channels', element: <TvPage /> }]),
                       ...(inDesktopApp
                         ? [
                             { path: 'profile', element: <ProfilePage /> },

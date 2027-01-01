@@ -61,6 +61,9 @@ export const ComingSoonPage = lazy(
 export const SportsPage = lazy(
   piece(() => import('@/features/sports/SportsPage').then((m) => ({ default: m.SportsPage }))),
 );
+export const TvPage = lazy(
+  piece(() => import('@/features/tv/TvPage').then((m) => ({ default: m.TvPage }))),
+);
 export const LibraryPage = lazy(
   piece(() => import('@/features/library/LibraryPage').then((m) => ({ default: m.LibraryPage }))),
 );
@@ -83,6 +86,11 @@ export const AddonsAdminPage = lazy(
 );
 export const AdminPage = lazy(
   piece(() => import('@/features/admin/AdminPage').then((m) => ({ default: m.AdminPage }))),
+);
+export const MaintenanceAdminPage = lazy(() =>
+  import('@/features/maintenance/MaintenanceAdminPage').then((m) => ({
+    default: m.MaintenanceAdminPage,
+  })),
 );
 export const ThemesAdminPage = lazy(
   piece(() =>

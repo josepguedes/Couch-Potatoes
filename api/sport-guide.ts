@@ -16,6 +16,11 @@ export type SportGuideEntry = {
   title: string;
   start: number;
   end: number;
+  /** The sport, as the guide names it (`HOQUEI NO GELO`), when it does. */
+  sport?: string;
+  /** The competition (`NHL - HOQUEI NO GELO`). */
+  league?: string;
+  image?: string;
 };
 
 /** The guide counts days by the clock of Portugal. */
@@ -46,7 +51,25 @@ export function parseGuide(data: unknown): SportGuideEntry[] {
     const start = Number(o.data);
     const end = start + Number(o.duracao);
     if (o.tipoEmissao !== 'DIRETO' || !channel || typeof o.descricao !== 'string') return [];
-    return end > start ? [{ channel, title: o.descricao.trim(), start, end }] : [];
+    const name = (v: unknown, key: string) => {
+      const x = (v as Record<string, unknown> | undefined)?.[key];
+      return typeof x === 'string' && x.trim() ? x.trim() : undefined;
+    };
+    const image =
+      typeof o.imagem === 'string' && /^https:\/\//.test(o.imagem) ? o.imagem : undefined;
+    return end > start
+      ? [
+          {
+            channel,
+            title: o.descricao.trim(),
+            start,
+            end,
+            sport: name(o.modalidade, 'nomeModalidade'),
+            league: name(o.agregador2, 'nome'),
+            image,
+          },
+        ]
+      : [];
   });
 }
 

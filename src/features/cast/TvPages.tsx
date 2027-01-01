@@ -35,6 +35,10 @@ import { useViewers } from '@/features/viewers/context';
 import type { Viewer } from '@/lib/database.types';
 import type { MessageKey } from '@/i18n/en';
 import { TMDB_REGION, useI18n } from '@/i18n/i18n';
+import { isAdminRole } from '@/features/admin/permissions';
+import { useSectionStates } from '@/features/maintenance/hooks';
+import { SECTIONS } from '@/features/maintenance/sections';
+import type { SectionId } from '@/lib/database.types';
 import { inTvApp } from '@/lib/desktop';
 import { supabase } from '@/lib/supabase';
 import {
@@ -65,23 +69,31 @@ import {
   type TvDetails,
 } from '@/lib/tmdb/types';
 import { TvSports } from '@/features/sports/TvSports';
+import { TvChannels } from '@/features/tv/TvChannels';
+import { useMyProfile } from '@/features/profiles/hooks';
 import { episodeItem, partOf } from './episodes';
 import type { TvItem, TvOpening, TvPage, TvRow, TvTab } from './protocol';
 import { onTvChoice, openingOnTv, sayOnTv, showPage } from './tv';
 
 type Section =
-  'search' | 'home' | 'movies' | 'series' | 'anime' | 'sports' | 'later' | 'who' | 'out';
+  'search' | 'home' | 'movies' | 'series' | 'anime' | 'sports' | 'tv' | 'later' | 'who' | 'out';
 type Title = { kind: MediaKind; id: number; play: boolean };
 type Place = Section | Title;
 
-const SIDE: { at: Section; icon: NavIconName; key: MessageKey }[] = [
+const SIDE: { at: Section; icon: NavIconName; key: MessageKey; owner?: true }[] = [
   { at: 'search', icon: 'search', key: 'nav.search' },
   { at: 'home', icon: 'home', key: 'nav.home' },
   { at: 'movies', icon: 'movies', key: 'nav.movies' },
   { at: 'series', icon: 'series', key: 'nav.series' },
   { at: 'anime', icon: 'anime', key: 'nav.anime' },
   // Live video plays in the app itself: not on a television a phone is mirroring to.
-  ...(inTvApp ? ([{ at: 'sports', icon: 'sports', key: 'nav.sports' }] as const) : []),
+  ...(inTvApp
+    ? ([
+        { at: 'sports', icon: 'sports', key: 'nav.sports' },
+        // Live TV is for the owner's account only, for now.
+        { at: 'tv', icon: 'tv', key: 'nav.tv', owner: true },
+      ] as const)
+    : []),
   { at: 'later', icon: 'later', key: 'nav.library' },
   // On a phone's television the account is the phone's.
   ...(inTvApp
@@ -137,6 +149,9 @@ function Pages({ playing }: { playing: boolean }) {
   const [typed, setTyped] = useState('');
   const { close } = usePlayer();
   const { viewers, needsPick } = useViewers();
+  const role = useMyProfile().data?.role;
+  const owner = role === 'owner';
+  const states = useSectionStates().data;
   const hear = useEffectEvent((act: string) => {
     const [what, a = '', b] = act.split(':');
     // While a film is on, "back" on the television's own remote ends it.
@@ -161,10 +176,20 @@ function Pages({ playing }: { playing: boolean }) {
   const at = places.at(-1)!;
   if (inTvApp && ((needsPick && viewers.length > 1) || at === 'who'))
     return <Who onDone={() => setPlaces(['home'])} />;
+  // A section under maintenance is kept from everyone but admins, and given back live.
+  const kept = SECTIONS.find((x) => x.id === at && states?.[x.id] === 'maintenance');
+  if (kept && !isAdminRole(role))
+    return (
+      <MaintenanceTv
+        section={kept.id}
+        open={SECTIONS.filter((x) => states?.[x.id] !== 'maintenance').map((x) => x.id)}
+      />
+    );
   if (typeof at === 'object') return <TitleAt key={`${at.kind}${at.id}`} place={at} />;
   if (at === 'search') return <Search typed={typed} onType={setTyped} />;
   if (at === 'later') return <Later />;
   if (at === 'sports') return <TvSports usePageOf={useSportsPage} />;
+  if (at === 'tv') return owner ? <TvChannels usePageOf={useTvPage} /> : <Home />;
   if (at === 'out') return <Out />;
   if (at === 'home' || at === 'who') return <Home />;
   return <Browse key={at} section={at} />;
@@ -192,7 +217,8 @@ function useSide(at: Section | null): Pick<TvPage, 'side' | 'mark'> {
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${art.viewBox}">${art.inner}</svg>`,
     );
   }, [christmas]);
-  const side = SIDE.map((s): TvTab => {
+  const owner = useMyProfile().data?.role === 'owner';
+  const side = SIDE.filter((s) => !s.owner || owner).map((s): TvTab => {
     const face = s.at === 'who' && active;
     return {
       ...(face ? { image: faceOf(active) } : { icon: NAV_PATHS[s.icon] }),
@@ -227,6 +253,7 @@ function useSection(at: Section, page: Omit<TvPage, 'id' | 'back' | 'side'> | nu
 }
 
 const useSportsPage = (page: Parameters<typeof useSection>[1]) => useSection('sports', page);
+const useTvPage = (page: Parameters<typeof useSection>[1]) => useSection('tv', page);
 
 /** A section whose lists are still on their way. */
 function Coming({ at }: { at: Section }) {
@@ -606,6 +633,27 @@ function Who({ onDone }: { onDone: () => void }) {
       onDone();
     },
   );
+  return null;
+}
+
+/** In place of a section under maintenance: the notice, and the sections that are open. */
+function MaintenanceTv({ section, open }: { section: SectionId; open: SectionId[] }) {
+  const { t } = useI18n();
+  const label = SECTIONS.find((s) => s.id === section)!.label;
+  useSection(section, {
+    title: t('maintenance.title', { section: t(label) }),
+    about: t('maintenance.about'),
+    rows: [
+      {
+        name: '',
+        shape: 'button',
+        items: SECTIONS.filter((s) => open.includes(s.id)).map((s) => ({
+          text: t(s.label),
+          act: `side:${s.id}`,
+        })),
+      },
+    ],
+  });
   return null;
 }
 

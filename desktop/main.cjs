@@ -123,6 +123,24 @@ function createWindow() {
     .finally(() => {
       if (!window.isDestroyed()) void window.loadURL(START_URL);
     });
+  // Some live sources answer a request that carries an `Origin` (a web page's) with a notice
+  // ("Want to continue watching?") in place of the channel; a player app sends none. The stream
+  // requests of this window go out as such an app's would. Only the video's own addresses.
+  const STREAM = /\.m3u8(\?|$)|\.ts(\?|$)|\/sunshine\/|\/hls\//i;
+  win.webContents.session.webRequest.onBeforeSendHeaders(
+    { urls: ['http://*/*', 'https://*/*'] },
+    (details, callback) => {
+      const headers = { ...details.requestHeaders };
+      try {
+        if (STREAM.test(details.url) && new URL(details.url).origin !== SITE_ORIGIN)
+          for (const name of Object.keys(headers))
+            if (name.toLowerCase() === 'origin') delete headers[name];
+      } catch {
+        // An address that does not parse goes out as it is.
+      }
+      callback({ requestHeaders: headers });
+    },
+  );
   // The site never needs camera, microphone, location or the like.
   win.webContents.session.setPermissionRequestHandler((_wc, permission, callback) =>
     callback(permission === 'fullscreen' || permission === 'clipboard-sanitized-write'),

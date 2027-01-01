@@ -16,6 +16,7 @@
  *   GET  /hash?src=…                       OpenSubtitles movie hash + size (finds subtitles made for this file)
  *   GET  /subtitles?url=…                  subtitle file proxy (for hosts without CORS)
  *   GET  /subtitles/embedded?src=…&index=N a subtitle track inside the video, as WebVTT
+ *   GET  /relay?url=…                      live video as a player app asks for it (no Origin), playlists pointed back here
  *   GET  /health
  */
 import { createReadStream } from 'node:fs';
@@ -34,6 +35,7 @@ import { cors, parseRange, readJson, sendError, sendJson } from './http.ts';
 import { log } from './log.ts';
 import { assertPublicUrl } from './netguard.ts';
 import { ffmpegPath, mimeOf, probe, timingTrack, type MediaInfo } from './media.ts';
+import { relay } from './relay.ts';
 import { localUrl, remoteFile, serveRemote, setPlayerShort } from './remote.ts';
 import { directUrl } from './resolve.ts';
 import { SubtitleExtractor } from './subs.ts';
@@ -683,6 +685,7 @@ async function route(req: IncomingMessage, res: ServerResponse): Promise<void> {
   if ((m = /^\/hls\/([a-f0-9]{16})\/seg-(\d+)\.ts$/.exec(p)) && method === 'GET')
     return hlsSegment(res, m[1]!, Number(m[2]));
   if (p === '/subtitles' && method === 'GET') return subtitles(res, url.searchParams.get('url'));
+  if (p === '/relay' && method === 'GET') return relay(req, res, url.searchParams.get('url'));
   if ((m = /^\/remote\/([a-f0-9]{32})$/.exec(p)) && (method === 'GET' || method === 'HEAD'))
     return serveRemote(req, res, m[1]!);
   if (p === '/watch' && (method === 'GET' || method === 'HEAD')) {

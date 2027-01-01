@@ -22,6 +22,9 @@ const BY_COMPETITION: Record<string, { name: string; on: Broadcaster[] }> = {
   'soccer/ita.1': { name: 'Serie A', on: [SPORT_TV] },
   'soccer/ger.1': { name: 'Bundesliga', on: [DAZN] },
   'soccer/fra.1': { name: 'Ligue 1', on: [SPORT_TV] },
+  // Their games are placed by the Sport TV guide, which lists them: no rights to go by.
+  'soccer/eng.2': { name: 'EFL Championship', on: [SPORT_TV, DAZN] },
+  'soccer/ksa.1': { name: 'Saudi Pro League', on: [SPORT_TV] },
   'racing/f1': { name: 'Formula 1', on: [DAZN] },
   'basketball/nba': { name: 'NBA', on: [SPORT_TV] },
   'baseball/mlb': { name: 'MLB', on: [] },

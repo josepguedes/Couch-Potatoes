@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useI18n } from '@/i18n/i18n';
 import { broadcastersOf } from './broadcasters';
+import { isOver } from './events';
 import { isFavourite, isPicked } from './preferences';
 import { byDay, COMPETITIONS, type Fixture } from './schedule';
 import { useNow } from './useNow';
@@ -59,8 +60,10 @@ export function Calendar({
   const days = byDay(
     fixtures.filter((f) => (onlyMine ? isPicked(games, f.id) : f.sport === sport)),
   );
-  // The day picked, while it has matches of this sport; or else the first that does.
-  const day = days.some((d) => d.day === pickedDay) ? pickedDay : days[0]?.day;
+  // The day picked, while it has matches of this sport; or else today or the first after it.
+  const day = days.some((d) => d.day === pickedDay)
+    ? pickedDay
+    : (days.find((d) => d.day >= today) ?? days[0])?.day;
   const listed = onlyMine ? days : days.filter((d) => d.day === day);
 
   const weekday = new Intl.DateTimeFormat(locale, { weekday: 'short' });
@@ -152,7 +155,10 @@ export function Calendar({
                 </h3>
                 <ul className="bg-text/[0.05] divide-text/10 divide-y overflow-hidden rounded-2xl">
                   {inLeague.map((f) => {
-                    const soon = f.start - now <= SOON_MS;
+                    // Over, being played, or about to start: a game that began is not "starting soon".
+                    const over = isOver(f, now);
+                    const soon = f.start > now && f.start - now <= SOON_MS;
+                    const playing = !over && f.start <= now;
                     const on = broadcastersOf(f);
                     const following = isPicked(games, f.id);
                     return (
@@ -164,9 +170,11 @@ export function Calendar({
                           >
                             {time.format(f.start)}
                           </time>
-                          {soon && (
-                            <span className="text-accent text-[10px] font-bold uppercase">
-                              {t('sports.soon')}
+                          {(over || playing || soon) && (
+                            <span
+                              className={`text-[10px] font-bold uppercase ${over ? 'text-muted' : 'text-accent'}`}
+                            >
+                              {t(over ? 'sports.over' : playing ? 'sports.playing' : 'sports.soon')}
                             </span>
                           )}
                         </div>

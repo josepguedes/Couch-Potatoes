@@ -11,7 +11,7 @@ import { mediaSupport } from '@/features/player/device';
 import { useI18n } from '@/i18n/i18n';
 import { fetchFixtures, COMPETITIONS } from './schedule';
 import { bySport, sportsAddons } from './sports';
-import { eventsOf, withDazn } from './events';
+import { eventsOf, isOpen, sportTvEvents, withDazn, withoutOver, withoutPlaced } from './events';
 import { useDaznGuide } from './dazn';
 import { useSportTvGuide } from './sportTv';
 import { useNow } from './useNow';
@@ -40,7 +40,8 @@ export function TvSports({
     queryKey: ['sports', 'calendar', [...followed].sort()],
     queryFn: ({ signal }) => fetchFixtures(followed, signal),
     staleTime: 10 * 60_000,
-    refetchInterval: 5 * 60_000,
+    refetchInterval: (query) =>
+      query.state.data?.some((f) => isOpen(f, Date.now())) ? 60_000 : 5 * 60_000,
     retry: 1,
   });
 
@@ -49,30 +50,44 @@ export function TvSports({
     return key ? t(key) : sport;
   };
   const choices = new Map<string, Picked>();
+  const hm = new Intl.DateTimeFormat(lang === 'pt' ? 'pt-PT' : 'en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
   const now = useNow();
   const sportTv = useSportTvGuide();
   const dazn = useDaznGuide();
   // What the calendar has on today is live from half an hour before it starts.
-  const items = [
-    ...(onNow.data ?? []),
-    ...eventsOf(
-      withDazn(calendar.data ?? [], dazn.data, followed),
-      onNow.data ?? [],
-      now,
-      mediaSupport().canPlayHevc,
-      { sportTv: sportTv.data, dazn: dazn.data },
-    ),
-  ];
+  const events = eventsOf(
+    withDazn(calendar.data ?? [], dazn.data, followed),
+    onNow.data ?? [],
+    now,
+    mediaSupport().canPlayHevc,
+    { sportTv: sportTv.data, dazn: dazn.data },
+  );
+  const fixtures = withDazn(calendar.data ?? [], dazn.data, followed);
+  const onGuide = sportTvEvents(
+    sportTv.data,
+    onNow.data ?? [],
+    events,
+    now,
+    mediaSupport().canPlayHevc,
+    followed,
+  );
+  const ours = [...events, ...onGuide];
+  const items = [...withoutPlaced(withoutOver(onNow.data ?? [], fixtures, now), ours), ...ours];
   const rows: TvRow[] = bySport(items)
     .filter((s) => !mine || s.sport === 'Sports' || mine.includes(s.sport))
     .flatMap((s) => {
       const matches = s.matches.map((m) => {
         choices.set(m.id, { title: m.name, poster: m.poster, ids: m.ids ?? [m.id], match: m.id });
+        // Listed from half an hour before, played from five minutes before.
+        const waiting = m.opensAt !== undefined && m.opensAt > now;
         return {
           text: m.name,
-          sub: t('sports.live'),
+          sub: waiting ? `${t('sports.opensAt')} ${hm.format(m.opensAt)}` : t('sports.live'),
           image: m.poster ?? m.logos?.[0] ?? undefined,
-          act: `live:${m.id}`,
+          act: waiting ? 'soon' : `live:${m.id}`,
         };
       });
       return matches.length

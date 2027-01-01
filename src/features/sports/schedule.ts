@@ -19,6 +19,8 @@ export const COMPETITIONS: Record<string, string[]> = {
     'soccer/ita.1',
     'soccer/ger.1',
     'soccer/fra.1',
+    'soccer/eng.2',
+    'soccer/ksa.1',
   ],
   Motorsport: ['racing/f1'],
   Basketball: ['basketball/nba'],
@@ -41,6 +43,8 @@ export type Fixture = {
   /** Home first; empty when it isn't two teams (a race, a tournament, a fight night). */
   teams: Team[];
   start: number;
+  /** What the schedule says of it: not begun, being played, or over (DAZN's own say nothing). */
+  state?: 'pre' | 'in' | 'post';
 };
 
 type Raw = Record<string, unknown>;
@@ -48,10 +52,10 @@ const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Raw) : {});
 const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : []);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-/** How long after its start a match is still kept: it may be on the air. */
-export const STARTED_MS = 6 * 3_600_000;
+/** The Monday of this week, midnight: the calendar shows the days gone of the week too. */
+export const weekStart = (now: number) => weeksAhead(now)[0]!;
 
-/** What hasn't started yet or began a few hours ago, until `DAYS` days from now. */
+/** What was played since this week began and what is still to come, until `DAYS` days from now. */
 export function parseFixtures(
   data: unknown,
   sport: string,
@@ -62,8 +66,9 @@ export function parseFixtures(
   const until = now + DAYS * 86_400_000;
   return list(obj(data).events).flatMap((e): Fixture[] => {
     const start = Date.parse(str(e.date));
-    if (!str(e.id) || !str(e.name) || !(start >= now - STARTED_MS && start <= until)) return [];
-    if (!['pre', 'in'].includes(str(obj(obj(e.status).type).state))) return [];
+    if (!str(e.id) || !str(e.name) || !(start >= weekStart(now) && start <= until)) return [];
+    const state = str(obj(obj(e.status).type).state);
+    if (state !== 'pre' && state !== 'in' && state !== 'post') return [];
     const teams = list(list(e.competitions)[0]?.competitors)
       .sort((a, b) => Number(str(b.homeAway) === 'home') - Number(str(a.homeAway) === 'home'))
       .flatMap((c): Team[] => {
@@ -80,6 +85,7 @@ export function parseFixtures(
         name: str(e.name),
         teams: teams.length === 2 ? teams : [],
         start,
+        state,
       },
     ];
   });
@@ -88,7 +94,7 @@ export function parseFixtures(
 /** `202612`, and the next month too when the days ahead reach into it. */
 export function monthsAhead(now: number): string[] {
   const month = (t: number) => new Date(t).toISOString().slice(0, 7).replace('-', '');
-  return [...new Set([month(now), month(now + DAYS * 86_400_000)])];
+  return [...new Set([month(weekStart(now)), month(now), month(now + DAYS * 86_400_000)])];
 }
 
 /** The coming matches of these sports, soonest first. A competition that fails is left out. */
