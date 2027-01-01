@@ -10,6 +10,12 @@
   ],
   "redirects": [
     {
+      "source": "/((?!api/refresh-addons$).*)",
+      "has": [{ "type": "host", "value": "couch-potatoes.vercel.app" }],
+      "destination": "https://www.couchpotatoes.online/$1",
+      "permanent": true
+    },
+    {
       "source": "/tv-app",
       "destination": "https://github.com/josepguedes/Couch-Potatoes/releases/download/tv-app/Couch-Potatoes-TV.apk",
       "permanent": false
