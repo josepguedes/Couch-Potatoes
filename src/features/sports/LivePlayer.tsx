@@ -53,7 +53,10 @@ const GIVE_UP_MS = 60_000;
 
 /** How long a source has to show a picture before the next one is tried. */
 const START_MS = 15_000;
-const startFor = (href: string) => (unreachable.has(href) ? START_UNREACHABLE_MS : START_MS);
+// The player of a television (Android) reaches what the page cannot (plain http, other sites'
+// headers): a link the page's test could not open is not held to be down there.
+const startFor = (href: string, native: boolean) =>
+  unreachable.has(href) && !native ? START_UNREACHABLE_MS : START_MS;
 
 /** How Android's player says it is going. */
 type NativeState = {
@@ -264,7 +267,7 @@ function Screen({
         setAt(0);
       } else setAt(at + 1);
     };
-    let timer = setTimeout(next, startFor(current.href));
+    let timer = setTimeout(next, startFor(current.href, Boolean(native)));
     const before = window.cpNative;
     window.cpNative = (s) => {
       if (s.event === 'error') {
@@ -273,7 +276,7 @@ function Screen({
           player.again = true;
           player.begun = false;
           clearTimeout(timer);
-          timer = setTimeout(next, startFor(current.href));
+          timer = setTimeout(next, startFor(current.href, Boolean(native)));
           return native.load(current.href, 0, -1);
         }
         clearTimeout(timer);
@@ -303,7 +306,7 @@ function Screen({
       if (!cancelled) setAt((i) => i + 1);
     };
     stalls.current = [];
-    const timer = setTimeout(next, startFor(current.href));
+    const timer = setTimeout(next, startFor(current.href, Boolean(native)));
     const ready = () => {
       setTries(0);
       shownAt.current = Date.now();
